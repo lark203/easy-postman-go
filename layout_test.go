@@ -9,8 +9,22 @@ import (
 	"easy-postman-go/internal/workspace"
 )
 
-// 布局回归：在目标窗口尺寸下，右侧的按钮与页签必须完整落在窗口内。
-// 用无窗口渲染器测量真实几何，避免只靠肉眼看截图。
+// 标题栏里的环境下拉必须能点开：整行 DragWindow 不能吞掉控件的点击。
+func TestTitleBarEnvSelectClickable(t *testing.T) {
+	ws, err := workspace.Open("testdata/demo-workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("演示环境"); err != nil {
+		t.Fatalf("点击标题栏环境下拉失败: %v", err)
+	}
+	if !tt.HasText("无环境") {
+		t.Errorf("下拉未展开，texts=%q", tt.Texts())
+	}
+}
 func TestLayoutFitsWindow(t *testing.T) {
 	ws, err := workspace.Open("testdata/demo-workspace")
 	if err != nil {

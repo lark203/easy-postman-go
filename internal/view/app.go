@@ -70,7 +70,7 @@ func New(ws *workspace.Workspace) *App {
 		open:            make(map[string]bool),
 		funcSel:         make(map[string]bool),
 		railW:           72,
-		sideW:           180,
+		sideW:           200,
 		editorPct:       46,
 		perfMode:        "固定线程数",
 		perfConcurrency: "20",

@@ -93,7 +93,9 @@ func main() {
 			MinWidth:  820,
 			MinHeight: 600,
 			StateKey:  "main-v6",
-			Content:   ui.View(app.View),
+			// 标题栏交给视图绘制：保存状态 / 工作区 / 环境放在窗口标题栏里。
+			TitleBarStyle: mygo.TitleBarHidden,
+			Content:       ui.View(app.View),
 		})
 		app.Attach(win)
 	})

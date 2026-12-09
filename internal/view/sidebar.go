@@ -18,12 +18,11 @@ func (a *App) collectionsPage(c *ui.Context) {
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Padding(10, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "集合").FontSize(12).Bold()
-			ui.Spacer(c)
+		ui.Row(c).Padding(8, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, iconPlus, "新建集合").Clicked() {
 				a.newGroup()
 			}
+			ui.SearchField(c, &a.query).Grow(1).Placeholder("搜索")
 		})
 		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
 			rows := a.flattenNodes()
@@ -34,15 +33,7 @@ func (a *App) sidebar(c *ui.Context) {
 				a.treeRow(c, f.node, f.depth)
 			}
 		})
-		ui.Divider(c)
-		ui.Row(c).Padding(6, 8).Gap(6).Children(func() {
-			if ui.Button(c, "新建请求").FontSize(11).Clicked() {
-				a.newRequest()
-			}
-			if ui.Button(c, "保存").FontSize(11).Clicked() {
-				_ = a.Save()
-			}
-		})
+
 	})
 }
 

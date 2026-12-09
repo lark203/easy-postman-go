@@ -4,3 +4,9 @@ mygo_windows_*.syso
 
 # IDE
 /.idea/
+
+# 开发期截图工具与输出
+/.verify/
+/.shot.png
+/.crop.png
+/.verify-app.exe

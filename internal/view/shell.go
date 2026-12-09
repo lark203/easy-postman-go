@@ -10,39 +10,12 @@ import (
 func (a *App) View(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		a.topBar(c)
+		a.titleBar(c)
 		ui.Row(c).Grow(1).Children(func() {
 			a.rail(c)
 			a.content(c)
 		})
 		a.statusBar(c)
-	})
-}
-
-// topBar：新建 / 搜索 / 工作区 / 环境 / 未保存标记。
-func (a *App) topBar(c *ui.Context) {
-	t := c.Theme()
-	wsName := a.wsName
-	if wsName == "" {
-		wsName = filepath.Base(a.ws.Dir)
-	}
-	ui.Row(c).Height(42).Padding(12, 10).Gap(8).AlignItems(ui.Center).
-		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-		if iconButton(c, iconPlus, "新建请求").Clicked() {
-			a.newRequest()
-		}
-		ui.SearchField(c, &a.query).Width(180).Placeholder("搜索")
-		ui.Spacer(c)
-
-		if a.dirty {
-			ui.Text(c, "未保存").FontSize(11).TextColor(ui.Hex("#c98a12"))
-		} else {
-			ui.Icon(c, iconCheck).Size(14, 14).TextColor(ui.Hex("#1f9d55"))
-		}
-		ui.Select(c, &wsName, []string{wsName}).Width(130)
-		if ui.Select(c, &a.envName, a.envNames).Width(120).Changed() {
-			a.applyEnvironment()
-		}
 	})
 }
 
@@ -84,16 +57,51 @@ func (a *App) rail(c *ui.Context) {
 	})
 }
 
-// statusBar：底部状态栏。
+// titleBar：自定义标题栏。左侧应用名，右侧保存状态 / 工作区 / 环境。
+//
+// 窗口按钮（最小化/最大化/关闭）由系统绘制在右上角，c.TitleBar().Right
+// 是它们占的宽度，必须留出来，否则控件会被盖住。整行 DragWindow，拖动即移窗。
+func (a *App) titleBar(c *ui.Context) {
+	t := c.Theme()
+	bar := c.TitleBar()
+	wsName := a.wsName
+	if wsName == "" {
+		wsName = filepath.Base(a.ws.Dir)
+	}
+	h := bar.Height
+	if h < 40 {
+		h = 40
+	}
+	ui.Row(c).Height(h).Padding(0, bar.Right+12, 0, bar.Left+12).
+		Gap(10).AlignItems(ui.Center).
+		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).
+		DragWindow().Children(func() {
+		ui.Text(c, "EasyPostman").FontSize(12).Bold().TextColor(t.TextMuted)
+		ui.Spacer(c)
+
+		if a.dirty {
+			ui.Text(c, "未保存").FontSize(11).TextColor(ui.Hex("#c98a12"))
+		} else {
+			ui.Icon(c, iconCheck).Size(13, 13).TextColor(ui.Hex("#1f9d55"))
+			ui.Text(c, "已保存").FontSize(11).TextColor(t.TextMuted)
+		}
+		ui.Select(c, &wsName, []string{wsName}).Width(150)
+		if ui.Select(c, &a.envName, a.envNames).Width(130).Changed() {
+			a.applyEnvironment()
+		}
+	})
+}
+
+// statusBar：底部只留控制台提示与版本，全局状态已上移到标题栏。
 func (a *App) statusBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Height(24).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).Height(26).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Text(c, "控制台").FontSize(11).TextColor(t.TextMuted)
-		ui.Spacer(c)
 		if a.aboutMsg != "" {
 			ui.Text(c, a.aboutMsg).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
+		ui.Spacer(c)
 		ui.Text(c, "v0.1.0-go").FontSize(11).TextColor(t.TextMuted)
 	})
 }
