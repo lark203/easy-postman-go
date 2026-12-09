@@ -8,6 +8,7 @@ package view
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo"
 
@@ -59,6 +60,11 @@ type App struct {
 
 	// 环境页
 	envSel int
+
+	// 树的重命名态：目标节点键、编辑中的文本
+	renameKey  string
+	renameText string
+	renameNode *model.Node
 
 	history []HistoryEntry
 }
@@ -140,6 +146,46 @@ func (a *App) CloseTab(i int) {
 	if a.active < 0 {
 		a.active = 0
 	}
+}
+
+// nodeKey 给树节点一个稳定标识：分组用 ID，请求用其 data.ID。
+func nodeKey(n *model.Node) string {
+	if n.IsRequest() {
+		return n.Data.ID
+	}
+	return n.ID
+}
+
+// StartRename 让某个节点进入重命名态。
+func (a *App) StartRename(n *model.Node, current string) {
+	a.renameKey = nodeKey(n)
+	a.renameText = current
+	a.renameNode = n
+}
+
+// CommitRename 落地重命名：分组改 Name，请求改 Data.Name 并同步已打开的标签。
+func (a *App) CommitRename() {
+	n := a.renameNode
+	name := strings.TrimSpace(a.renameText)
+	if n != nil && name != "" {
+		if n.IsRequest() {
+			n.Data.Name = name
+			for _, tab := range a.tabs {
+				if tab.Req != nil && tab.Req.ID == n.Data.ID {
+					tab.Title = name
+				}
+			}
+		} else {
+			n.Name = name
+		}
+		a.dirty = true
+	}
+	a.CancelRename()
+}
+
+// CancelRename 退出重命名态。
+func (a *App) CancelRename() {
+	a.renameKey, a.renameText, a.renameNode = "", "", nil
 }
 
 // closeOthers 只保留第 keep 个标签。

@@ -3,6 +3,7 @@ package view
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -72,11 +73,34 @@ func (a *App) flattenNodes() []flatNode {
 
 func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 	t := c.Theme()
+	key := nodeKey(n)
+
 	row := ui.Row(c).Height(24).Gap(4).AlignItems(ui.Center).Radius(4)
 	if depth > 0 {
 		row.Children(func() { ui.Row(c).Width(float32(depth) * 12) })
 	}
 	row.Padding(2, 6)
+
+	// 重命名态：就地编辑，Enter 或「确定」提交，「取消」放弃。
+	if a.renameKey == key {
+		var submit, cancel bool
+		row.Children(func() {
+			ui.TextInput(c, &a.renameText).Label("重命名输入框").FontSize(12).Grow(1).AutoFocus()
+			if ui.Button(c, "确定").FontSize(11).Clicked() {
+				submit = true
+			}
+			if ui.Button(c, "取消").FontSize(11).Clicked() {
+				cancel = true
+			}
+		})
+		switch {
+		case submit:
+			a.CommitRename()
+		case cancel:
+			a.CancelRename()
+		}
+		return
+	}
 
 	if n.IsGroup() {
 		open := a.open[n.ID]
@@ -89,7 +113,20 @@ func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 			ui.Icon(c, iconFolder).Size(13, 13).TextColor(t.TextMuted)
 			ui.Text(c, n.Name).FontSize(12).SingleLine()
 		})
+		row.ContextMenu(func(m *ui.Menu) {
+			if m.Item("新建请求").Chosen() {
+				a.newRequestIn(n, true)
+			}
+			if m.Item("新建集合").Chosen() {
+				a.newGroupIn(n)
+			}
+			m.Separator()
+			if m.Item("重命名").Chosen() {
+				a.StartRename(n, n.Name)
+			}
+		})
 		if row.Clicked() {
+			a.CancelRename()
 			a.open[n.ID] = !open
 		}
 		return
@@ -106,7 +143,17 @@ func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 		}
 		ui.Text(c, label).FontSize(12).TextColor(color).SingleLine()
 	})
+	row.ContextMenu(func(m *ui.Menu) {
+		if m.Item("打开").Chosen() {
+			a.OpenRequest(n.Data)
+		}
+		m.Separator()
+		if m.Item("重命名").Chosen() {
+			a.StartRename(n, n.Data.Name)
+		}
+	})
 	if row.Clicked() {
+		a.CancelRename()
 		a.OpenRequest(n.Data)
 	}
 }
@@ -203,15 +250,13 @@ func (a *App) emptyState(c *ui.Context) {
 	})
 }
 
-// newRequest 新建请求并同时写入第一个集合（没有集合则建一个）。
+// newID 生成稳定唯一的节点 ID（毫秒级时间戳足够，避免按数量计数重复）。
+func newID(prefix string) string {
+	return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
+}
+
+// newRequest 在第一个集合里新建请求（没有集合就先建一个）。
 func (a *App) newRequest() {
-	req := &model.Request{
-		ID:       fmt.Sprintf("req-%d", len(a.tabs)+1),
-		Name:     "新建请求",
-		Method:   "GET",
-		URL:      "https://httpbingo.org/get",
-		BodyType: "none",
-	}
 	var target *model.Node
 	a.ws.Walk(func(n *model.Node) {
 		if target == nil && n.IsGroup() {
@@ -221,14 +266,44 @@ func (a *App) newRequest() {
 	if target == nil {
 		target = a.newGroup()
 	}
-	target.Children = append(target.Children, &model.Node{Type: "request", Data: req})
+	a.newRequestIn(target, false)
+}
+
+// newRequestIn 在指定集合里新建请求，并立即进入重命名，省一次右键。
+func (a *App) newRequestIn(group *model.Node, startRename bool) {
+	req := &model.Request{
+		ID:       newID("req"),
+		Name:     "新建请求",
+		Method:   "GET",
+		URL:      "https://httpbingo.org/get",
+		BodyType: "none",
+	}
+	node := &model.Node{Type: "request", Data: req}
+	group.Children = append(group.Children, node)
+	if group.ID != "" {
+		a.open[group.ID] = true
+	}
 	a.dirty = true
 	a.OpenRequest(req)
+	if startRename {
+		a.StartRename(node, req.Name)
+	}
+}
+
+// newGroupIn 在指定集合下新建子集合，并立即进入重命名。
+func (a *App) newGroupIn(parent *model.Node) {
+	g := &model.Node{Type: "group", ID: newID("group"), Name: "新建集合"}
+	parent.Children = append(parent.Children, g)
+	if parent.ID != "" {
+		a.open[parent.ID] = true
+	}
+	a.dirty = true
+	a.StartRename(g, g.Name)
 }
 
 // newGroup 新建顶层集合。
 func (a *App) newGroup() *model.Node {
-	g := &model.Node{Type: "group", ID: fmt.Sprintf("group-%d", len(a.ws.Collections)+1), Name: "新建集合"}
+	g := &model.Node{Type: "group", ID: newID("group"), Name: "新建集合"}
 	a.ws.Collections = append(a.ws.Collections, g)
 	a.open[g.ID] = true
 	a.dirty = true

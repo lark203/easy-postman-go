@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/view"
 	"easy-postman-go/internal/workspace"
 )
@@ -138,5 +139,106 @@ func TestTabContextMenuCloseOthersAndAll(t *testing.T) {
 	}
 	if app.TabCount() != 0 {
 		t.Errorf("关闭所有后标签数 = %d, 期望 0", app.TabCount())
+	}
+}
+
+// 集合右键新建：请求必须落在该集合下，并立刻进入重命名。
+func TestTreeCreateRequestInGroup(t *testing.T) {
+	ws, err := workspace.Open("testdata/demo-workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.RightClick("基础请求"); err != nil {
+		t.Fatalf("右键集合失败: %v", err)
+	}
+	menu := tt.Menu()
+	for _, want := range []string{"新建请求", "新建集合", "重命名"} {
+		found := false
+		for _, label := range menu {
+			if label == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("集合右键菜单缺少 %q，实际 %v", want, menu)
+		}
+	}
+
+	if err := tt.ChooseMenuItem("新建请求"); err != nil {
+		t.Fatalf("选择“新建请求”失败: %v", err)
+	}
+	if _, ok := tt.Find("重命名输入框"); !ok {
+		t.Fatal("新建后应直接进入重命名态")
+	}
+
+	if err := tt.Click("重命名输入框"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("按集合新增")
+	if err := tt.Click("确定"); err != nil {
+		t.Fatalf("点击确定失败: %v", err)
+	}
+
+	var created *model.Request
+	ws.Walk(func(n *model.Node) {
+		if n.IsRequest() && n.Data.Name == "按集合新增" {
+			created = n.Data
+		}
+	})
+	if created == nil {
+		t.Fatalf("重命名未生效")
+	}
+	under := false
+	ws.Walk(func(n *model.Node) {
+		if n.IsGroup() && n.Name == "基础请求" {
+			for _, ch := range n.Children {
+				if ch.IsRequest() && ch.Data.ID == created.ID {
+					under = true
+				}
+			}
+		}
+	})
+	if !under {
+		t.Error("新建的请求不在「基础请求」集合下")
+	}
+}
+
+// 右键重命名请求：模型名与已打开标签的标题都要同步。
+func TestRenameRequestUpdatesTab(t *testing.T) {
+	ws, err := workspace.Open("testdata/demo-workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	// 树里的请求行先于标签栏构建，Find 会命中树行。
+	if err := tt.RightClick("GET 查询参数"); err != nil {
+		t.Fatalf("右键请求失败: %v", err)
+	}
+	if err := tt.ChooseMenuItem("重命名"); err != nil {
+		t.Fatalf("选择“重命名”失败: %v", err)
+	}
+	if err := tt.Click("重命名输入框"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("用户列表")
+	if err := tt.Click("确定"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := ws.FindRequest("demo-get"); got == nil || got.Name != "用户列表" {
+		t.Fatalf("模型未改名: %+v", got)
+	}
+	if app.Cur() == nil || app.Cur().Title != "用户列表" {
+		t.Errorf("标签标题未同步: %+v", app.Cur())
+	}
+	if _, ok := tt.Find("用户列表"); !ok {
+		t.Error("树里应显示新名字")
 	}
 }
