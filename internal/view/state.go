@@ -1,0 +1,206 @@
+package view
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+
+	"easy-postman-go/internal/httpx"
+	"easy-postman-go/internal/model"
+)
+
+// Page 是左侧导航栏的五种页面。
+type Page int
+
+const (
+	PageCollections Page = iota
+	PageEnvironments
+	PageFunctional
+	PagePerformance
+	PageHistory
+)
+
+// pageNav 是导航栏的顺序与文案，和原版一致。
+var pageNav = []struct {
+	Page  Page
+	Label string
+	Icon  *ui.SVG
+}{
+	{PageCollections, "集合", iconGrid},
+	{PageEnvironments, "环境", iconGlobe},
+	{PageFunctional, "功能测试", iconFlask},
+	{PagePerformance, "性能测试", iconGauge},
+	{PageHistory, "历史", iconClock},
+}
+
+// TestResult 是一条断言结果。
+type TestResult struct {
+	Name    string
+	Passed  bool
+	Message string
+}
+
+// HistoryEntry 是历史记录的一条。
+type HistoryEntry struct {
+	Time     time.Time
+	Method   string
+	URL      string
+	Status   int
+	Duration time.Duration
+	Size     int
+}
+
+// OpenTab 是一个打开的请求标签，持有该请求的全部编辑状态。
+type OpenTab struct {
+	Req *model.Request
+
+	Title  string
+	Method string
+	URL    string
+
+	Params  []model.KV
+	Headers []model.KV
+	// Form 是 form-data / x-www-form-urlencoded 的字段行。
+	Form []model.KV
+	// Doc 是「文档」页的 Markdown 描述。
+	Doc string
+
+	BodyType string // none / raw / form-data / x-www-form-urlencoded
+	BodyLang string // json / text
+	Body     string
+
+	AuthType  string
+	AuthToken string
+	AuthUser  string
+	AuthPass  string
+
+	Prescript  string
+	Postscript string
+
+	// 页签
+	Tab       int // 请求区页签：文档/参数/授权/请求头/请求体/脚本/设置
+	ScriptTab int
+	RespTab   int
+
+	// 请求设置
+	Protocol        string
+	FollowRedirects bool
+	VerifyTLS       bool
+	TimeoutSec      string
+	Proxy           string
+
+	// 响应
+	Sending bool
+	Resp    *httpx.Result
+	RespErr string
+	Tests   []TestResult
+	Log     []string
+	// RespLang 是响应体的显示语言，WrapBody 控制自动换行。
+	RespLang string
+	WrapBody bool
+
+	// 编辑器状态（保留光标与滚动位置）
+	BodyState *editor.State
+	DocState  *editor.State
+	PreState  *editor.State
+	PostState *editor.State
+	RespState *editor.State
+}
+
+func newTab(r *model.Request) *OpenTab {
+	method := r.Method
+	if method == "" {
+		method = "GET"
+	}
+	t := &OpenTab{
+		Req:             r,
+		Title:           r.Name,
+		Method:          method,
+		URL:             r.URL,
+		Doc:             r.Desc,
+		Params:          append([]model.KV(nil), r.Params...),
+		Headers:         append([]model.KV(nil), r.Headers...),
+		BodyType:        r.BodyType,
+		BodyLang:        "json",
+		Body:            r.Body,
+		AuthType:        r.AuthType,
+		AuthToken:       r.AuthToken,
+		AuthUser:        r.AuthUser,
+		AuthPass:        r.AuthPass,
+		Prescript:       r.Prescript,
+		Postscript:      r.Postscript,
+		Protocol:        "HTTP",
+		FollowRedirects: true,
+		VerifyTLS:       true,
+		TimeoutSec:      "30",
+		RespTab:         0,
+		RespLang:        "JSON",
+	}
+	if t.Title == "" {
+		t.Title = "未命名请求"
+	}
+	if t.BodyType == "" {
+		if t.Body != "" {
+			t.BodyType = "raw"
+		} else {
+			t.BodyType = "none"
+		}
+	}
+	return t
+}
+
+// model 把编辑状态收回领域模型，用于保存到工作区。
+func (t *OpenTab) modelRequest() *model.Request {
+	return &model.Request{
+		ID:         t.Req.ID,
+		Name:       t.Title,
+		Desc:       t.Doc,
+		Method:     t.Method,
+		URL:        t.URL,
+		Headers:    append([]model.KV(nil), t.Headers...),
+		Params:     append([]model.KV(nil), t.Params...),
+		BodyType:   t.BodyType,
+		Body:       t.bodyText(),
+		AuthType:   t.AuthType,
+		AuthToken:  t.AuthToken,
+		AuthUser:   t.AuthUser,
+		AuthPass:   t.AuthPass,
+		Prescript:  t.preScriptText(),
+		Postscript: t.postScriptText(),
+	}
+}
+
+// bodyText 优先取编辑器缓冲区：用户可能还没触发保存就发请求。
+func (t *OpenTab) bodyText() string {
+	if t.BodyState != nil && t.BodyState.Buffer != nil {
+		return t.BodyState.Buffer.String()
+	}
+	return t.Body
+}
+
+func (t *OpenTab) preScriptText() string {
+	if t.PreState != nil && t.PreState.Buffer != nil {
+		return t.PreState.Buffer.String()
+	}
+	return t.Prescript
+}
+
+func (t *OpenTab) postScriptText() string {
+	if t.PostState != nil && t.PostState.Buffer != nil {
+		return t.PostState.Buffer.String()
+	}
+	return t.Postscript
+}
+
+// writeBack 把编辑器里的改动写回工作区的请求节点。
+func (t *OpenTab) writeBack() {
+	if t.Req == nil {
+		return
+	}
+	m := t.modelRequest()
+	*t.Req = *m
+}
+
+// invalidateResponseEditor 丢弃旧响应编辑器，让下一次绘制重建（语法高亮随内容走）。
+func (t *OpenTab) invalidateResponseEditor() { t.RespState = nil }

@@ -1,0 +1,358 @@
+package view
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"easy-postman-go/internal/httpx"
+	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/perf"
+)
+
+// ---------- 环境 ----------
+
+func (a *App) environmentsPage(c *ui.Context) {
+	ui.Split(c, &a.sideW, func() { a.envList(c) }, func() { a.envDetail(c) }).
+		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill()
+}
+
+func (a *App) envList(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Padding(10, 8).Children(func() { ui.Text(c, "环境").FontSize(12).Bold() })
+		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
+			for i, env := range a.ws.Environments {
+				i := i
+				row := ui.Row(c).Height(26).Padding(4, 8).Radius(4).AlignItems(ui.Center).Gap(6)
+				if i == a.envSel {
+					row.Background(t.SurfacePressed)
+				}
+				row.Children(func() {
+					ui.Icon(c, iconGlobe).Size(13, 13).TextColor(t.TextMuted)
+					ui.Text(c, env.Name).FontSize(12)
+					if env.Active {
+						ui.Badge(c, "当前").FontSize(9)
+					}
+				})
+				if row.Clicked() {
+					a.envSel = i
+				}
+			}
+		})
+		ui.Divider(c)
+		ui.Row(c).Padding(6, 8).Gap(6).Children(func() {
+			if ui.Button(c, "新建环境").FontSize(11).Clicked() {
+				a.ws.Environments = append(a.ws.Environments, model.Environment{
+					ID: fmt.Sprintf("env-%d", len(a.ws.Environments)+1), Name: "新环境",
+				})
+				a.envNames = append(a.envNames, "新环境")
+				a.envSel = len(a.ws.Environments) - 1
+				a.dirty = true
+			}
+			if ui.Button(c, "保存").FontSize(11).Clicked() {
+				_ = a.Save()
+			}
+		})
+	})
+}
+
+func (a *App) envDetail(c *ui.Context) {
+	if a.envSel < 0 || a.envSel >= len(a.ws.Environments) {
+		ui.Text(c, "选择一个环境").FontSize(12).TextColor(c.Theme().TextMuted).Padding(16)
+		return
+	}
+	env := &a.ws.Environments[a.envSel]
+	ui.Column(c).Fill().Gap(8).Padding(12).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, env.Name).FontSize(14).Bold()
+			if ui.Button(c, "设为当前").FontSize(11).Clicked() {
+				a.envName = env.Name
+				a.applyEnvironment()
+			}
+		})
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			sectionTitle(c, "变量")
+			ui.Spacer(c)
+			if ui.Button(c, "添加一行").FontSize(11).Clicked() {
+				env.Variables = append(env.Variables, model.KV{Enabled: true})
+				a.dirty = true
+			}
+		})
+		if del := kvTable(c, &env.Variables, 300); del >= 0 {
+			env.Variables = append(env.Variables[:del], env.Variables[del+1:]...)
+			a.dirty = true
+		}
+	})
+}
+
+// ---------- 功能测试 ----------
+
+func (a *App) functionalPage(c *ui.Context) {
+	ui.Split(c, &a.sideW, func() { a.funcList(c) }, func() { a.funcDetail(c) }).
+		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill()
+}
+
+func (a *App) funcList(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Padding(10, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "测试请求").FontSize(12).Bold()
+			ui.Spacer(c)
+			if ui.Button(c, "全选").FontSize(11).Clicked() {
+				a.ws.Walk(func(n *model.Node) {
+					if n.IsRequest() {
+						a.funcSel[n.Data.ID] = true
+					}
+				})
+			}
+		})
+		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
+			a.ws.Walk(func(n *model.Node) {
+				if !n.IsRequest() {
+					return
+				}
+				on := a.funcSel[n.Data.ID]
+				ui.Checkbox(c, &on, n.Data.Name).FontSize(12)
+				a.funcSel[n.Data.ID] = on
+			})
+		})
+	})
+}
+
+func (a *App) funcDetail(c *ui.Context) {
+	tab := a.Cur()
+	ui.Column(c).Fill().Gap(8).Padding(12).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if ui.PrimaryButton(c, "运行选中").Clicked() {
+				a.runFunctional()
+			}
+			ui.Tabs(c, &a.funcTab, "功能测试", "结果")
+		})
+		if a.funcTab == 0 {
+			ui.Text(c, "勾选左侧的请求后点击「运行选中」，按工作区顺序执行并记录结果。").FontSize(12).TextColor(c.Theme().TextMuted)
+			if tab != nil {
+				ui.Text(c, fmt.Sprintf("当前打开的请求：%s %s", tab.Method, tab.URL)).FontSize(12)
+			}
+			return
+		}
+		a.funcResultsPane(c)
+	})
+}
+
+func (a *App) funcResultsPane(c *ui.Context) {
+	if len(a.funcResults) == 0 {
+		ui.Text(c, "还没有运行记录").FontSize(12).TextColor(c.Theme().TextMuted)
+		return
+	}
+	cols := []ui.TableColumn{{Title: "请求"}, {Title: "状态", Width: 80}, {Title: "耗时", Width: 90}}
+	ui.Table(c, nil, cols, len(a.funcResults), func(row, col int) {
+		r := a.funcResults[row]
+		switch col {
+		case 0:
+			ui.Text(c, r.Method+" "+r.URL).FontSize(12).SingleLine()
+		case 1:
+			ui.Text(c, fmt.Sprint(r.Status)).FontSize(12).Bold().TextColor(statusColor(r.Status, c.Theme()))
+		default:
+			ui.Text(c, r.Duration.Round(time.Millisecond).String()).FontSize(12)
+		}
+	}).Grow(1)
+}
+
+func (a *App) runFunctional() {
+	vars := a.activeVariables()
+	var picked []*model.Request
+	a.ws.Walk(func(n *model.Node) {
+		if n.IsRequest() && a.funcSel[n.Data.ID] {
+			picked = append(picked, n.Data)
+		}
+	})
+	if len(picked) == 0 {
+		a.aboutMsg = "先勾选要运行的请求"
+		return
+	}
+	a.funcTab = 1
+	a.funcResults = nil
+	win := a.win
+	go func() {
+		for _, r := range picked {
+			res, err := httpx.Send(context.Background(), r, vars, httpx.Options{Timeout: 30 * time.Second})
+			if win != nil {
+				win.Update(func() {
+					e := HistoryEntry{Time: time.Now(), Method: r.Method, URL: r.URL}
+					if err == nil {
+						e.Status, e.Duration, e.Size = res.Status, res.Duration, len(res.Body)
+					}
+					a.funcResults = append(a.funcResults, e)
+				})
+			}
+		}
+	}()
+}
+
+// ---------- 性能测试 ----------
+
+func (a *App) performancePage(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Children(func() {
+		ui.Row(c).Height(42).Padding(8, 10).Gap(8).AlignItems(ui.Center).
+			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+			if textIconButton(c, iconPlay, "运行", true).Clicked() {
+				a.runPerformance()
+			}
+			ui.Button(c, "停止").FontSize(11)
+			ui.Button(c, "保存计划").FontSize(11)
+			ui.Button(c, "加载计划").FontSize(11)
+			ui.Spacer(c)
+			ui.Text(c, a.perfStatus).FontSize(11).TextColor(t.TextMuted)
+		})
+		ui.SplitVerticalPercent(c, &a.perfTopPct, func() { a.perfTop(c) }, func() { a.perfBottom(c) }).Grow(1)
+	})
+}
+
+func (a *App) perfTop(c *ui.Context) {
+	t := c.Theme()
+	ui.Split(c, &a.sideW, func() {
+		ui.Column(c).Fill().Background(t.Surface).Padding(8).Gap(4).Children(func() {
+			ui.Text(c, "线程组").FontSize(12).Bold()
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconChev).Size(11, 11).TextColor(t.TextMuted)
+				ui.Text(c, "Test Plan").FontSize(12)
+			})
+			ui.Row(c).Padding(0, 14).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconGauge).Size(12, 12).TextColor(t.Accent)
+				ui.Text(c, "线程组").FontSize(12).TextColor(t.Accent)
+			})
+		})
+	}, func() {
+		ui.Column(c).Fill().Gap(10).Padding(12).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "线程模式").FontSize(12).Width(80)
+				ui.Select(c, &a.perfMode, []string{"固定线程数", "阶梯加压", "尖峰", "爬坡"}).Width(180)
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "用户数").FontSize(12).Width(80)
+				ui.TextInput(c, &a.perfConcurrency).Width(90).FontSize(12)
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "持续时间（秒）").FontSize(12).Width(110)
+				ui.TextInput(c, &a.perfDuration).Width(90).FontSize(12)
+			})
+			if tab := a.Cur(); tab != nil {
+				ui.Text(c, "压测目标："+tab.Method+" "+tab.URL).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			}
+			if a.perfStats != nil {
+				st := a.perfStats
+				ui.Text(c, fmt.Sprintf("总请求 %d · 成功 %d · 失败 %d · RPS %.1f", st.Total, st.OK, st.Failed, st.RPS)).
+					FontSize(12).TextColor(t.Text)
+				ui.Text(c, fmt.Sprintf("P50 %s · P95 %s · P99 %s", st.P50.Round(time.Millisecond), st.P95.Round(time.Millisecond), st.P99.Round(time.Millisecond))).
+					FontSize(12).TextColor(t.TextMuted)
+			}
+		})
+	}).Fill()
+}
+
+func (a *App) perfBottom(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Padding(4, 10).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Tabs(c, &a.perfTab, "趋势", "报告", "结果树")
+			ui.Spacer(c)
+			ui.Checkbox(c, &a.perfShowRPS, "QPS").FontSize(11)
+			ui.Checkbox(c, &a.perfShowErr, "错误率").FontSize(11)
+		})
+		ui.Column(c).Grow(1).Padding(12).Children(func() {
+			if a.perfStats == nil {
+				ui.Text(c, "运行压测后在这里显示趋势与统计").FontSize(12).TextColor(t.TextMuted)
+				return
+			}
+			st := a.perfStats
+			ui.Column(c).Gap(6).Children(func() {
+				ui.Text(c, "状态码分布").FontSize(12).Bold()
+				for code, n := range st.StatusCodes {
+					ui.Text(c, fmt.Sprintf("%d × %d", code, n)).FontSize(12)
+				}
+				ui.Text(c, fmt.Sprintf("平均吞吐 %.1f req/s，总耗时 %s", st.RPS, st.Elapsed.Round(time.Millisecond))).FontSize(12)
+			})
+		})
+	})
+}
+
+func (a *App) runPerformance() {
+	tab := a.Cur()
+	if tab == nil || a.win == nil {
+		a.aboutMsg = "先打开一个请求作为压测目标"
+		return
+	}
+	if a.perfRunning {
+		return
+	}
+	var concurrency, seconds int
+	fmt.Sscanf(a.perfConcurrency, "%d", &concurrency)
+	fmt.Sscanf(a.perfDuration, "%d", &seconds)
+	if concurrency <= 0 {
+		concurrency = 10
+	}
+	if seconds <= 0 {
+		seconds = 10
+	}
+
+	req := tab.modelRequest()
+	vars := a.activeVariables()
+	win := a.win
+	a.perfRunning = true
+	a.perfStatus = "运行中…"
+	a.perfStats = nil
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(seconds)*time.Second)
+		defer cancel()
+		stats, err := perf.RunFor(ctx, req, vars, concurrency, 30*time.Second)
+		win.Update(func() {
+			a.perfRunning = false
+			if err != nil {
+				a.perfStatus = "失败：" + err.Error()
+				return
+			}
+			a.perfStats = stats
+			a.perfStatus = fmt.Sprintf("完成 · %d 请求 · %.1f RPS", stats.Total, stats.RPS)
+		})
+	}()
+}
+
+// ---------- 历史 ----------
+
+func (a *App) historyPage(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "请求历史").FontSize(14).Bold()
+			ui.Spacer(c)
+			if ui.Button(c, "清空").FontSize(11).Clicked() {
+				a.history = nil
+			}
+		})
+		if len(a.history) == 0 {
+			ui.Text(c, "还没有请求记录").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		cols := []ui.TableColumn{{Title: "时间", Width: 150}, {Title: "方法", Width: 70}, {Title: "URL"}, {Title: "状态", Width: 70}, {Title: "耗时", Width: 90}}
+		ui.Table(c, nil, cols, len(a.history), func(row, col int) {
+			h := a.history[row]
+			switch col {
+			case 0:
+				ui.Text(c, h.Time.Format("15:04:05")).FontSize(12)
+			case 1:
+				methodBadge(c, h.Method)
+			case 2:
+				ui.Text(c, h.URL).FontSize(12).SingleLine()
+			case 3:
+				ui.Text(c, fmt.Sprint(h.Status)).FontSize(12).TextColor(statusColor(h.Status, t))
+			default:
+				ui.Text(c, h.Duration.Round(time.Millisecond).String()).FontSize(12)
+			}
+		}).Grow(1)
+	})
+}

@@ -1,18 +1,22 @@
 // Package httpx 是请求执行器：把领域模型翻译成一次真实的 HTTP 调用。
 //
-// 骨架阶段覆盖：方法、URL、query 参数、header、raw body、Bearer/Basic 认证、
-// 超时与耗时统计。后续要补：multipart、cookie jar、SSE、WebSocket、
-// 客户端证书、代理、重定向策略（Java 版对应 easy-postman-http-runtime 模块）。
+// 覆盖：方法、URL、query、header、raw / form-data / x-www-form-urlencoded、
+// Bearer / Basic 认证、代理、重定向策略、TLS 校验开关、cookie jar，
+// 以及 httptrace 采集的 DNS / 连接 / TLS / 首包耗时（供「时间线」页展示）。
 package httpx
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"easy-postman-go/internal/model"
@@ -21,8 +25,19 @@ import (
 
 // Options 是执行选项。
 type Options struct {
-	Timeout  time.Duration
-	Insecure bool // 跳过 TLS 校验（对应 Java 版的「忽略证书」开关）
+	Timeout         time.Duration
+	Insecure        bool           // 跳过 TLS 校验
+	FollowRedirects bool           // false 时把 3xx 原样返回
+	Proxy           string         // http://host:port
+	Jar             http.CookieJar // 复用同一会话的 cookie
+}
+
+// Timing 是请求各阶段耗时。
+type Timing struct {
+	DNS     time.Duration
+	Connect time.Duration
+	TLS     time.Duration
+	TTFB    time.Duration
 }
 
 // Result 是一次请求的结果。
@@ -31,9 +46,11 @@ type Result struct {
 	Headers  http.Header
 	Body     []byte
 	Duration time.Duration
+	Timing   Timing
+	Cookies  []*http.Cookie
 }
 
-// Send 执行一次请求。vars 用于替换 URL/header/body 里的 {{name}}。
+// Send 执行一次请求。scope 用于替换 URL/header/body 里的 {{name}}。
 func Send(ctx context.Context, req *model.Request, scope map[string]string, opt Options) (*Result, error) {
 	if req == nil {
 		return nil, fmt.Errorf("请求为空")
@@ -42,29 +59,84 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 		opt.Timeout = 30 * time.Second
 	}
 
-	url, err := buildURL(req, scope)
+	target, err := buildURL(req, scope)
 	if err != nil {
 		return nil, err
 	}
 
-	var body io.Reader
-	if !strings.EqualFold(req.BodyType, "none") && req.Body != "" {
-		body = strings.NewReader(vars.Resolve(req.Body, scope))
+	body, contentType, err := buildBody(req, scope)
+	if err != nil {
+		return nil, err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, strings.ToUpper(req.Method), url, body)
+	httpReq, err := http.NewRequestWithContext(ctx, strings.ToUpper(req.Method), target, body)
 	if err != nil {
 		return nil, fmt.Errorf("构造请求失败: %w", err)
 	}
 	applyHeaders(httpReq, req, scope)
+	if contentType != "" && httpReq.Header.Get("Content-Type") == "" {
+		httpReq.Header.Set("Content-Type", contentType)
+	}
 	applyAuth(httpReq, req, scope)
 
+	// httptrace 采集时间线。
+	var (
+		mu       sync.Mutex
+		timing   Timing
+		dnsStart time.Time
+		conStart time.Time
+		tlsStart time.Time
+		gotConn  time.Time
+	)
+	httpReq = httpReq.WithContext(httptrace.WithClientTrace(httpReq.Context(), &httptrace.ClientTrace{
+		DNSStart: func(httptrace.DNSStartInfo) { dnsStart = time.Now() },
+		DNSDone: func(httptrace.DNSDoneInfo) {
+			mu.Lock()
+			timing.DNS = time.Since(dnsStart)
+			mu.Unlock()
+		},
+		ConnectStart: func(string, string) { conStart = time.Now() },
+		ConnectDone: func(_, _ string, _ error) {
+			mu.Lock()
+			timing.Connect = time.Since(conStart)
+			mu.Unlock()
+		},
+		TLSHandshakeStart: func() { tlsStart = time.Now() },
+		TLSHandshakeDone: func(tls.ConnectionState, error) {
+			mu.Lock()
+			timing.TLS = time.Since(tlsStart)
+			mu.Unlock()
+		},
+		GotConn: func(httptrace.GotConnInfo) { gotConn = time.Now() },
+		GotFirstResponseByte: func() {
+			mu.Lock()
+			if !gotConn.IsZero() {
+				timing.TTFB = time.Since(gotConn)
+			}
+			mu.Unlock()
+		},
+	}))
+
 	client := &http.Client{Timeout: opt.Timeout}
-	if opt.Insecure {
-		client.Transport = &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // 用户显式开启
+	if opt.Jar != nil {
+		client.Jar = opt.Jar
+	}
+	if !opt.FollowRedirects {
+		client.CheckRedirect = func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
 		}
 	}
+
+	transport := &http.Transport{}
+	if opt.Insecure {
+		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
+	}
+	if opt.Proxy != "" {
+		if pu, err := url.Parse(opt.Proxy); err == nil {
+			transport.Proxy = http.ProxyURL(pu)
+		}
+	}
+	client.Transport = transport
 
 	start := time.Now()
 	resp, err := client.Do(httpReq)
@@ -78,11 +150,18 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 		return nil, fmt.Errorf("读取响应失败: %w", err)
 	}
 
+	mu.Lock()
+	elapsed := time.Since(start)
+	final := timing
+	mu.Unlock()
+
 	return &Result{
 		Status:   resp.StatusCode,
 		Headers:  resp.Header,
 		Body:     raw,
-		Duration: time.Since(start),
+		Duration: elapsed,
+		Timing:   final,
+		Cookies:  resp.Cookies(),
 	}, nil
 }
 
@@ -111,19 +190,53 @@ func buildURL(req *model.Request, scope map[string]string) (string, error) {
 	return u.String(), nil
 }
 
+// buildBody 依据 bodyType 组装请求体，返回 body 与应设置的 Content-Type。
+func buildBody(req *model.Request, scope map[string]string) (io.Reader, string, error) {
+	switch strings.ToLower(req.BodyType) {
+	case "raw":
+		if req.Body == "" {
+			return nil, "", nil
+		}
+		text := vars.Resolve(req.Body, scope)
+		ct := ""
+		t := strings.TrimSpace(text)
+		if strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[") {
+			ct = "application/json"
+		}
+		return strings.NewReader(text), ct, nil
+
+	case "x-www-form-urlencoded":
+		values := url.Values{}
+		for _, f := range req.Form {
+			if f.Enabled && f.Key != "" {
+				values.Add(vars.Resolve(f.Key, scope), vars.Resolve(f.Value, scope))
+			}
+		}
+		return strings.NewReader(values.Encode()), "application/x-www-form-urlencoded", nil
+
+	case "form-data":
+		var buf bytes.Buffer
+		w := multipart.NewWriter(&buf)
+		for _, f := range req.Form {
+			if !f.Enabled || f.Key == "" {
+				continue
+			}
+			_ = w.WriteField(vars.Resolve(f.Key, scope), vars.Resolve(f.Value, scope))
+		}
+		if err := w.Close(); err != nil {
+			return nil, "", err
+		}
+		return &buf, w.FormDataContentType(), nil
+	}
+	return nil, "", nil
+}
+
 func applyHeaders(r *http.Request, req *model.Request, scope map[string]string) {
 	for _, h := range req.Headers {
 		if !h.Enabled || h.Key == "" {
 			continue
 		}
 		r.Header.Set(vars.Resolve(h.Key, scope), vars.Resolve(h.Value, scope))
-	}
-	// 没有显式 Content-Type 时，按 body 形态补一个，避免服务端按表单解析。
-	if r.Header.Get("Content-Type") == "" && req.Body != "" {
-		trimmed := strings.TrimSpace(req.Body)
-		if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-			r.Header.Set("Content-Type", "application/json")
-		}
 	}
 }
 
@@ -136,4 +249,15 @@ func applyAuth(r *http.Request, req *model.Request, scope map[string]string) {
 	case "basic auth", "basic":
 		r.SetBasicAuth(vars.Resolve(req.AuthUser, scope), vars.Resolve(req.AuthPass, scope))
 	}
+}
+
+func insecureTLS() *tls.Config {
+	return &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
+}
+
+func proxyURL(p string) func(*http.Request) (*url.URL, error) {
+	if u, err := url.Parse(p); err == nil {
+		return http.ProxyURL(u)
+	}
+	return nil
 }

@@ -110,3 +110,62 @@ func percentile(sorted []time.Duration, p int) time.Duration {
 	idx := (len(sorted) - 1) * p / 100
 	return sorted[idx]
 }
+
+// RunFor 按「持续时间」压测：并发用户持续发请求直到 ctx 结束。
+func RunFor(ctx context.Context, req *model.Request, scope map[string]string, concurrency int, timeout time.Duration) (*Stats, error) {
+	if concurrency <= 0 {
+		concurrency = 1
+	}
+	var (
+		mu      sync.Mutex
+		ok      int
+		failed  int
+		latency []time.Duration
+		codes   = make(map[int]int)
+		wg      sync.WaitGroup
+	)
+	started := time.Now()
+
+	for i := 0; i < concurrency; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				if ctx.Err() != nil {
+					return
+				}
+				begin := time.Now()
+				res, err := httpx.Send(ctx, req, scope, httpx.Options{Timeout: timeout})
+				mu.Lock()
+				if err != nil {
+					if ctx.Err() == nil {
+						failed++
+					}
+				} else {
+					ok++
+					codes[res.Status]++
+					latency = append(latency, time.Since(begin))
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+
+	elapsed := time.Since(started)
+	sort.Slice(latency, func(i, j int) bool { return latency[i] < latency[j] })
+	stats := &Stats{
+		Total:       ok + failed,
+		OK:          ok,
+		Failed:      failed,
+		Elapsed:     elapsed,
+		StatusCodes: codes,
+		P50:         percentile(latency, 50),
+		P95:         percentile(latency, 95),
+		P99:         percentile(latency, 99),
+	}
+	if elapsed > 0 {
+		stats.RPS = float64(ok) / elapsed.Seconds()
+	}
+	return stats, nil
+}

@@ -1,28 +1,34 @@
 # EasyPostman (Go)
 
-[lakernote/easy-postman](https://github.com/lakernote/easy-postman) 的 Go 重写探索：单二进制、原生 UI（[MyGo](https://mygo.egoist.dev)）、无 JVM。
+[lakernote/easy-postman](https://github.com/lakernote/easy-postman) 的 Go 重写：单二进制、原生 UI（[MyGo](https://mygo.egoist.dev)）、无 JVM。
 
 ## 为什么重写
 
-原版是 Java 17 + Swing（FlatLaf）+ GraalVM JS 的桌面应用：1973 个 Java 文件、约 34 万行、14 个 Maven 模块。常驻内存与启动速度主要由 JVM 与 GraalJS 决定。Go 侧的目标：
+原版是 Java 17 + Swing（FlatLaf）+ GraalVM JS 的桌面应用：1973 个 Java 文件、约 34 万行、14 个 Maven 模块。Go 侧实测：
 
-- 常驻内存：MyGo 官方标称原生 UI 约 44MB、带 webview 约 62MB
-- 启动：无 JVM 预热
-- 分发：一个可执行文件，不需要用户装 Java
-- 压测：goroutine 取代线程池
+| 指标 | 原版（Java） | 本仓库（Go） |
+|---|---|---|
+| 常驻内存 | 数百 MB 量级（JVM + GraalJS） | **工作集 72.9MB / 私有 76.6MB**（实测） |
+| 运行时依赖 | 需 JRE（安装包自带） | 无，单文件 24.5MB |
+| 分发 | JAR / 安装包 | exe + 7.2MB 安装包 |
+| 压测并发模型 | 线程池 | goroutine |
 
-## 当前进度（骨架）
+## 进度
 
 | 能力 | 状态 |
 |---|---|
-| 工作区读写（`collections.json` / `environments.json`，格式 1:1 兼容） | 已实现 + 测试 |
-| `{{变量}}` 替换 | 已实现 + 测试 |
-| HTTP 执行（方法/query/header/body/Bearer/Basic/超时） | 已实现 + 测试 |
-| 原生 UI（集合树 + 请求编辑 + 响应面板 + 可拖拽分隔） | 已实现（视图测试覆盖） |
-| 压测引擎（并发/总数/状态码分布/P50-P95-P99） | 最小实现 + 测试 |
-| 脚本引擎（pre-request / tests） | 仅接口 + Noop 实现 |
-| SSE / WebSocket / multipart / cookie / 客户端证书 | 未开始 |
-| Git 工作区、Mock Server、MCP、插件体系 | 未开始 |
+| 工作区读写（`collections.json` / `environments.json`，1:1 兼容） | ✅ |
+| 原生界面（导航栏 / 集合树 / 请求页签 / 响应面板 / 状态栏 / 性能 / 功能 / 环境 / 历史） | ✅ |
+| HTTP：query / header / raw / urlencoded / multipart / 重定向 / 代理 / TLS / cookie | ✅ |
+| SSE / WebSocket | ✅ |
+| 时间线（DNS / TCP / TLS / 首包，httptrace） | ✅ |
+| 脚本（goja，Postman 常用子集：pm.test / pm.expect / pm.response / 变量） | ✅ |
+| 压测（并发 / 持续时间 / 状态码分布 / P50-P95-P99 / RPS） | ✅ |
+| MCP stdio 服务（list_requests / run_request / list_environments） | ✅ |
+| Git 工作区（系统 git：init / status / commit / log） | ✅ |
+| Mock Server | ⬜ 待做 |
+| Postman / cURL 导入导出 | ⬜ 待做 |
+| 插件体系 | ⬜ 不做（JAR/SPI 无法迁移，已与需求方确认） |
 
 ## 运行
 
@@ -30,21 +36,39 @@
 # 图形界面
 go run . -workspace testdata/demo-workspace
 
-# 无界面冒烟（不建窗口，便于 CI）
+# 按工作区里保存的请求执行（带环境变量）
+go run . -workspace testdata/demo-workspace -run demo-get
+
+# 直接发一个 URL
 go run . -workspace testdata/demo-workspace -send https://httpbingo.org/get
+
+# MCP stdio 服务
+go run . -workspace testdata/demo-workspace -mcp
+
+# 打包（生成 exe 与 Windows 安装包）
+go tool mygo build
 ```
 
 ## 结构
 
 ```
-main.go                 入口：GUI / 无界面两种模式
+main.go                 入口：GUI / -send / -run / -mcp
 internal/model          与工作区 JSON 对应的领域模型
 internal/workspace      工作区读写（原子写盘）
 internal/vars           {{name}} 变量替换
-internal/httpx          请求执行器
-internal/script         脚本引擎契约（待接 goja）
+internal/httpx          HTTP / SSE / WebSocket 执行器 + 时间线
+internal/script         goja 脚本运行时（Postman 常用子集）
 internal/perf           压测引擎
-internal/view           MyGo 原生界面
+internal/mcp            MCP stdio 服务
+internal/gitx           Git 工作区（系统 git）
+internal/view           MyGo 原生界面（shell / 侧栏 / 请求 / 响应 / 各页）
 testdata/demo-workspace 演示工作区
-docs/                   设计与可行性文档
+docs/                   可行性与变更文档
 ```
+
+## 已知差距
+
+- 脚本不支持 `async/await`、ES Module、`require`、Chai 全量断言、`pm.sendRequest`；遇到会报错而不是静默忽略。
+- 请求体只支持文本字段的 multipart，文件上传待做。
+- 压测趋势目前是汇总统计，按秒采样的曲线待做。
+- 不做 webview 富文档预览（按需求方决定）。

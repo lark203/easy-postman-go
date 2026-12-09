@@ -21,6 +21,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/httpx"
+	"easy-postman-go/internal/mcp"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/view"
 	"easy-postman-go/internal/workspace"
@@ -28,10 +29,12 @@ import (
 
 func main() {
 	var (
-		dir    = flag.String("workspace", "testdata/demo-workspace", "工作区目录（含 collections.json）")
-		sendTo = flag.String("send", "", "无界面模式：发送该 URL 并打印结果")
-		method = flag.String("method", "GET", "无界面模式的 HTTP 方法")
-		body   = flag.String("body", "", "无界面模式的请求体")
+		dir     = flag.String("workspace", "testdata/demo-workspace", "工作区目录（含 collections.json）")
+		sendTo  = flag.String("send", "", "无界面模式：发送该 URL 并打印结果")
+		method  = flag.String("method", "GET", "无界面模式的 HTTP 方法")
+		body    = flag.String("body", "", "无界面模式的请求体")
+		runID   = flag.String("run", "", "无界面模式：执行工作区里指定 id 的请求")
+		mcpMode = flag.Bool("mcp", false, "以 MCP stdio 服务运行（供 Codex / Claude / Cursor 调用）")
 	)
 	flag.Parse()
 
@@ -39,6 +42,33 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "打开工作区失败:", err)
 		os.Exit(1)
+	}
+
+	// MCP 模式：标准输入输出上跑 JSON-RPC，不建窗口。
+	if *mcpMode {
+		srv := &mcp.Server{DefaultWorkspace: *dir}
+		if err := srv.Serve(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "MCP 服务退出:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	// 按 id 执行工作区里的请求。
+	if *runID != "" {
+		r := ws.FindRequest(*runID)
+		if r == nil {
+			fmt.Fprintln(os.Stderr, "找不到请求:", *runID)
+			os.Exit(1)
+		}
+		res, err := httpx.Send(context.Background(), r, ws.ActiveVariables(), httpx.Options{Timeout: 30 * time.Second, FollowRedirects: true})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "请求失败:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("%d %s · %s · %d B\n", res.Status, http.StatusText(res.Status), res.Duration.Round(time.Millisecond), len(res.Body))
+		fmt.Println(string(res.Body))
+		return
 	}
 
 	// 无界面冒烟：验证 HTTP 链路，不依赖窗口与显示器。
@@ -56,13 +86,14 @@ func main() {
 
 	app := view.New(ws)
 	mygo.App.WhenReady(func() {
+		mygo.App.SetMenu(app.Menu())
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:     "EasyPostman (Go)",
-			Width:     1280,
-			Height:    800,
-			MinWidth:  960,
+			Title:     "EasyPostman",
+			Width:     1000,
+			Height:    640,
+			MinWidth:  820,
 			MinHeight: 600,
-			StateKey:  "main",
+			StateKey:  "main-v6",
 			Content:   ui.View(app.View),
 		})
 		app.Attach(win)

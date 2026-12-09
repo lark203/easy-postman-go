@@ -7,10 +7,11 @@ package model
 
 // KV 是 headersList / paramsList / variables / variableList 的通用元素。
 type KV struct {
-	Enabled bool   `json:"enabled"`
-	Key     string `json:"key"`
-	Value   string `json:"value"`
-	Type    string `json:"type,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	Key         string `json:"key"`
+	Value       string `json:"value"`
+	Description string `json:"description,omitempty"`
+	Type        string `json:"type,omitempty"`
 }
 
 // Node 是 collections.json 的节点：group（集合/文件夹）或 request（请求）。
@@ -37,10 +38,12 @@ func (n *Node) IsRequest() bool { return n.Type == "request" && n.Data != nil }
 type Request struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
+	Desc       string `json:"description,omitempty"`
 	Method     string `json:"method"`
 	URL        string `json:"url"`
 	Headers    []KV   `json:"headersList,omitempty"`
 	Params     []KV   `json:"paramsList,omitempty"`
+	Form       []KV   `json:"formList,omitempty"`
 	BodyType   string `json:"bodyType,omitempty"`
 	Body       string `json:"body,omitempty"`
 	AuthType   string `json:"authType,omitempty"`

@@ -39,6 +39,7 @@ type Response struct {
 type Context struct {
 	Vars     map[string]string // 可读写的环境/集合变量
 	Response *Response         // 仅 PhaseTests 有值
+	Logs     []string          // console.log 的输出
 }
 
 // Engine 是脚本引擎契约。

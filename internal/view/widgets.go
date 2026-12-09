@@ -1,0 +1,145 @@
+package view
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+
+	"easy-postman-go/internal/model"
+)
+
+// iconButton 是一个只有图标的方按钮；label 供无障碍与测试定位。
+func iconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
+	return ui.Button(c, "").Label(label).Width(28).Height(28).Children(func() {
+		ui.Icon(c, ic).Size(15, 15)
+	})
+}
+
+// textIconButton 是「图标 + 文字」的按钮，用于发送/保存这类主操作。
+// 用空标题 + Children 自绘，避免按钮文字与子元素重复渲染。
+func textIconButton(c *ui.Context, ic *ui.SVG, label string, primary bool) ui.Element {
+	var b ui.Element
+	if primary {
+		b = ui.PrimaryButton(c, "")
+	} else {
+		b = ui.Button(c, "")
+	}
+	b.Label(label)
+	b.Children(func() {
+		ui.Icon(c, ic).Size(14, 14)
+		ui.Text(c, label).FontSize(12)
+	})
+	return b
+}
+
+// methodBadge 是集合树里的方法标记，固定宽度让名称左对齐。
+func methodBadge(c *ui.Context, m string) {
+	ui.Text(c, strings.ToUpper(m)).FontSize(9).Bold().
+		TextColor(methodColor(m)).Width(34).SingleLine()
+}
+
+// sectionTitle 是「查询参数」这类小节标题。
+func sectionTitle(c *ui.Context, text string) {
+	ui.Text(c, text).FontSize(12).Bold().TextColor(c.Theme().TextMuted)
+}
+
+// kvTable 渲染「键 / 值 / 说明」三列表格，返回被请求删除的行号（-1 表示没有）。
+//
+// 删除必须延后到表格构建完成之后：构建过程中改切片会让后续行越界。
+func kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
+	pending := -1
+	cols := []ui.TableColumn{
+		{Title: "", Width: 30},
+		{Title: "键", Width: 240},
+		{Title: "值"},
+		{Title: "说明", Width: 220},
+		{Title: "", Width: 32},
+	}
+	ui.Table(c, nil, cols, len(*rows), func(row, col int) {
+		kv := &(*rows)[row]
+		switch col {
+		case 0:
+			ui.Checkbox(c, &kv.Enabled, "")
+		case 1:
+			ui.TextInput(c, &kv.Key).FontSize(12)
+		case 2:
+			ui.TextInput(c, &kv.Value).FontSize(12)
+		case 3:
+			ui.TextInput(c, &kv.Description).FontSize(12).TextColor(c.Theme().TextMuted)
+		case 4:
+			if iconButton(c, iconTrash, "删除该行").Clicked() {
+				pending = row
+			}
+		}
+	}).Height(height)
+	return pending
+}
+
+// codeView 用 mygo 的代码编辑器显示文本：行号、语法高亮、只读可选。
+//
+// st 为 nil 时按当前文本重建；内容变化（如新响应到达）时调用方把它置 nil。
+func codeView(c *ui.Context, st **editor.State, text, lang string, readOnly, wrap bool) ui.Element {
+	if *st == nil {
+		buf := editor.NewBuffer(text)
+		if lang != "" {
+			buf.SetLanguage(editor.LanguageFor(lang))
+		}
+		*st = &editor.State{Buffer: buf, ReadOnly: readOnly, SoftWrap: wrap}
+	}
+	return editor.View(c, *st).Grow(1).FillWidth()
+}
+
+// languageFile 把内容类型映射成编辑器认得的文件名。
+func languageFile(lang string) string {
+	switch lang {
+	case "json":
+		return "a.json"
+	case "xml":
+		return "a.xml"
+	case "html":
+		return "a.html"
+	case "javascript", "script":
+		return "a.js"
+	default:
+		return "a.txt"
+	}
+}
+
+// bodyKindLabel 把 bodyType 翻成界面上的文案。
+func bodyKindLabel(kind string) string {
+	switch kind {
+	case "raw":
+		return "raw"
+	case "form-data":
+		return "form-data"
+	case "x-www-form-urlencoded":
+		return "x-www-form-urlencoded"
+	default:
+		return "none"
+	}
+}
+
+// humanSize 把字节数写成 B / KB / MB。
+func humanSize(n int) string {
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1024*1024:
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
+	}
+}
+
+// prettyJSONString 格式化 JSON；不是 JSON 就原样返回。
+func prettyJSONString(s string) string {
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, []byte(s), "", "    "); err != nil {
+		return s
+	}
+	return buf.String()
+}

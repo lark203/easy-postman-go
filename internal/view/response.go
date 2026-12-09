@@ -1,0 +1,196 @@
+package view
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// responsePane：响应体 / 响应头 / 测试结果 / 网络日志 / 时间线。
+func (a *App) responsePane(c *ui.Context) {
+	tab := a.Cur()
+	if tab == nil {
+		return
+	}
+	t := c.Theme()
+	headers := 0
+	if tab.Resp != nil {
+		headers = len(tab.Resp.Headers)
+	}
+	names := []string{
+		"响应体",
+		fmt.Sprintf("响应头(%d)", headers),
+		fmt.Sprintf("测试(%d)", len(tab.Tests)),
+		"网络日志",
+		"时间线",
+	}
+	ui.Column(c).Fill().Background(t.Background).
+		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Padding(2, 10).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.ScrollHorizontal(c).Grow(1).Height(30).Children(func() {
+				ui.Tabs(c, &tab.RespTab, names...)
+			})
+			a.responseMeta(c, tab)
+		})
+		ui.Divider(c)
+		ui.Column(c).Grow(1).Padding(8, 10).Children(func() {
+			a.responseTabBody(c, tab)
+		})
+	})
+}
+
+func (a *App) responseMeta(c *ui.Context, tab *OpenTab) {
+	t := c.Theme()
+	if tab.Sending {
+		ui.Text(c, "发送中…").FontSize(11).TextColor(t.TextMuted)
+		return
+	}
+	if tab.RespErr != "" {
+		ui.Text(c, "失败："+tab.RespErr).FontSize(11).TextColor(ui.Hex("#d0453b")).SingleLine()
+		return
+	}
+	if tab.Resp == nil {
+		ui.Text(c, "尚未发送").FontSize(11).TextColor(t.TextMuted)
+		return
+	}
+	ui.Text(c, fmt.Sprint(tab.Resp.Status)).FontSize(11).Bold().TextColor(statusColor(tab.Resp.Status, t))
+	ui.Text(c, tab.Resp.Duration.Round(time.Millisecond).String()).FontSize(11).TextColor(t.TextMuted)
+	ui.Text(c, humanSize(len(tab.Resp.Body))).FontSize(11).TextColor(t.TextMuted)
+}
+
+func (a *App) responseTabBody(c *ui.Context, tab *OpenTab) {
+	switch tab.RespTab {
+	case 1:
+		a.responseHeaders(c, tab)
+	case 2:
+		a.responseTests(c, tab)
+	case 3:
+		a.responseLog(c, tab)
+	case 4:
+		a.responseTimeline(c, tab)
+	default:
+		a.responseBody(c, tab)
+	}
+}
+
+func (a *App) responseBody(c *ui.Context, tab *OpenTab) {
+	t := c.Theme()
+	if tab.Resp == nil {
+		ui.Text(c, "发送请求后在这里查看响应体").FontSize(12).TextColor(t.TextMuted)
+		return
+	}
+	langs := []string{"JSON", "Text", "HTML", "XML"}
+	ui.Column(c).Fill().Gap(6).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if ui.Select(c, &tab.RespLang, langs).Width(110).Changed() {
+				tab.invalidateResponseEditor()
+			}
+			ui.Spacer(c)
+			if iconButton(c, iconCopy, "复制响应").Clicked() {
+				c.WriteClipboard(string(tab.Resp.Body))
+			}
+			if iconButton(c, iconWrap, "自动换行").Clicked() {
+				tab.WrapBody = !tab.WrapBody
+				tab.invalidateResponseEditor()
+			}
+		})
+		codeView(c, &tab.RespState, string(tab.Resp.Body), languageFile(strings.ToLower(tab.RespLang)), true, tab.WrapBody)
+	})
+}
+
+func (a *App) responseHeaders(c *ui.Context, tab *OpenTab) {
+	if tab.Resp == nil {
+		ui.Text(c, "尚无响应头").FontSize(12).TextColor(c.Theme().TextMuted)
+		return
+	}
+	keys := make([]string, 0, len(tab.Resp.Headers))
+	for k := range tab.Resp.Headers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	cols := []ui.TableColumn{{Title: "名称", Width: 240}, {Title: "值"}}
+	ui.Table(c, nil, cols, len(keys), func(row, col int) {
+		k := keys[row]
+		switch col {
+		case 0:
+			ui.Text(c, k).FontSize(12).SingleLine()
+		default:
+			ui.Text(c, strings.Join(tab.Resp.Headers[k], ", ")).FontSize(12).SingleLine()
+		}
+	}).Grow(1)
+}
+
+func (a *App) responseTests(c *ui.Context, tab *OpenTab) {
+	t := c.Theme()
+	if len(tab.Tests) == 0 {
+		ui.Text(c, "没有断言结果（在后置脚本里写 pm.test 触发）").FontSize(12).TextColor(t.TextMuted)
+		return
+	}
+	cols := []ui.TableColumn{{Title: "名称"}, {Title: "结果", Width: 90}, {Title: "异常信息", Width: 280}}
+	ui.Table(c, nil, cols, len(tab.Tests), func(row, col int) {
+		tr := tab.Tests[row]
+		switch col {
+		case 0:
+			ui.Text(c, tr.Name).FontSize(12).SingleLine()
+		case 1:
+			if tr.Passed {
+				ui.Text(c, "通过").FontSize(12).Bold().TextColor(ui.Hex("#1f9d55"))
+			} else {
+				ui.Text(c, "失败").FontSize(12).Bold().TextColor(ui.Hex("#d0453b"))
+			}
+		default:
+			ui.Text(c, tr.Message).FontSize(12).TextColor(t.TextMuted).SingleLine()
+		}
+	}).Grow(1)
+}
+
+func (a *App) responseLog(c *ui.Context, tab *OpenTab) {
+	t := c.Theme()
+	if len(tab.Log) == 0 {
+		ui.Text(c, "暂无网络日志").FontSize(12).TextColor(t.TextMuted)
+		return
+	}
+	ui.Scroll(c).Grow(1).Children(func() {
+		for _, line := range tab.Log {
+			ui.Text(c, line).Font("monospace").FontSize(11).SingleLine().Padding(2, 0)
+		}
+	})
+}
+
+func (a *App) responseTimeline(c *ui.Context, tab *OpenTab) {
+	t := c.Theme()
+	if tab.Resp == nil {
+		ui.Text(c, "尚未发送").FontSize(12).TextColor(t.TextMuted)
+		return
+	}
+	tm := tab.Resp.Timing
+	rows := []struct {
+		Label string
+		Value time.Duration
+	}{
+		{"DNS 解析", tm.DNS},
+		{"TCP 连接", tm.Connect},
+		{"TLS 握手", tm.TLS},
+		{"等待首包", tm.TTFB},
+		{"总耗时", tab.Resp.Duration},
+	}
+	total := tab.Resp.Duration
+	if total <= 0 {
+		total = 1
+	}
+	ui.Column(c).Fill().Gap(6).Children(func() {
+		for _, r := range rows {
+			r := r
+			ui.Row(c).Height(22).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, r.Label).FontSize(11).TextColor(t.TextMuted).Width(80)
+				ui.Text(c, r.Value.Round(time.Microsecond).String()).FontSize(11).Width(90)
+				ui.Row(c).Height(6).Radius(3).Width(float32(240) * float32(r.Value) / float32(total)).
+					Background(t.Accent)
+			})
+		}
+	})
+}

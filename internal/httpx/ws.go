@@ -1,0 +1,84 @@
+package httpx
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"easy-postman-go/internal/model"
+)
+
+// WSConn 是一条 WebSocket 连接。
+type WSConn struct {
+	conn *websocket.Conn
+}
+
+// DialWS 建立 WebSocket 连接。
+func DialWS(ctx context.Context, req *model.Request, scope map[string]string, opt Options) (*WSConn, error) {
+	target, err := buildURL(req, scope)
+	if err != nil {
+		return nil, err
+	}
+	// gorilla 只认 ws/wss：http(s) 先等价转换。
+	target = strings.Replace(target, "https://", "wss://", 1)
+	target = strings.Replace(target, "http://", "ws://", 1)
+	if !strings.HasPrefix(target, "ws") {
+		target = "ws://" + target
+	}
+
+	header := http.Header{}
+	for _, h := range req.Headers {
+		if h.Enabled && h.Key != "" {
+			header.Set(h.Key, h.Value)
+		}
+	}
+
+	timeout := opt.Timeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	d := websocket.Dialer{HandshakeTimeout: timeout}
+	if opt.Insecure {
+		d.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
+	}
+	if opt.Proxy != "" {
+		if pu, perr := url.Parse(opt.Proxy); perr == nil {
+			d.Proxy = http.ProxyURL(pu)
+		}
+	}
+
+	conn, resp, err := d.DialContext(ctx, target, header)
+	if err != nil {
+		if resp != nil {
+			return nil, fmt.Errorf("WebSocket 握手失败：HTTP %d", resp.StatusCode)
+		}
+		return nil, err
+	}
+	return &WSConn{conn: conn}, nil
+}
+
+// Send 发送一条文本消息。
+func (c *WSConn) Send(text string) error {
+	return c.conn.WriteMessage(websocket.TextMessage, []byte(text))
+}
+
+// Read 读取一条消息（阻塞，直到消息、错误或 ctx 取消）。
+func (c *WSConn) Read(ctx context.Context) (string, error) {
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = c.conn.SetReadDeadline(deadline)
+	}
+	_, data, err := c.conn.ReadMessage()
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// Close 关闭连接。
+func (c *WSConn) Close() error { return c.conn.Close() }
