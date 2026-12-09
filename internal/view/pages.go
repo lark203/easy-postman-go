@@ -129,7 +129,7 @@ func (a *App) funcDetail(c *ui.Context) {
 			if ui.PrimaryButton(c, "运行选中").Clicked() {
 				a.runFunctional()
 			}
-			ui.Tabs(c, &a.funcTab, "功能测试", "结果")
+			tabStrip(c, &a.funcTab, "功能测试", "结果")
 		})
 		if a.funcTab == 0 {
 			ui.Text(c, "勾选左侧的请求后点击「运行选中」，按工作区顺序执行并记录结果。").FontSize(12).TextColor(c.Theme().TextMuted)
@@ -258,7 +258,7 @@ func (a *App) perfBottom(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Padding(4, 10).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Tabs(c, &a.perfTab, "趋势", "报告", "结果树")
+			tabStrip(c, &a.perfTab, "趋势", "报告", "结果树")
 			ui.Spacer(c)
 			ui.Checkbox(c, &a.perfShowRPS, "QPS").FontSize(11)
 			ui.Checkbox(c, &a.perfShowErr, "错误率").FontSize(11)

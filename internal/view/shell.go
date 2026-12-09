@@ -85,8 +85,11 @@ func (a *App) titleBar(c *ui.Context) {
 			ui.Icon(c, iconCheck).Size(13, 13).TextColor(ui.Hex("#1f9d55"))
 			ui.Text(c, "已保存").FontSize(11).TextColor(t.TextMuted)
 		}
-		ui.Select(c, &wsName, []string{wsName}).Width(150)
-		if ui.Select(c, &a.envName, a.envNames).Width(130).Changed() {
+		// 标题栏里的下拉不加边框：与标题栏同底，靠悬停与箭头表达可点。
+		ui.Select(c, &wsName, []string{wsName}).Width(150).
+			BorderWidth(0).Background(ui.RGBA(0, 0, 0, 0))
+		if ui.Select(c, &a.envName, a.envNames).Width(130).
+			BorderWidth(0).Background(ui.RGBA(0, 0, 0, 0)).Changed() {
 			a.applyEnvironment()
 		}
 	})

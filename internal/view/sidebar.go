@@ -137,13 +137,24 @@ func (a *App) tabBar(c *ui.Context) {
 			if i == a.active {
 				item.Background(t.Background)
 			}
+			// 关闭按钮只在鼠标停在标签上时构建：既省空间，也不干扰阅读。
+			hovered := item.Hovered()
+			closed := false
 			item.Children(func() {
 				methodBadge(c, tab.Method)
 				ui.Text(c, tab.Title).FontSize(12).SingleLine()
-				if iconButton(c, iconClose, "关闭标签").Clicked() {
-					a.CloseTab(i)
+				if hovered {
+					if closeHit(c) {
+						closed = true
+					}
+					return
 				}
+				ui.Row(c).Width(16)
 			})
+			if closed {
+				a.CloseTab(i)
+				return
+			}
 			if item.Clicked() && i != a.active {
 				a.active = i
 			}

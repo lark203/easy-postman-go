@@ -31,7 +31,7 @@ func (a *App) responsePane(c *ui.Context) {
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Padding(2, 10).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.ScrollHorizontal(c).Grow(1).Height(30).Children(func() {
-				ui.Tabs(c, &tab.RespTab, names...)
+				tabStrip(c, &tab.RespTab, names...)
 			})
 			a.responseMeta(c, tab)
 		})

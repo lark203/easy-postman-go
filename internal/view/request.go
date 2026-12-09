@@ -40,7 +40,7 @@ func (a *App) requestPane(c *ui.Context) {
 			}
 		})
 		ui.ScrollHorizontal(c).Padding(0, 10).Height(30).Children(func() {
-			ui.Tabs(c, &tab.Tab, reqTabs...)
+			tabStrip(c, &tab.Tab, reqTabs...)
 		})
 		ui.Divider(c)
 		ui.Column(c).Grow(1).Padding(10).Children(func() {
@@ -180,7 +180,7 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 
 func (a *App) scriptPane(c *ui.Context, tab *OpenTab) {
 	ui.Column(c).Fill().Gap(8).Children(func() {
-		ui.Tabs(c, &tab.ScriptTab, "前置脚本", "后置脚本")
+		tabStrip(c, &tab.ScriptTab, "前置脚本", "后置脚本")
 		if tab.ScriptTab == 0 {
 			codeView(c, &tab.PreState, tab.Prescript, "a.js", false, false)
 			return

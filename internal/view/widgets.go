@@ -144,3 +144,44 @@ func prettyJSONString(s string) string {
 	}
 	return buf.String()
 }
+
+// tabStrip 是自绘页签：选中项用强调色文字 + 底部 2 DIP 下划线，未选中仅次要色。
+//
+// 不用 ui.Tabs 是因为它只改变文字颜色，选中态不够明显，也没有下划线选项。
+func tabStrip(c *ui.Context, selected *int, labels ...string) {
+	t := c.Theme()
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+		for i, label := range labels {
+			i, label := i, label
+			active := *selected == i
+
+			item := ui.Row(c).Height(30).Padding(0, 10).AlignItems(ui.Center)
+			if active {
+				item.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+			}
+			item.Children(func() {
+				color := t.TextMuted
+				if active {
+					color = t.Accent
+				}
+				text := ui.Text(c, label).FontSize(12).TextColor(color).SingleLine()
+				if active {
+					text.Bold()
+				}
+			})
+			if item.Clicked() {
+				*selected = i
+			}
+		}
+	})
+}
+
+// closeHit 是标签上的关闭按钮：无边框、无底色，只有图标本身。
+func closeHit(c *ui.Context) bool {
+	t := c.Theme()
+	hit := ui.Row(c).Label("关闭标签").Width(16).Height(16).Center().Radius(3)
+	hit.Children(func() {
+		ui.Icon(c, iconClose).Size(11, 11).TextColor(t.TextMuted)
+	})
+	return hit.Clicked()
+}

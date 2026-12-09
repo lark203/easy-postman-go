@@ -58,3 +58,31 @@ func TestLayoutFitsWindow(t *testing.T) {
 		}
 	}
 }
+
+// 关闭按钮必须只在鼠标悬停标签时出现；未悬停时不构建。
+func TestCloseButtonOnlyOnHover(t *testing.T) {
+	ws, err := workspace.Open("testdata/demo-workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	// 折叠集合树，让同名文本只出现在标签栏，避免 Find 命中树里的那一行。
+	if err := tt.Click("示例集合"); err != nil {
+		t.Fatalf("折叠集合失败: %v", err)
+	}
+	if _, ok := tt.Find("关闭标签"); ok {
+		t.Fatal("未悬停时不应出现关闭按钮")
+	}
+
+	tab, ok := tt.Find("GET 查询参数")
+	if !ok {
+		t.Fatalf("找不到标签标题，texts=%q", tt.Texts())
+	}
+	tt.Move(tab.X+tab.W/2, tab.Y+tab.H/2)
+
+	if _, ok := tt.Find("关闭标签"); !ok {
+		t.Error("悬停后应出现关闭按钮")
+	}
+}
