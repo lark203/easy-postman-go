@@ -41,3 +41,9 @@ func statusColor(code int, t *ui.Theme) ui.Color {
 }
 
 func mutedBorder(t *ui.Theme) ui.Color { return t.Border }
+
+// selectionTint 是被选中行的底色：强调色的低透明度填充。
+// 暗色主题下 SurfacePressed 与表面色太接近，选中态几乎看不出来，故显式着色。
+func selectionTint(t *ui.Theme) ui.Color {
+	return ui.RGBA(t.Accent.R, t.Accent.G, t.Accent.B, 0.16)
+}

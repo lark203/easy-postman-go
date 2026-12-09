@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -12,10 +14,7 @@ import (
 
 // 标题栏里的环境下拉必须能点开：整行 DragWindow 不能吞掉控件的点击。
 func TestTitleBarEnvSelectClickable(t *testing.T) {
-	ws, err := workspace.Open("testdata/demo-workspace")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
@@ -27,10 +26,7 @@ func TestTitleBarEnvSelectClickable(t *testing.T) {
 	}
 }
 func TestLayoutFitsWindow(t *testing.T) {
-	ws, err := workspace.Open("testdata/demo-workspace")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ws := tempWorkspace(t)
 	app := view.New(ws)
 
 	for _, size := range [][2]int{{1000, 640}, {1180, 760}} {
@@ -62,24 +58,17 @@ func TestLayoutFitsWindow(t *testing.T) {
 
 // 关闭按钮必须只在鼠标悬停标签时出现；未悬停时不构建。
 func TestCloseButtonOnlyOnHover(t *testing.T) {
-	ws, err := workspace.Open("testdata/demo-workspace")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
-	// 折叠集合树，让同名文本只出现在标签栏，避免 Find 命中树里的那一行。
-	if err := tt.Click("示例集合"); err != nil {
-		t.Fatalf("折叠集合失败: %v", err)
-	}
 	if _, ok := tt.Find("关闭标签"); ok {
 		t.Fatal("未悬停时不应出现关闭按钮")
 	}
 
-	tab, ok := tt.Find("GET 查询参数")
+	tab, ok := tt.Find("标签:GET 查询参数")
 	if !ok {
-		t.Fatalf("找不到标签标题，texts=%q", tt.Texts())
+		t.Fatalf("找不到标签，texts=%q", tt.Texts())
 	}
 	tt.Move(tab.X+tab.W/2, tab.Y+tab.H/2)
 
@@ -90,10 +79,7 @@ func TestCloseButtonOnlyOnHover(t *testing.T) {
 
 // 标签右键菜单：关闭其他 / 关闭所有 必须真的生效，且不会在遍历中改切片。
 func TestTabContextMenuCloseOthersAndAll(t *testing.T) {
-	ws, err := workspace.Open("testdata/demo-workspace")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
@@ -103,12 +89,7 @@ func TestTabContextMenuCloseOthersAndAll(t *testing.T) {
 	if got := app.TabCount(); got != 2 {
 		t.Fatalf("标签数 = %d, 期望 2", got)
 	}
-	// 折叠集合树，让同名文本只出现在标签栏。
-	if err := tt.Click("示例集合"); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := tt.RightClick("POST JSON"); err != nil {
+	if err := tt.RightClick("标签:POST JSON"); err != nil {
 		t.Fatalf("右键标签失败: %v", err)
 	}
 	menu := tt.Menu()
@@ -131,7 +112,7 @@ func TestTabContextMenuCloseOthersAndAll(t *testing.T) {
 		t.Fatalf("关闭其他后应只剩 POST JSON，实际 %d 个，当前 %+v", app.TabCount(), app.Cur())
 	}
 
-	if err := tt.RightClick("POST JSON"); err != nil {
+	if err := tt.RightClick("标签:POST JSON"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("关闭所有"); err != nil {
@@ -144,10 +125,7 @@ func TestTabContextMenuCloseOthersAndAll(t *testing.T) {
 
 // 集合右键新建：请求必须落在该集合下，并立刻进入重命名。
 func TestTreeCreateRequestInGroup(t *testing.T) {
-	ws, err := workspace.Open("testdata/demo-workspace")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
@@ -179,9 +157,7 @@ func TestTreeCreateRequestInGroup(t *testing.T) {
 	}
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("按集合新增")
-	if err := tt.Click("确定"); err != nil {
-		t.Fatalf("点击确定失败: %v", err)
-	}
+	tt.Key(0, ui.KeyEnter)
 
 	var created *model.Request
 	ws.Walk(func(n *model.Node) {
@@ -209,10 +185,7 @@ func TestTreeCreateRequestInGroup(t *testing.T) {
 
 // 右键重命名请求：模型名与已打开标签的标题都要同步。
 func TestRenameRequestUpdatesTab(t *testing.T) {
-	ws, err := workspace.Open("testdata/demo-workspace")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
@@ -228,9 +201,7 @@ func TestRenameRequestUpdatesTab(t *testing.T) {
 	}
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("用户列表")
-	if err := tt.Click("确定"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(0, ui.KeyEnter)
 
 	if got := ws.FindRequest("demo-get"); got == nil || got.Name != "用户列表" {
 		t.Fatalf("模型未改名: %+v", got)
@@ -241,4 +212,114 @@ func TestRenameRequestUpdatesTab(t *testing.T) {
 	if _, ok := tt.Find("用户列表"); !ok {
 		t.Error("树里应显示新名字")
 	}
+}
+
+// 选中集合后，标签栏的“+”应把新请求建到该集合下。
+func TestNewRequestUsesSelectedGroup(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("基础请求"); err != nil {
+		t.Fatalf("选中集合失败: %v", err)
+	}
+	if app.SelectedGroup() == nil {
+		t.Fatalf("点击集合后未选中，texts=%q", tt.Texts())
+	}
+	if err := tt.Click("新建请求"); err != nil {
+		t.Fatalf("点击新建请求失败: %v", err)
+	}
+	// 标签栏新建不进入重命名：直接以默认名字落库。
+	var created *model.Request
+	ws.Walk(func(n *model.Node) {
+		if n.IsRequest() && n.Data.Name == "新建请求" {
+			created = n.Data
+		}
+	})
+	if created == nil {
+		t.Fatalf("没有创建请求")
+	}
+	under := false
+	ws.Walk(func(n *model.Node) {
+		if n.IsGroup() && n.Name == "基础请求" {
+			for _, ch := range n.Children {
+				if ch.IsRequest() && ch.Data.ID == created.ID {
+					under = true
+				}
+			}
+		}
+	})
+	if !under {
+		parents := []string{}
+		ws.Walk(func(n *model.Node) {
+			if n.IsGroup() {
+				for _, ch := range n.Children {
+					if ch.IsRequest() && ch.Data.ID == created.ID {
+						parents = append(parents, n.Name)
+					}
+				}
+			}
+		})
+		t.Errorf("新请求没有落在选中的集合下；实际父集合=%v，当前选中=%v", parents, app.SelectedGroup())
+	}
+}
+
+// 删除请求必须经过确认；确认后模型与标签同时消失。
+func TestDeleteRequestNeedsConfirm(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.RightClick("POST JSON"); err != nil {
+		t.Fatalf("右键请求失败: %v", err)
+	}
+	if err := tt.ChooseMenuItem("删除"); err != nil {
+		t.Fatalf("选择删除失败: %v", err)
+	}
+	// 确认框出现后，先取消，模型应保持不变。
+	if !tt.HasText("删除请求「POST JSON」？") {
+		t.Fatalf("未出现删除确认，texts=%q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("点击取消失败: %v", err)
+	}
+	if ws.FindRequest("demo-post") == nil {
+		t.Fatal("取消后请求不应被删除")
+	}
+
+	// 再次删除并确认。
+	if err := tt.RightClick("POST JSON"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("删除"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("删除"); err != nil {
+		t.Fatalf("点击确认删除失败: %v", err)
+	}
+	if ws.FindRequest("demo-post") != nil {
+		t.Error("确认后请求应被删除")
+	}
+}
+
+// tempWorkspace 把 testdata 的工作区复制到临时目录再打开。
+// 测试会创建/改名/删除节点，绝不能直接写在仓库的 fixture 上。
+func tempWorkspace(t *testing.T) *workspace.Workspace {
+	t.Helper()
+	dst := t.TempDir()
+	for _, name := range []string{"collections.json", "environments.json"} {
+		src := filepath.Join("testdata", "demo-workspace", name)
+		buf, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatalf("读取 %s 失败: %v", src, err)
+		}
+		if err := os.WriteFile(filepath.Join(dst, name), buf, 0o644); err != nil {
+			t.Fatalf("写入临时工作区失败: %v", err)
+		}
+	}
+	ws, err := workspace.Open(dst)
+	if err != nil {
+		t.Fatalf("打开临时工作区失败: %v", err)
+	}
+	return ws
 }

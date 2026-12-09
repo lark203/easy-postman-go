@@ -185,3 +185,11 @@ func closeHit(c *ui.Context) bool {
 	})
 	return hit.Clicked()
 }
+
+// tinyIconButton 是树行右侧的快捷按钮：20×20，仅图标，无边框。
+func tinyIconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
+	return ui.Button(c, "").Label(label).Width(20).Height(20).
+		Padding(0, 0).Center().Children(func() {
+		ui.Icon(c, ic).Size(12, 12).TextColor(c.Theme().TextMuted)
+	})
+}

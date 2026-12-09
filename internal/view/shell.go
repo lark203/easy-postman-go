@@ -1,9 +1,12 @@
 package view
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
+
+	"easy-postman-go/internal/model"
 )
 
 // View 是 mygo 的视图函数：每帧根据 App 状态重建整个窗口。
@@ -16,6 +19,7 @@ func (a *App) View(c *ui.Context) {
 			a.content(c)
 		})
 		a.statusBar(c)
+		a.confirmDialog(c)
 	})
 }
 
@@ -131,4 +135,41 @@ func (a *App) applyEnvironment() {
 		a.ws.Environments[i].Active = a.ws.Environments[i].Name == a.envName
 	}
 	a.dirty = true
+}
+
+// confirmDialog 是删除前的确认框；Esc 或「取消」都不执行删除。
+func (a *App) confirmDialog(c *ui.Context) {
+	if a.pendingDelete == nil {
+		return
+	}
+	n := a.pendingDelete
+	var title, msg string
+	if n.IsRequest() {
+		title = fmt.Sprintf("删除请求「%s」？", n.Data.Name)
+		msg = "删除后无法撤销。"
+	} else {
+		title = fmt.Sprintf("删除集合「%s」？", n.Name)
+		msg = fmt.Sprintf("将一并删除其中 %d 个请求，无法撤销。", countRequests(n))
+	}
+	switch ui.AlertDialog(c, &a.confirmOpen, title, msg, "取消", "删除") {
+	case 1:
+		a.deletePending()
+	case ui.AlertDismissed:
+		a.pendingDelete = nil
+	}
+	if !a.confirmOpen {
+		a.pendingDelete = nil
+	}
+}
+
+// countRequests 统计一个节点下（含自身）的请求数。
+func countRequests(n *model.Node) int {
+	if n.IsRequest() {
+		return 1
+	}
+	total := 0
+	for _, ch := range n.Children {
+		total += countRequests(ch)
+	}
+	return total
 }

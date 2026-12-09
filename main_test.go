@@ -6,15 +6,11 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/view"
-	"easy-postman-go/internal/workspace"
 )
 
 // 视图在无窗口环境下渲染，点击与输入都按真实用户路径走。
 func TestViewRendersAndSelectsRequest(t *testing.T) {
-	ws, err := workspace.Open("testdata/demo-workspace")
-	if err != nil {
-		t.Fatalf("打开测试工作区失败: %v", err)
-	}
+	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1280, 800)
 

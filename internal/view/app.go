@@ -61,10 +61,18 @@ type App struct {
 	// 环境页
 	envSel int
 
-	// 树的重命名态：目标节点键、编辑中的文本
+	// 树的重命名态：目标节点键、编辑中的文本、是否已获得过焦点
 	renameKey  string
 	renameText string
 	renameNode *model.Node
+	renameSeen bool
+
+	// 选中的集合（决定「新建请求」落在哪个集合下）
+	selectedGroup *model.Node
+
+	// 删除确认
+	confirmOpen   bool
+	pendingDelete *model.Node
 
 	history []HistoryEntry
 }
@@ -102,6 +110,13 @@ func New(ws *workspace.Workspace) *App {
 			a.envName = env.Name
 		}
 	}
+
+	// 默认选中第一个集合：让「新建请求」的目标一眼可见，也避免用户不知道建到哪。
+	ws.Walk(func(n *model.Node) {
+		if a.selectedGroup == nil && n.IsGroup() {
+			a.selectedGroup = n
+		}
+	})
 
 	if first := ws.FirstRequest(); first != nil {
 		a.OpenRequest(first)
@@ -161,6 +176,91 @@ func (a *App) StartRename(n *model.Node, current string) {
 	a.renameKey = nodeKey(n)
 	a.renameText = current
 	a.renameNode = n
+	a.renameSeen = false
+}
+
+// RequestDelete 打开删除确认。删除是不可逆操作，必须先确认。
+func (a *App) RequestDelete(n *model.Node) {
+	a.pendingDelete = n
+	a.confirmOpen = true
+}
+
+// deletePending 执行挂起的删除：连子项一起移除，并关掉相关标签。
+func (a *App) deletePending() {
+	n := a.pendingDelete
+	a.pendingDelete = nil
+	if n == nil {
+		return
+	}
+
+	removed := map[string]bool{}
+	if n.IsRequest() {
+		removed[n.Data.ID] = true
+	} else {
+		var walk func(*model.Node)
+		walk = func(x *model.Node) {
+			if x.IsRequest() {
+				removed[x.Data.ID] = true
+			}
+			for _, ch := range x.Children {
+				walk(ch)
+			}
+		}
+		walk(n)
+	}
+
+	a.ws.Collections, _ = removeNode(a.ws.Collections, n)
+	if a.selectedGroup == n {
+		a.selectedGroup = nil
+	}
+
+	// 关掉被删请求对应的标签，并修正当前索引。
+	if len(removed) > 0 {
+		var kept []*OpenTab
+		activeID := ""
+		if cur := a.Cur(); cur != nil && cur.Req != nil {
+			activeID = cur.Req.ID
+		}
+		for _, tab := range a.tabs {
+			if tab.Req != nil && removed[tab.Req.ID] {
+				continue
+			}
+			kept = append(kept, tab)
+		}
+		a.tabs = kept
+		a.active = 0
+		for i, tab := range kept {
+			if tab.Req != nil && tab.Req.ID == activeID {
+				a.active = i
+				break
+			}
+		}
+		if a.active >= len(kept) {
+			a.active = len(kept) - 1
+		}
+		if a.active < 0 {
+			a.active = 0
+		}
+	}
+
+	a.CancelRename()
+	a.dirty = true
+}
+
+// removeNode 从树里摘掉节点，返回新切片与是否命中。
+func removeNode(list []*model.Node, target *model.Node) ([]*model.Node, bool) {
+	for i, n := range list {
+		if n == target {
+			return append(list[:i], list[i+1:]...), true
+		}
+		if len(n.Children) > 0 {
+			if kids, ok := removeNode(n.Children, target); ok {
+				n.Children = kids
+				return list, true
+			}
+		}
+	}
+	return list, false
 }
 
 // CommitRename 落地重命名：分组改 Name，请求改 Data.Name 并同步已打开的标签。
@@ -186,6 +286,18 @@ func (a *App) CommitRename() {
 // CancelRename 退出重命名态。
 func (a *App) CancelRename() {
 	a.renameKey, a.renameText, a.renameNode = "", "", nil
+}
+
+// SelectedGroup 返回当前选中的集合（供测试与界面使用）。
+func (a *App) SelectedGroup() *model.Node { return a.selectedGroup }
+
+// newRequestForSelection 新建请求：选中集合时落到该集合下，否则落第一个集合。
+func (a *App) newRequestForSelection() {
+	if a.selectedGroup != nil {
+		a.newRequestIn(a.selectedGroup, false)
+		return
+	}
+	a.newRequest()
 }
 
 // closeOthers 只保留第 keep 个标签。

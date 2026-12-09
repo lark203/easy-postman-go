@@ -74,44 +74,74 @@ func (a *App) flattenNodes() []flatNode {
 func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 	t := c.Theme()
 	key := nodeKey(n)
+	isGroup := n.IsGroup()
 
-	row := ui.Row(c).Height(24).Gap(4).AlignItems(ui.Center).Radius(4)
+	selected := false
+	if isGroup {
+		selected = a.selectedGroup == n
+	} else if cur := a.Cur(); cur != nil && cur.Req != nil {
+		selected = cur.Req.ID == n.Data.ID
+	}
+
+	// 选中态是整行底色，与原版一致；行高 22，比原来的 24 更紧凑。
+	row := ui.Row(c).Height(22).Gap(4).AlignItems(ui.Center)
+	if selected {
+		row.Background(selectionTint(t))
+	}
 	if depth > 0 {
 		row.Children(func() { ui.Row(c).Width(float32(depth) * 12) })
 	}
 	row.Padding(2, 6)
 
-	// 重命名态：就地编辑，Enter 或「确定」提交，「取消」放弃。
+	// 重命名：回车提交，或失去焦点提交——不再有确定/取消按钮。
 	if a.renameKey == key {
-		var submit, cancel bool
+		var input ui.Element
 		row.Children(func() {
-			ui.TextInput(c, &a.renameText).Label("重命名输入框").FontSize(12).Grow(1).AutoFocus()
-			if ui.Button(c, "确定").FontSize(11).Clicked() {
-				submit = true
-			}
-			if ui.Button(c, "取消").FontSize(11).Clicked() {
-				cancel = true
-			}
+			input = ui.TextInput(c, &a.renameText).Label("重命名输入框").
+				FontSize(12).Grow(1).AutoFocus()
 		})
-		switch {
-		case submit:
+		if input.Focused() {
+			a.renameSeen = true
+		}
+		if input.Submitted() || (a.renameSeen && !input.FocusWithin()) {
 			a.CommitRename()
-		case cancel:
-			a.CancelRename()
 		}
 		return
 	}
 
-	if n.IsGroup() {
+	hovered := row.Hovered()
+
+	if isGroup {
 		open := a.open[n.ID]
+		var toggle, addReq, del bool
 		row.Children(func() {
-			if open {
-				ui.Icon(c, iconChev).Size(12, 12).TextColor(t.TextMuted)
-			} else {
-				ui.Icon(c, iconChevR).Size(12, 12).TextColor(t.TextMuted)
-			}
+			chev := ui.Row(c).Width(12).Height(12).Center()
+			chev.Children(func() {
+				if open {
+					ui.Icon(c, iconChev).Size(11, 11).TextColor(t.TextMuted)
+				} else {
+					ui.Icon(c, iconChevR).Size(11, 11).TextColor(t.TextMuted)
+				}
+			})
+			toggle = chev.Clicked()
+
 			ui.Icon(c, iconFolder).Size(13, 13).TextColor(t.TextMuted)
-			ui.Text(c, n.Name).FontSize(12).SingleLine()
+			nameColor := t.Text
+			if selected {
+				nameColor = t.Accent
+			}
+			ui.Text(c, n.Name).FontSize(12).TextColor(nameColor).SingleLine()
+			ui.Spacer(c)
+
+			// 集合右侧快捷按钮：悬停或选中时出现。
+			if hovered || selected {
+				if tinyIconButton(c, iconPlus, "在此集合新建请求").Clicked() {
+					addReq = true
+				}
+				if tinyIconButton(c, iconTrash, "删除集合").Clicked() {
+					del = true
+				}
+			}
 		})
 		row.ContextMenu(func(m *ui.Menu) {
 			if m.Item("新建请求").Chosen() {
@@ -124,24 +154,40 @@ func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 			if m.Item("重命名").Chosen() {
 				a.StartRename(n, n.Name)
 			}
+			if m.Item("删除").Chosen() {
+				a.RequestDelete(n)
+			}
 		})
-		if row.Clicked() {
-			a.CancelRename()
+		switch {
+		case addReq:
+			a.newRequestIn(n, true)
+		case del:
+			a.RequestDelete(n)
+		case toggle:
 			a.open[n.ID] = !open
+		case row.Clicked():
+			a.CommitRename()
+			a.selectedGroup = n
+			a.open[n.ID] = true
 		}
 		return
 	}
 
+	var del bool
 	row.Children(func() {
 		ui.Row(c).Width(12)
 		methodBadge(c, n.Data.Method)
-		label := n.Data.Name
 		color := t.Text
-		if a.Cur() != nil && a.Cur().Req != nil && a.Cur().Req.ID == n.Data.ID {
+		if selected {
 			color = t.Accent
-			row.Background(t.SurfacePressed)
 		}
-		ui.Text(c, label).FontSize(12).TextColor(color).SingleLine()
+		ui.Text(c, n.Data.Name).FontSize(12).TextColor(color).SingleLine()
+		ui.Spacer(c)
+		if hovered {
+			if tinyIconButton(c, iconTrash, "删除请求").Clicked() {
+				del = true
+			}
+		}
 	})
 	row.ContextMenu(func(m *ui.Menu) {
 		if m.Item("打开").Chosen() {
@@ -151,9 +197,15 @@ func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 		if m.Item("重命名").Chosen() {
 			a.StartRename(n, n.Data.Name)
 		}
+		if m.Item("删除").Chosen() {
+			a.RequestDelete(n)
+		}
 	})
-	if row.Clicked() {
-		a.CancelRename()
+	switch {
+	case del:
+		a.RequestDelete(n)
+	case row.Clicked():
+		a.CommitRename()
 		a.OpenRequest(n.Data)
 	}
 }
@@ -183,7 +235,9 @@ func (a *App) tabBar(c *ui.Context) {
 
 		for i, tab := range a.tabs {
 			i, tab := i, tab
-			item := ui.Row(c).Height(26).Gap(6).Padding(0, 8).Radius(5).AlignItems(ui.Center)
+			// Label 只用于无障碍与测试定位（"标签:<标题>"），不参与绘制。
+			item := ui.Row(c).Height(26).Gap(6).Padding(0, 8).Radius(5).
+				AlignItems(ui.Center).Label("标签:" + tab.Title)
 			if i == a.active {
 				item.Background(t.Background)
 			}
@@ -237,7 +291,7 @@ func (a *App) tabBar(c *ui.Context) {
 		}
 
 		if iconButton(c, iconPlus, "新建请求").Clicked() {
-			a.newRequest()
+			a.newRequestForSelection()
 		}
 	})
 }
