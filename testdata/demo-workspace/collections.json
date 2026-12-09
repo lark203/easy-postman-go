@@ -1,0 +1,48 @@
+[
+    {
+        "type": "group",
+        "id": "demo-collection",
+        "name": "示例集合",
+        "description": "骨架自带的演示工作区，格式与 EasyPostman 完全一致。",
+        "children": [
+            {
+                "type": "group",
+                "id": "demo-basic",
+                "name": "基础请求",
+                "children": [
+                    {
+                        "type": "request",
+                        "data": {
+                            "id": "demo-get",
+                            "name": "GET 查询参数",
+                            "method": "GET",
+                            "url": "{{baseUrl}}/get",
+                            "headersList": [
+                                {"enabled": true, "key": "Accept", "value": "application/json"}
+                            ],
+                            "paramsList": [
+                                {"enabled": true, "key": "source", "value": "easy-postman-go"}
+                            ],
+                            "bodyType": "none",
+                            "postscript": "pm.test('status is 200', function () { pm.response.to.have.status(200); });"
+                        }
+                    },
+                    {
+                        "type": "request",
+                        "data": {
+                            "id": "demo-post",
+                            "name": "POST JSON",
+                            "method": "POST",
+                            "url": "{{baseUrl}}/post",
+                            "headersList": [
+                                {"enabled": true, "key": "Content-Type", "value": "application/json"}
+                            ],
+                            "bodyType": "raw",
+                            "body": "{\n    \"hello\": \"world\"\n}"
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+]

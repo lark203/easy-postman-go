@@ -1,0 +1,11 @@
+[
+    {
+        "id": "demo-env",
+        "name": "演示环境",
+        "active": true,
+        "variableList": [
+            {"enabled": true, "key": "baseUrl", "value": "https://httpbingo.org"},
+            {"enabled": true, "key": "token", "value": ""}
+        ]
+    }
+]

@@ -1,0 +1,112 @@
+// Package perf 是压测引擎的骨架。
+//
+// Java 版对应 easy-postman-performance-core（160 个类）：线程组、定时器、
+// 提取器、实时指标、报告、master/worker 分布式。Go 的 goroutine 模型在这
+// 一块天然占优——每个虚拟用户一个 goroutine，不需要线程池调参。
+//
+// 骨架阶段实现最小闭环：固定并发 + 固定总请求数 + 状态码分布 + 分位延迟。
+package perf
+
+import (
+	"context"
+	"sort"
+	"sync"
+	"time"
+
+	"easy-postman-go/internal/httpx"
+	"easy-postman-go/internal/model"
+)
+
+// Config 是一次压测的参数。
+type Config struct {
+	Concurrency int           // 并发虚拟用户数
+	Total       int           // 总请求数
+	Timeout     time.Duration // 单请求超时
+}
+
+// Stats 是压测结果。
+type Stats struct {
+	Total       int
+	OK          int
+	Failed      int
+	Elapsed     time.Duration
+	RPS         float64
+	P50         time.Duration
+	P95         time.Duration
+	P99         time.Duration
+	StatusCodes map[int]int
+}
+
+// Run 执行压测。
+func Run(ctx context.Context, req *model.Request, scope map[string]string, cfg Config) (*Stats, error) {
+	if cfg.Concurrency <= 0 {
+		cfg.Concurrency = 1
+	}
+	if cfg.Total <= 0 {
+		cfg.Total = cfg.Concurrency
+	}
+
+	jobs := make(chan struct{}, cfg.Concurrency)
+	latencies := make([]time.Duration, 0, cfg.Total)
+	statusCodes := make(map[int]int)
+	var (
+		mu      sync.Mutex
+		ok      int
+		failed  int
+		wg      sync.WaitGroup
+		started = time.Now()
+	)
+
+	for i := 0; i < cfg.Concurrency; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range jobs {
+				begin := time.Now()
+				res, err := httpx.Send(ctx, req, scope, httpx.Options{Timeout: cfg.Timeout})
+
+				mu.Lock()
+				if err != nil {
+					failed++
+				} else {
+					ok++
+					statusCodes[res.Status]++
+					latencies = append(latencies, time.Since(begin))
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+
+	for i := 0; i < cfg.Total; i++ {
+		jobs <- struct{}{}
+	}
+	close(jobs)
+	wg.Wait()
+
+	elapsed := time.Since(started)
+	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+
+	stats := &Stats{
+		Total:       cfg.Total,
+		OK:          ok,
+		Failed:      failed,
+		Elapsed:     elapsed,
+		StatusCodes: statusCodes,
+		P50:         percentile(latencies, 50),
+		P95:         percentile(latencies, 95),
+		P99:         percentile(latencies, 99),
+	}
+	if elapsed > 0 {
+		stats.RPS = float64(ok) / elapsed.Seconds()
+	}
+	return stats, nil
+}
+
+func percentile(sorted []time.Duration, p int) time.Duration {
+	if len(sorted) == 0 {
+		return 0
+	}
+	idx := (len(sorted) - 1) * p / 100
+	return sorted[idx]
+}
