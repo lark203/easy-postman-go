@@ -142,6 +142,35 @@ func (a *App) CloseTab(i int) {
 	}
 }
 
+// closeOthers 只保留第 keep 个标签。
+func (a *App) closeOthers(keep int) {
+	if keep < 0 || keep >= len(a.tabs) {
+		return
+	}
+	a.tabs = []*OpenTab{a.tabs[keep]}
+	a.active = 0
+}
+
+// closeRight 关闭第 from 个标签右侧的全部标签。
+func (a *App) closeRight(from int) {
+	if from < 0 || from >= len(a.tabs) {
+		return
+	}
+	a.tabs = a.tabs[:from+1]
+	if a.active > from {
+		a.active = from
+	}
+}
+
+// closeAllTabs 关闭全部标签。
+func (a *App) closeAllTabs() {
+	a.tabs = nil
+	a.active = 0
+}
+
+// TabCount 返回已打开标签数（供测试与界面判断）。
+func (a *App) TabCount() int { return len(a.tabs) }
+
 // Save 把所有标签的改动写回工作区并落盘。
 func (a *App) Save() error {
 	for _, t := range a.tabs {

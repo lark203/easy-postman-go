@@ -86,3 +86,57 @@ func TestCloseButtonOnlyOnHover(t *testing.T) {
 		t.Error("悬停后应出现关闭按钮")
 	}
 }
+
+// 标签右键菜单：关闭其他 / 关闭所有 必须真的生效，且不会在遍历中改切片。
+func TestTabContextMenuCloseOthersAndAll(t *testing.T) {
+	ws, err := workspace.Open("testdata/demo-workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("POST JSON"); err != nil { // 从集合树打开第二个标签
+		t.Fatalf("打开第二个标签失败: %v", err)
+	}
+	if got := app.TabCount(); got != 2 {
+		t.Fatalf("标签数 = %d, 期望 2", got)
+	}
+	// 折叠集合树，让同名文本只出现在标签栏。
+	if err := tt.Click("示例集合"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := tt.RightClick("POST JSON"); err != nil {
+		t.Fatalf("右键标签失败: %v", err)
+	}
+	menu := tt.Menu()
+	for _, want := range []string{"关闭", "关闭其他", "关闭右侧", "关闭所有"} {
+		found := false
+		for _, label := range menu {
+			if label == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("右键菜单缺少 %q，实际 %v", want, menu)
+		}
+	}
+
+	if err := tt.ChooseMenuItem("关闭其他"); err != nil {
+		t.Fatalf("选择“关闭其他”失败: %v", err)
+	}
+	if app.TabCount() != 1 || app.Cur() == nil || app.Cur().Title != "POST JSON" {
+		t.Fatalf("关闭其他后应只剩 POST JSON，实际 %d 个，当前 %+v", app.TabCount(), app.Cur())
+	}
+
+	if err := tt.RightClick("POST JSON"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("关闭所有"); err != nil {
+		t.Fatalf("选择“关闭所有”失败: %v", err)
+	}
+	if app.TabCount() != 0 {
+		t.Errorf("关闭所有后标签数 = %d, 期望 0", app.TabCount())
+	}
+}

@@ -131,6 +131,9 @@ func (a *App) tabBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Height(34).Gap(2).Padding(0, 6).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+		// 右键菜单里的选择只记下来，等循环结束再动 a.tabs，避免遍历中改切片。
+		closeThis, closeOthersAt, closeRightAt, closeAll := -1, -1, -1, false
+
 		for i, tab := range a.tabs {
 			i, tab := i, tab
 			item := ui.Row(c).Height(26).Gap(6).Padding(0, 8).Radius(5).AlignItems(ui.Center)
@@ -151,14 +154,41 @@ func (a *App) tabBar(c *ui.Context) {
 				}
 				ui.Row(c).Width(16)
 			})
+			item.ContextMenu(func(m *ui.Menu) {
+				if m.Item("关闭").Chosen() {
+					closeThis = i
+				}
+				if m.Item("关闭其他").Disabled(len(a.tabs) <= 1).Chosen() {
+					closeOthersAt = i
+				}
+				if m.Item("关闭右侧").Disabled(i >= len(a.tabs)-1).Chosen() {
+					closeRightAt = i
+				}
+				m.Separator()
+				if m.Item("关闭所有").Chosen() {
+					closeAll = true
+				}
+			})
+
 			if closed {
-				a.CloseTab(i)
-				return
+				closeThis = i
+				continue
 			}
 			if item.Clicked() && i != a.active {
 				a.active = i
 			}
 		}
+		switch {
+		case closeAll:
+			a.closeAllTabs()
+		case closeOthersAt >= 0:
+			a.closeOthers(closeOthersAt)
+		case closeRightAt >= 0:
+			a.closeRight(closeRightAt)
+		case closeThis >= 0:
+			a.CloseTab(closeThis)
+		}
+
 		if iconButton(c, iconPlus, "新建请求").Clicked() {
 			a.newRequest()
 		}
