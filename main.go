@@ -86,7 +86,6 @@ func main() {
 
 	app := view.New(ws)
 	mygo.App.WhenReady(func() {
-		mygo.App.SetMenu(app.Menu())
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "EasyPostman",
 			Width:     1000,

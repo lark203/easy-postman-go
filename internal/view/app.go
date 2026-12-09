@@ -164,31 +164,6 @@ func (a *App) activeVariables() map[string]string {
 	return a.ws.ActiveVariables()
 }
 
-// Menu 构建原生菜单栏。
-func (a *App) Menu() *mygo.Menu {
-	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "文件", Submenu: []*mygo.MenuItem{
-			{Label: "保存工作区", Accelerator: "CmdOrCtrl+S", Click: func(*mygo.MenuItem, *mygo.Window) {
-				_ = a.Save()
-				if a.win != nil {
-					a.win.Invalidate()
-				}
-			}},
-			mygo.Separator(),
-			{Role: mygo.RoleQuit},
-		}},
-		{Role: mygo.RoleEditMenu},
-		{Label: "帮助", Submenu: []*mygo.MenuItem{
-			{Label: "关于 EasyPostman (Go)", Click: func(*mygo.MenuItem, *mygo.Window) {
-				a.aboutMsg = "EasyPostman (Go) 0.1.0 · Go + MyGo 重写版 · 工作区格式与 Java 版一致"
-				if a.win != nil {
-					a.win.Invalidate()
-				}
-			}},
-		}},
-	})
-}
-
 // URL 返回当前标签的 URL（供测试与无界面模式使用）。
 func (a *App) URL() string {
 	if t := a.Cur(); t != nil {

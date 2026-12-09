@@ -14,8 +14,9 @@ import (
 
 // iconButton 是一个只有图标的方按钮；label 供无障碍与测试定位。
 func iconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
-	return ui.Button(c, "").Label(label).Width(28).Height(28).Children(func() {
-		ui.Icon(c, ic).Size(15, 15)
+	return ui.Button(c, "").Label(label).Width(28).Height(28).
+		Padding(0, 0).Center().Children(func() {
+		ui.Icon(c, ic).Size(16, 16)
 	})
 }
 
