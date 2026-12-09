@@ -47,20 +47,34 @@ func (a *App) topBar(c *ui.Context) {
 }
 
 // rail：左侧图标导航栏。
+// rail：左侧图标导航栏。
+//
+// 尺寸约束：容器宽度必须大于条目宽度（64 > 56），否则条目会被挤压、
+// 文字被截断；条目之间留 8 DIP，上下留 10 DIP，保证「呼吸感」。
 func (a *App) rail(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Width(a.railW).FillHeight().Gap(2).Padding(4, 0).
+	ui.Column(c).Width(a.railW).FillHeight().AlignItems(ui.Center).
+		Gap(10).Padding(14, 0).
 		Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
 		for _, item := range pageNav {
 			item := item
-			b := ui.Button(c, "").Label(item.Label).Width(50).Height(50)
-			if a.page == item.Page {
+			active := a.page == item.Page
+
+			b := ui.Button(c, "").Label(item.Label).Width(60).Height(58).Radius(10).Padding(0, 0)
+			if active {
 				b.Background(t.SurfacePressed)
 			}
 			b.Children(func() {
-				ui.Column(c).AlignItems(ui.Center).Gap(3).Children(func() {
-					ui.Icon(c, item.Icon).Size(17, 17)
-					ui.Text(c, item.Label).FontSize(9).SingleLine()
+				iconColor := t.TextMuted
+				labelColor := t.TextMuted
+				if active {
+					iconColor = t.Accent
+					labelColor = t.Accent
+				}
+				ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
+					ui.Icon(c, item.Icon).Size(21, 21).TextColor(iconColor)
+					ui.Text(c, item.Label).FontSize(10).TextColor(labelColor).
+						Width(52).TextAlign(ui.Center).SingleLine()
 				})
 			})
 			if b.Clicked() {

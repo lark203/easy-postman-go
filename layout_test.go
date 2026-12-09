@@ -30,5 +30,17 @@ func TestLayoutFitsWindow(t *testing.T) {
 				t.Errorf("%dx%d: %q 右边缘 %.1f 超出窗口 %d", size[0], size[1], label, r.X+r.W, size[0])
 			}
 		}
+
+		// 导航栏：条目必须完整落在 72 DIP 的栏内，且文字不越界。
+		for _, label := range []string{"集合", "环境", "功能测试", "性能测试", "历史"} {
+			r, ok := tt.Find(label)
+			if !ok || r.W == 0 || r.H == 0 {
+				t.Errorf("%dx%d: 导航栏缺少可见条目 %q", size[0], size[1], label)
+				continue
+			}
+			if r.X < 0 || r.X+r.W > 72 {
+				t.Errorf("%dx%d: 导航条目 %q 越界 (x=%.1f w=%.1f, 栏宽 72)", size[0], size[1], label, r.X, r.W)
+			}
+		}
 	}
 }

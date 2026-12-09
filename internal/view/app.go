@@ -69,7 +69,7 @@ func New(ws *workspace.Workspace) *App {
 		ws:              ws,
 		open:            make(map[string]bool),
 		funcSel:         make(map[string]bool),
-		railW:           44,
+		railW:           72,
 		sideW:           180,
 		editorPct:       46,
 		perfMode:        "固定线程数",
