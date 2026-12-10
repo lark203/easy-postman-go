@@ -29,10 +29,9 @@ func (a *App) settingsDialog(c *ui.Context) {
 	}
 
 	ui.Modal(c, &a.settingsOpen, func() {
-		ui.Column(c).Width(760).Height(520).Background(t.Background).Radius(10).
-			BorderWidth(1).BorderColor(t.Border).Children(func() {
+		ui.Column(c).Width(760).Height(520).Background(t.Background).Children(func() {
 			// 标题栏
-			ui.Row(c).Height(44).Padding(0, 16).AlignItems(ui.Center).Gap(8).
+			ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
 				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 				ui.Text(c, "设置").FontSize(13).Bold()
 				ui.Spacer(c)
@@ -82,43 +81,45 @@ func (a *App) settingsNav(c *ui.Context) {
 		{"关于", []string{"版本信息"}},
 	}
 
-	ui.Column(c).Width(210).FillHeight().Gap(10).Padding(10, 10).
+	ui.Column(c).Width(230).FillHeight().Gap(10).Padding(10, 12).
 		Background(t.Surface).Children(func() {
 		ui.SearchField(c, &a.settingsQuery).Label("搜索设置").Placeholder("搜索设置")
-		ui.Column(c).Gap(2).Children(func() {
-			for _, g := range groups {
-				g := g
-				shown := 0
-				for _, item := range g.items {
-					if a.settingsQuery == "" || strings.Contains(item, a.settingsQuery) {
-						shown++
+		ui.Scroll(c).Grow(1).Children(func() {
+			ui.Column(c).Gap(2).Children(func() {
+				for _, g := range groups {
+					g := g
+					shown := 0
+					for _, item := range g.items {
+						if a.settingsQuery == "" || strings.Contains(item, a.settingsQuery) {
+							shown++
+						}
 					}
-				}
-				if shown == 0 {
-					continue
-				}
-				ui.Text(c, g.title).FontSize(10).TextColor(t.TextMuted).Padding(6, 8)
-				for _, item := range g.items {
-					item := item
-					if a.settingsQuery != "" && !strings.Contains(item, a.settingsQuery) {
+					if shown == 0 {
 						continue
 					}
-					row := ui.Row(c).Height(30).Padding(0, 10).Radius(6).
-						AlignItems(ui.Center).Label("设置项:" + item)
-					if a.settingsSection == item {
-						row.Background(selectionTint(t))
-					}
-					row.Children(func() {
-						ui.Text(c, item).FontSize(12)
-					})
-					if row.Hovered() && a.settingsSection != item {
-						row.Background(t.SurfaceHover)
-					}
-					if row.Clicked() {
-						a.settingsSection = item
+					ui.Text(c, g.title).FontSize(10).TextColor(t.TextMuted).Padding(6, 8)
+					for _, item := range g.items {
+						item := item
+						if a.settingsQuery != "" && !strings.Contains(item, a.settingsQuery) {
+							continue
+						}
+						row := ui.Row(c).Height(32).Padding(0, 10).Radius(6).
+							AlignItems(ui.Center).Label("设置项:" + item)
+						if a.settingsSection == item {
+							row.Background(selectionTint(t))
+						}
+						row.Children(func() {
+							ui.Text(c, item).FontSize(12)
+						})
+						if row.Hovered() && a.settingsSection != item {
+							row.Background(t.SurfaceHover)
+						}
+						if row.Clicked() {
+							a.settingsSection = item
+						}
 					}
 				}
-			}
+			})
 		})
 	})
 }
@@ -134,12 +135,12 @@ func (a *App) settingsBody(c *ui.Context) {
 				ui.Column(c).Gap(12).Children(func() {
 					ui.Checkbox(c, &a.draft.railLabels, "显示左侧导航文字")
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "请求/响应排列").FontSize(12).Width(120)
+						ui.Text(c, "请求/响应排列").FontSize(12).Width(160)
 						layout := "上下"
 						if a.draft.layoutSide {
 							layout = "左右"
 						}
-						if ui.Select(c, &layout, []string{"上下", "左右"}).Width(120).Changed() {
+						if ui.Select(c.Key("set-layout"), &layout, []string{"上下", "左右"}).Width(240).Changed() {
 							a.draft.layoutSide = layout == "左右"
 						}
 					})
@@ -195,26 +196,33 @@ func (a *App) settingsBody(c *ui.Context) {
 				ui.Text(c, "通用设置").FontSize(13).Bold()
 				ui.Column(c).Gap(12).Children(func() {
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "主题").FontSize(12).Width(120)
+						ui.Text(c, "主题").FontSize(12).Width(160)
 						theme := "浅色"
 						if a.draft.dark {
 							theme = "深色"
 						}
-						if ui.Select(c, &theme, []string{"浅色", "深色"}).Width(120).Changed() {
+						if ui.Select(c.Key("set-theme"), &theme, []string{"浅色", "深色"}).Width(240).Changed() {
 							a.draft.dark = theme == "深色"
 						}
 					})
 					ui.Checkbox(c, &a.draft.railLabels, "显示左侧导航文字")
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "请求/响应排列").FontSize(12).Width(120)
+						ui.Text(c, "请求/响应排列").FontSize(12).Width(160)
 						layout := "上下"
 						if a.draft.layoutSide {
 							layout = "左右"
 						}
-						if ui.Select(c, &layout, []string{"上下", "左右"}).Width(120).Changed() {
+						if ui.Select(c.Key("set-layout"), &layout, []string{"上下", "左右"}).Width(240).Changed() {
 							a.draft.layoutSide = layout == "左右"
 						}
 					})
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "默认环境").FontSize(12).Width(160)
+						if ui.Select(c.Key("set-env"), &a.envName, a.envNames).Width(240).Changed() {
+							a.applyEnvironment()
+						}
+					})
+					ui.Checkbox(c, &a.consoleOpen, "启动后显示控制台")
 					ui.Text(c, "这些设置立即作用于界面；关闭应用后不会保留（未接入持久化文件）。").
 						FontSize(10).TextColor(t.TextMuted)
 				})
@@ -248,9 +256,8 @@ func (a *App) cookiesDialog(c *ui.Context) {
 	}
 
 	ui.Modal(c, &a.cookiesOpen, func() {
-		ui.Column(c).Width(720).Height(470).Background(t.Background).Radius(10).
-			BorderWidth(1).BorderColor(t.Border).Children(func() {
-			ui.Row(c).Height(44).Padding(0, 16).AlignItems(ui.Center).Gap(8).
+		ui.Column(c).Width(720).Height(440).Background(t.Background).Children(func() {
+			ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
 				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 				ui.Text(c, "Cookie 管理器").FontSize(13).Bold()
 				ui.Spacer(c)
@@ -259,7 +266,7 @@ func (a *App) cookiesDialog(c *ui.Context) {
 				}
 			})
 
-			ui.Row(c).Height(48).Padding(0, 16).Gap(10).AlignItems(ui.Center).
+			ui.Row(c).Height(44).Padding(0, 14).Gap(10).AlignItems(ui.Center).
 				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 				ui.SearchField(c, &a.cookiesQuery).Label("搜索 Cookie").
 					Placeholder("搜索 Cookie（名称/值/域名）").Width(320)

@@ -92,10 +92,8 @@ func (a *App) titleBar(c *ui.Context) {
 	if wsName == "" {
 		wsName = filepath.Base(a.ws.Dir)
 	}
-	h := bar.Height
-	if h < 40 {
-		h = 40
-	}
+	// 标题栏固定 34：原生标题栏高度（40+）在隐藏式标题栏下显得偏高。
+	const h float32 = 34
 	ui.Row(c).Height(h).Padding(0, bar.Right+12, 0, bar.Left+12).
 		Gap(10).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).
