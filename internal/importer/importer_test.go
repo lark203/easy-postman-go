@@ -385,3 +385,27 @@ func TestPostmanDescriptionObject(t *testing.T) {
 		t.Errorf("header description 未读回: %+v", d.Headers)
 	}
 }
+
+// T4.2：Postman digest auth 要映射成 Digest Auth 并保留用户名/密码，
+// 且不再产生「当前发送尚不支持」的 warning。
+func TestPostmanDigestAuth(t *testing.T) {
+	raw := `{"info":{"name":"digest collection"},"item":[{"name":"r",
+	  "request":{"method":"GET","url":"https://x/protected",
+	    "auth":{"type":"digest","digest":[
+	      {"key":"username","value":"Mufasa"},
+	      {"key":"password","value":"Circle Of Life"}
+	    ]}}}]}`
+	root, warns, err := ParsePostmanCollection([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := root.Children[0].Data
+	if d.AuthType != model.AuthTypeDigest || d.AuthUser != "Mufasa" || d.AuthPass != "Circle Of Life" {
+		t.Errorf("Digest 认证未正确映射: %+v", d)
+	}
+	for _, w := range warns {
+		if strings.Contains(w, "尚不支持") {
+			t.Errorf("Digest 已支持，不应再报不支持: %v", warns)
+		}
+	}
+}

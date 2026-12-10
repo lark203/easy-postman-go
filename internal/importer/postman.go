@@ -64,6 +64,7 @@ type pmAuthWrap struct {
 	Bearer []pmKV `json:"bearer"`
 	Basic  []pmKV `json:"basic"`
 	APIKey []pmKV `json:"apikey"`
+	Digest []pmKV `json:"digest"`
 }
 
 type pmEvent struct {
@@ -184,10 +185,7 @@ func convertItem(it pmItem, warns *[]string) *model.Node {
 	}
 
 	applyAuth(&r.AuthType, &r.AuthToken, &r.AuthUser, &r.AuthPass,
-		&r.AuthKeyName, &r.AuthKeyValue, &r.AuthKeyPlace, req.Auth, "Inherit auth from parent")
-	if req.Auth != nil && strings.EqualFold(req.Auth.Type, "digest") {
-		*warns = append(*warns, "请求 "+name+" 使用 Digest 认证：可导入，但当前发送尚不支持")
-	}
+		&r.AuthKeyName, &r.AuthKeyValue, &r.AuthKeyPlace, req.Auth, model.AuthTypeInherit)
 
 	pre, post := scripts(it.Event)
 	r.Prescript, r.Postscript = pre, post
@@ -332,6 +330,8 @@ func applyAuth(typ, token, user, pass, keyName, keyValue, keyPlace *string, a *p
 		} else {
 			*keyPlace = model.AuthPlaceHeader
 		}
+	case "digest":
+		*typ, *user, *pass = model.AuthTypeDigest, valueOf(a.Digest, "username"), valueOf(a.Digest, "password")
 	case "noauth", "":
 		*typ = model.AuthTypeNone
 	case "inherit":

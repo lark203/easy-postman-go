@@ -233,16 +233,15 @@ func authOf(typ, token, user, pass, keyName, keyValue, keyPlace string, warns *[
 		}}
 	case model.AuthTypeNone:
 		return &pmAuth{Type: "noauth"}
+	case model.AuthTypeDigest:
+		return &pmAuth{Type: "digest", Digest: []pmKV{
+			{Key: "username", Value: user}, {Key: "password", Value: pass},
+		}}
 	case model.AuthTypeInherit, "":
 		return nil
 	default:
-		// Digest 等尚未完整支持的类型：保留结构并提示，避免静默丢失。
-		*warns = append(*warns, "认证类型 "+typ+" 无法完整导出（当前发送尚不支持）")
-		if strings.Contains(strings.ToLower(typ), "digest") {
-			return &pmAuth{Type: "digest", Digest: []pmKV{
-				{Key: "username", Value: user}, {Key: "password", Value: pass},
-			}}
-		}
+		// 未知类型：明确记 warning，避免静默丢失。
+		*warns = append(*warns, "认证类型 "+typ+" 无法完整导出")
 		return nil
 	}
 }

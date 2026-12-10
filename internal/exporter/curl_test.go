@@ -150,6 +150,26 @@ func TestCurlAuthMapping(t *testing.T) {
 			t.Errorf("API Key query 回读不对: %+v err=%v", got, err)
 		}
 	})
+
+	t.Run("Digest", func(t *testing.T) {
+		cmd := Curl(&model.Request{Method: "GET", URL: "https://x/digest",
+			AuthType: model.AuthTypeDigest, AuthUser: "Mufasa", AuthPass: "Circle Of Life"})
+		if !strings.Contains(cmd, "--digest") || !strings.Contains(cmd, "-u ") {
+			t.Errorf("Digest 未生成 --digest -u: %s", cmd)
+		}
+		got, warns, err := importer.ParseCurl(cmd)
+		if err != nil {
+			t.Fatalf("Digest curl 无法回读: %v", err)
+		}
+		if got.AuthType != model.AuthTypeDigest || got.AuthUser != "Mufasa" || got.AuthPass != "Circle Of Life" {
+			t.Errorf("Digest 认证回读不对: %+v", got)
+		}
+		for _, w := range warns {
+			if strings.Contains(w, "--digest") {
+				t.Errorf("--digest 不应再被当成未知选项: %v", warns)
+			}
+		}
+	})
 }
 
 // shell 转义：单引号、双引号、$、反斜杠、中文都不应破坏命令结构。

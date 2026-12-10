@@ -72,6 +72,8 @@ func ParseCurl(text string) (*model.Request, []string, error) {
 			o.form = append(o.form, need())
 		case "-u", "--user":
 			o.user = need()
+		case "--digest":
+			o.digest = true
 		case "-A", "--user-agent":
 			o.headers = append(o.headers, "User-Agent: "+need())
 		case "-e", "--referer":
@@ -119,6 +121,7 @@ type curlParts struct {
 	urlencode         []string // --data-urlencode
 	form              []string // -F / --form
 	head              bool
+	digest            bool // --digest：与 -u 组合表示 Digest Auth
 }
 
 func (o *curlParts) request(warns *[]string) *model.Request {
@@ -146,7 +149,7 @@ func (o *curlParts) request(warns *[]string) *model.Request {
 		}
 		if strings.EqualFold(k, "Authorization") && strings.HasPrefix(strings.ToLower(v), "bearer ") {
 			// 归到认证字段，不再重复塞进 headers（导出端也据此生成同一条 -H）。
-			r.AuthType = "Bearer Token"
+			r.AuthType = model.AuthTypeBearer
 			r.AuthToken = strings.TrimSpace(v[len("bearer "):])
 			continue
 		}
@@ -154,7 +157,11 @@ func (o *curlParts) request(warns *[]string) *model.Request {
 	}
 	if o.user != "" {
 		u, p, _ := strings.Cut(o.user, ":")
-		r.AuthType, r.AuthUser, r.AuthPass = "Basic Auth", u, p
+		if o.digest {
+			r.AuthType, r.AuthUser, r.AuthPass = model.AuthTypeDigest, u, p
+		} else {
+			r.AuthType, r.AuthUser, r.AuthPass = model.AuthTypeBasic, u, p
+		}
 	}
 
 	switch {

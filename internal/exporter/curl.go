@@ -50,6 +50,8 @@ func Curl(r *model.Request) string {
 	switch r.AuthType {
 	case model.AuthTypeBasic:
 		parts = append(parts, "-u", shellQuote(r.AuthUser+":"+r.AuthPass))
+	case model.AuthTypeDigest:
+		parts = append(parts, "--digest", "-u", shellQuote(r.AuthUser+":"+r.AuthPass))
 	case model.AuthTypeBearer:
 		parts = append(parts, "-H", shellQuote("Authorization: Bearer "+r.AuthToken))
 	case model.AuthTypeAPIKey:

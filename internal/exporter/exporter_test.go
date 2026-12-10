@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"easy-postman-go/internal/importer"
@@ -125,11 +126,11 @@ func TestCollectionSchema(t *testing.T) {
 	}
 }
 
-// 认证类型与请求体模式的映射表（含无法完整导出时的 warning）。
+// 无法完整导出的 body 模式记 warning；Digest 已支持，必须无损导出/回读。
 func TestAuthAndBodyWarnings(t *testing.T) {
 	n := &model.Node{Type: "group", Name: "X", AuthType: "No Auth", Children: []*model.Node{
 		{Type: "request", Name: "digest", Data: &model.Request{
-			Method: "GET", URL: "https://x", BodyType: "graphql", AuthType: "Digest Auth",
+			Method: "GET", URL: "https://x", BodyType: "graphql", AuthType: model.AuthTypeDigest,
 			AuthUser: "u", AuthPass: "p",
 		}},
 	}}
@@ -137,8 +138,11 @@ func TestAuthAndBodyWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(warns) < 2 {
-		t.Errorf("graphql 与 Digest 应各记一条 warning，实际 %v", warns)
+	if len(warns) != 1 {
+		t.Errorf("只有 graphql 应记 warning（Digest 已支持），实际 %v", warns)
+	}
+	if !strings.Contains(string(buf), `"type": "digest"`) {
+		t.Errorf("Digest 未导出为 Postman digest auth: %s", buf)
 	}
 	got, _, err := importer.ParsePostmanCollection(buf)
 	if err != nil {
@@ -146,6 +150,9 @@ func TestAuthAndBodyWarnings(t *testing.T) {
 	}
 	if got.Children[0].Data.BodyType != "none" {
 		t.Errorf("不支持的 body 应回退为 none，实际 %q", got.Children[0].Data.BodyType)
+	}
+	if d := got.Children[0].Data; d.AuthType != model.AuthTypeDigest || d.AuthUser != "u" || d.AuthPass != "p" {
+		t.Errorf("Digest 认证未无损回读: %+v", d)
 	}
 }
 

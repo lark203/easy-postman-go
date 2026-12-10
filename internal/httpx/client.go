@@ -136,7 +136,7 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 			transport.Proxy = http.ProxyURL(pu)
 		}
 	}
-	client.Transport = transport
+	client.Transport = withDigest(transport, req, scope)
 
 	start := time.Now()
 	resp, err := client.Do(httpReq)

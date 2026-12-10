@@ -38,7 +38,7 @@ func StreamSSE(ctx context.Context, req *model.Request, scope map[string]string,
 	}
 	httpReq.Header.Set("Cache-Control", "no-cache")
 
-	client := sseClient(opt)
+	client := sseClient(opt, req, scope)
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		return err
@@ -85,7 +85,7 @@ func StreamSSE(ctx context.Context, req *model.Request, scope map[string]string,
 	return ctx.Err()
 }
 
-func sseClient(opt Options) *http.Client {
+func sseClient(opt Options, req *model.Request, scope map[string]string) *http.Client {
 	client := &http.Client{}
 	if opt.Jar != nil {
 		client.Jar = opt.Jar
@@ -97,6 +97,6 @@ func sseClient(opt Options) *http.Client {
 	if opt.Proxy != "" {
 		transport.Proxy = proxyURL(opt.Proxy)
 	}
-	client.Transport = transport
+	client.Transport = withDigest(transport, req, scope)
 	return client
 }
