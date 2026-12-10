@@ -23,11 +23,11 @@ func (a *App) collectionsPage(c *ui.Context) {
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Surface).Children(func() {
-		ui.Row(c).Padding(8, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, iconPlus, "新建集合").Clicked() {
 				a.newGroup()
 			}
-			ui.SearchField(c, &a.query).Grow(1).Placeholder("搜索")
+			ui.SearchField(c, &a.query).Label("搜索框").Grow(1).Placeholder("搜索")
 		})
 		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
 			rows := a.flattenNodes()
@@ -239,7 +239,7 @@ func (a *App) workspaceArea(c *ui.Context) {
 // tabBar：已打开请求的标签，带关闭按钮。
 func (a *App) tabBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Height(34).Gap(2).Padding(0, 6).AlignItems(ui.Center).
+	ui.Row(c).Height(headerRowH).Gap(2).Padding(0, 6).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 		// 右键菜单里的选择只记下来，等循环结束再动 a.tabs，避免遍历中改切片。
 		closeThis, closeOthersAt, closeRightAt, closeAll := -1, -1, -1, false

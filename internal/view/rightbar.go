@@ -65,7 +65,7 @@ func (a *App) rightPanelView(c *ui.Context) {
 	}
 	ui.Column(c).Width(260).FillHeight().Background(t.Surface).
 		BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Padding(8, 10).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(headerRowH).Padding(0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, title).FontSize(12).Bold()
 			ui.Spacer(c)
 			if iconButton(c, iconClose, "关闭面板").Clicked() {

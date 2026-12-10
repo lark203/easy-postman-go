@@ -43,7 +43,7 @@ func (a *App) envList(c *ui.Context) {
 			}
 		})
 		ui.Divider(c)
-		ui.Row(c).Padding(6, 8).Gap(6).Children(func() {
+		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c, "新建环境").FontSize(11).Clicked() {
 				a.ws.Environments = append(a.ws.Environments, model.Environment{
 					ID: fmt.Sprintf("env-%d", len(a.ws.Environments)+1), Name: "新环境",

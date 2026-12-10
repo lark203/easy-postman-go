@@ -572,3 +572,34 @@ func TestDocEditorFills(t *testing.T) {
 		t.Errorf("文档编辑器缩成一行了：height=%.1f", ed.H)
 	}
 }
+
+// 顶部各类标题行（搜索框、页签、面板标题）必须在同一条水平线上。
+func TestHeaderRowsShareOneBaseline(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	center := func(label string) float32 {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("找不到 %q，texts=%q", label, tt.Texts())
+		}
+		return r.Y + r.H/2
+	}
+
+	search := center("搜索框")
+	tab := center("标签:GET 查询参数")
+
+	if d := search - tab; d > 1.5 || d < -1.5 {
+		t.Errorf("搜索框与页签栏不在同一水平线：中心差 %.1f", d)
+	}
+
+	// 打开右侧面板，其标题也要对齐。
+	if err := tt.Click("请求概览"); err != nil {
+		t.Fatalf("打开请求概览失败: %v", err)
+	}
+	panel := center("请求概览")
+	if d := panel - tab; d > 1.5 || d < -1.5 {
+		t.Errorf("右侧面板标题与页签栏不在同一水平线：中心差 %.1f", d)
+	}
+}

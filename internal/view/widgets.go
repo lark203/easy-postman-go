@@ -89,6 +89,9 @@ func kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 	return pending
 }
 
+// headerRowH 是顶部各类「标题行」的统一高度：标题、搜索、页签、面板头都在同一水平线上。
+const headerRowH float32 = 40
+
 // codeView 用 mygo 的代码编辑器显示文本：行号、语法高亮、只读可选。
 //
 // st 为 nil 时按当前文本重建；内容变化（如新响应到达）时调用方把它置 nil。
