@@ -160,8 +160,11 @@ func TestInheritedAuthMissingParent(t *testing.T) {
 	if gotAuth != "" {
 		t.Errorf("无父级配置时不应带认证, 实际 %q", gotAuth)
 	}
-	if !strings.Contains(strings.Join(app.Cur().Log, "\n"), "父级未配置认证") {
-		t.Errorf("网络日志缺少父级未配置提示: %v", app.Cur().Log)
+	log := strings.Join(app.Cur().Log, "\n")
+	// 孤立请求（不在集合树里）与「父链存在但没配认证」是两种场景，提示文案已区分，
+	// 这里只断言关键行为，并在下方新测试里单独覆盖另一种文案。
+	if !strings.Contains(log, "按无认证发送") || !strings.Contains(log, "未找到父级集合") {
+		t.Errorf("网络日志缺少无认证/孤儿提示: %v", app.Cur().Log)
 	}
 }
 

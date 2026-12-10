@@ -163,7 +163,8 @@ func (a *App) generateExport() {
 			a.exportErr = "没有打开的请求"
 			return
 		}
-		buf = []byte(exporter.Curl(tab.modelRequest()))
+		// 与实际发送一致：带上父集合的公共请求头 / 继承认证。
+		buf = []byte(exporter.Curl(a.inheritedRequest(tab.modelRequest())))
 		a.exportFile = "request-curl.sh"
 
 	default:

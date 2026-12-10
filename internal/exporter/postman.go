@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/workspace"
 )
 
 const postmanSchema = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -96,10 +97,16 @@ func Collection(n *model.Node) ([]byte, []string, error) {
 		return nil, nil, errors.New("只能导出集合（group）节点")
 	}
 	var warns []string
+	// Postman v2.1 的文件夹没有 header 字段：把公共请求头按继承语义下推合并到
+	// 每个子请求（请求级同名优先），保证导出的集合在 Postman 里行为等价。
+	// 顶层集合自身的 headers 也要作为初始 inherited 传下去。
 	out := pmCollection{
 		Info:  pmInfo{Name: nameOf(n.Name), Description: n.Desc, Schema: postmanSchema},
-		Item:  itemsOf(n.Children, &warns),
+		Item:  itemsOf(n.Children, &warns, n.Headers),
 		Event: eventsOf(n.Prescript, n.Postscript),
+	}
+	if hasGroupHeaders(n) {
+		warns = append(warns, "集合公共请求头已下推合并到各子请求（Postman v2.1 无文件夹级 header 字段，跨格式往返后将成为请求级 header）")
 	}
 	if len(n.Variables) > 0 {
 		out.Variable = varsOf(n.Variables)
@@ -122,14 +129,32 @@ func Collections(ns []*model.Node) ([]byte, error) {
 	return append(buf, '\n'), nil
 }
 
-func itemsOf(ns []*model.Node, warns *[]string) []pmItem {
+// hasGroupHeaders 判断集合树里是否存在任何文件夹级公共请求头。
+func hasGroupHeaders(n *model.Node) bool {
+	if n == nil {
+		return false
+	}
+	if len(n.Headers) > 0 {
+		return true
+	}
+	for _, c := range n.Children {
+		if c != nil && c.IsGroup() && hasGroupHeaders(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// itemsOf 的 inherited 是祖先链上收集到的公共请求头（外层在前、内层在后）。
+func itemsOf(ns []*model.Node, warns *[]string, inherited []model.KV) []pmItem {
 	out := make([]pmItem, 0, len(ns))
 	for _, n := range ns {
 		if n == nil {
 			continue
 		}
 		if n.IsGroup() {
-			it := pmItem{Name: nameOf(n.Name), Description: n.Desc, Item: itemsOf(n.Children, warns)}
+			childInherited := append(append([]model.KV(nil), inherited...), n.Headers...)
+			it := pmItem{Name: nameOf(n.Name), Description: n.Desc, Item: itemsOf(n.Children, warns, childInherited)}
 			it.Event = eventsOf(n.Prescript, n.Postscript)
 			it.Auth = authOf(n.AuthType, n.AuthToken, n.AuthUser, n.AuthPass,
 				n.AuthKeyName, n.AuthKeyValue, n.AuthKeyPlace, warns)
@@ -145,7 +170,8 @@ func itemsOf(ns []*model.Node, warns *[]string) []pmItem {
 		it.Request = &pmReq{
 			Method: methodOf(r.Method),
 			URL:    r.URL,
-			Header: kvsOf(r.Headers, false),
+			// 与发送链路共用 MergeHeaders：请求级同名（大小写不敏感）覆盖父级。
+			Header: kvsOf(workspace.MergeHeaders(inherited, r.Headers), false),
 			Body:   bodyOf(r, warns),
 			Auth: authOf(r.AuthType, r.AuthToken, r.AuthUser, r.AuthPass,
 				r.AuthKeyName, r.AuthKeyValue, r.AuthKeyPlace, warns),

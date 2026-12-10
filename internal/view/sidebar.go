@@ -210,7 +210,7 @@ func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 			a.OpenRequest(n.Data)
 		}
 		if m.Item("复制为 cURL").Chosen() {
-			c.WriteClipboard(exporter.Curl(n.Data))
+			c.WriteClipboard(exporter.Curl(a.inheritedRequest(n.Data)))
 			a.aboutMsg = "已复制 cURL 命令"
 		}
 		m.Separator()

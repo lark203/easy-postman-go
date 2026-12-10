@@ -327,18 +327,21 @@ func (a *App) send(tab *OpenTab) {
 	if tab == nil || tab.Sending {
 		return
 	}
-	vars := a.runPreScript(tab, a.activeVariables())
+	// 继承副本只生成一次：前后置脚本、三种协议、历史记录共用同一份，
+	// 避免重复解析导致日志重复或脚本内容不一致。
+	req := a.requestForSend(tab)
+	vars := a.runPreScript(tab, req.Prescript, a.activeVariables())
 	tab.Sending = true
 	tab.RespErr = ""
 	tab.Resp = nil
 
 	switch tab.Protocol {
 	case "SSE":
-		a.sendSSE(tab, vars)
+		a.sendSSE(tab, req, vars)
 	case "WebSocket":
-		a.sendWS(tab, vars)
+		a.sendWS(tab, req, vars)
 	default:
-		a.sendHTTP(tab, vars)
+		a.sendHTTP(tab, req, vars)
 	}
 }
 

@@ -24,6 +24,8 @@ import (
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/mcp"
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/runner"
+	"easy-postman-go/internal/script"
 	"easy-postman-go/internal/view"
 	"easy-postman-go/internal/workspace"
 )
@@ -58,33 +60,38 @@ func main() {
 		return
 	}
 
-	// 按 id 执行工作区里的请求。
+	// 按 id 执行工作区里的请求：与 GUI 共用 runner 的变量/继承/脚本语义。
 	if *runID != "" {
 		r := ws.FindRequest(*runID)
 		if r == nil {
 			fmt.Fprintln(os.Stderr, "找不到请求:", *runID)
 			os.Exit(1)
 		}
-		res, err := httpx.Send(context.Background(), r, ws.ActiveVariables(), httpx.Options{Timeout: 30 * time.Second, FollowRedirects: true})
+		req, scope, logs := runner.Prepare(ws, r)
+		res, err := httpx.Send(context.Background(), req, scope, httpx.Options{Timeout: 30 * time.Second, FollowRedirects: true})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "请求失败:", err)
 			os.Exit(1)
 		}
-		fmt.Printf("%d %s · %s · %d B\n", res.Status, http.StatusText(res.Status), res.Duration.Round(time.Millisecond), len(res.Body))
-		fmt.Println(string(res.Body))
+		assertions, postLogs := runner.Finish(req, scope, res)
+		printResult(res)
+		printScriptOutput(append(logs, postLogs...), assertions)
 		return
 	}
 
 	// 无界面冒烟：验证 HTTP 链路，不依赖窗口与显示器。
+	// 临时请求没有集合父链，但仍会合并全局变量与激活环境变量。
 	if *sendTo != "" {
-		req := &model.Request{Method: *method, URL: *sendTo, BodyType: "raw", Body: *body}
-		res, err := httpx.Send(context.Background(), req, ws.ActiveVariables(), httpx.Options{Timeout: 20 * time.Second})
+		raw := &model.Request{Method: *method, URL: *sendTo, BodyType: "raw", Body: *body}
+		req, scope, logs := runner.Prepare(ws, raw)
+		res, err := httpx.Send(context.Background(), req, scope, httpx.Options{Timeout: 20 * time.Second})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "请求失败:", err)
 			os.Exit(1)
 		}
-		fmt.Printf("%d %s · %s · %d B\n", res.Status, http.StatusText(res.Status), res.Duration.Round(time.Millisecond), len(res.Body))
-		fmt.Println(string(res.Body))
+		assertions, postLogs := runner.Finish(req, scope, res)
+		printResult(res)
+		printScriptOutput(append(logs, postLogs...), assertions)
 		return
 	}
 
@@ -124,5 +131,25 @@ func main() {
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// printResult 保持原有的 stdout 格式（状态行 + 响应体），不破坏 CI 解析。
+func printResult(res *httpx.Result) {
+	fmt.Printf("%d %s · %s · %d B\n", res.Status, http.StatusText(res.Status), res.Duration.Round(time.Millisecond), len(res.Body))
+	fmt.Println(string(res.Body))
+}
+
+// printScriptOutput 把脚本日志与断言打到 stderr，避免污染 stdout 的响应体。
+func printScriptOutput(logs []string, assertions []script.Assertion) {
+	for _, line := range logs {
+		fmt.Fprintln(os.Stderr, "[script]", line)
+	}
+	for _, a := range assertions {
+		mark := "PASS"
+		if !a.Passed {
+			mark = "FAIL"
+		}
+		fmt.Fprintf(os.Stderr, "[test] %s %s %s\n", mark, a.Name, a.Message)
 	}
 }

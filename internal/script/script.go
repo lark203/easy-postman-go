@@ -22,10 +22,11 @@ const (
 )
 
 // Assertion 是一条断言结果（对应 pm.test 的一次调用）。
+// JSON tag 供 MCP 把测试结果放进 JSON-RPC 响应，字段名保持小写风格。
 type Assertion struct {
-	Name    string
-	Passed  bool
-	Message string
+	Name    string `json:"name"`
+	Passed  bool   `json:"passed"`
+	Message string `json:"message"`
 }
 
 // Response 是脚本可见的响应快照，避免脚本层直接依赖 httpx。

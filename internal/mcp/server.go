@@ -15,6 +15,7 @@ import (
 
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/runner"
 	"easy-postman-go/internal/workspace"
 )
 
@@ -110,7 +111,7 @@ func tools() []map[string]any {
 		},
 		{
 			"name":        "run_request",
-			"description": "执行工作区里的一个已保存请求并返回状态码、耗时与响应体",
+			"description": "执行工作区里的一个已保存请求（自动应用全局/环境/集合变量、集合级继承与前后置脚本），返回状态码、耗时、响应体、脚本日志与断言结果",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -203,16 +204,23 @@ func (s *Server) dispatch(name, dir, requestID string) (string, error) {
 		if r == nil {
 			return "", fmt.Errorf("找不到请求 %s", requestID)
 		}
+		// 与 GUI / CLI 共用 runner：全局+环境+集合变量、集合级继承、前后置脚本。
+		req, scope, logs := runner.Prepare(ws, r)
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		res, err := httpx.Send(ctx, r, ws.ActiveVariables(), httpx.Options{Timeout: 30 * time.Second, FollowRedirects: true})
+		res, err := httpx.Send(ctx, req, scope, httpx.Options{Timeout: 30 * time.Second, FollowRedirects: true})
 		if err != nil {
 			return "", err
 		}
+		assertions, postLogs := runner.Finish(req, scope, res)
+		allLogs := append([]string{}, logs...)
+		allLogs = append(allLogs, postLogs...)
 		out := map[string]any{
-			"status":   res.Status,
-			"duration": res.Duration.String(),
-			"body":     string(res.Body),
+			"status":     res.Status,
+			"duration":   res.Duration.String(),
+			"body":       string(res.Body),
+			"scriptLogs": allLogs,
+			"tests":      assertions,
 		}
 		buf, _ := json.MarshalIndent(out, "", "  ")
 		return string(buf), nil

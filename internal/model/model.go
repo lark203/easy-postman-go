@@ -35,6 +35,10 @@ type Node struct {
 	Prescript    string   `json:"prescript,omitempty"`
 	Postscript   string   `json:"postscript,omitempty"`
 	Variables    []KV     `json:"variables,omitempty"`
+	// Headers 是 group 的公共请求头（Java 版 WORKSPACE_FILES_zh.md 明确「子请求继承」）。
+	// 元素格式与 headersList 相同；用 omitempty 是因为原版该字段可选，
+	// 空数组省略后语义等价（无公共头），不会破坏 1:1 读取。
+	Headers      []KV     `json:"headers,omitempty"`
 	Children     []*Node  `json:"children,omitempty"`
 	Data         *Request `json:"data,omitempty"`
 }

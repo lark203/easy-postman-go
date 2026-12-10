@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"easy-postman-go/internal/workspace"
+	"easy-postman-go/internal/model"
 )
 
 // varSpans 只标出完整的 {{名称}}，End 是开区间，名称按 rune 取。
@@ -50,10 +50,14 @@ func TestVarRangesCount(t *testing.T) {
 
 // 悬浮提示要给出环境变量名与取值；未定义的也要点名。
 func TestVarHover(t *testing.T) {
-	ws, err := workspace.Open("../../testdata/demo-workspace")
-	if err != nil {
-		t.Fatalf("打开示例工作区失败: %v", err)
-	}
+	// 用临时工作区自造环境，绝不打开仓库里的 testdata fixture：
+	// New() 会按 ws.Dir 初始化 history / cookies / globals 存储，
+	// 直接指向真实目录会让测试把演示工作区写脏。
+	ws := tempWS(t)
+	ws.Environments = []model.Environment{{
+		ID: "e1", Name: "演示环境", Active: true,
+		Variables: []model.KV{{Enabled: true, Key: "baseUrl", Value: "https://httpbingo.org"}},
+	}}
 	app := New(ws)
 
 	tip := app.varHover("{{baseUrl}}/get")

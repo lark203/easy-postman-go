@@ -12,14 +12,16 @@ import (
 	"easy-postman-go/internal/script"
 )
 
-// runPreScript 执行前置脚本，返回可用的变量表。
-func (a *App) runPreScript(tab *OpenTab, vars map[string]string) map[string]string {
-	src := tab.preScriptText()
-	if strings.TrimSpace(src) == "" {
+// runPreScript 执行合并后的前置脚本（含集合级继承），返回可用的变量表。
+//
+// source 来自发送副本 req.Prescript：已按 Java 版顺序拼好「外层→内层→请求级」，
+// 且请求级部分来自编辑器缓冲（未保存内容同样生效）。
+func (a *App) runPreScript(tab *OpenTab, source string, vars map[string]string) map[string]string {
+	if strings.TrimSpace(source) == "" {
 		return vars
 	}
 	ctx := &script.Context{Vars: vars}
-	if _, err := (script.Goja{}).Run(script.PhasePreRequest, src, ctx); err != nil {
+	if _, err := (script.Goja{}).Run(script.PhasePreRequest, source, ctx); err != nil {
 		tab.Log = append(tab.Log, "前置脚本错误："+err.Error())
 	}
 	for _, line := range ctx.Logs {
@@ -28,10 +30,9 @@ func (a *App) runPreScript(tab *OpenTab, vars map[string]string) map[string]stri
 	return ctx.Vars
 }
 
-// runPostScript 执行后置脚本，把 pm.test 的结果写回标签。
-func (a *App) runPostScript(tab *OpenTab, vars map[string]string, res *httpx.Result) {
-	src := tab.postScriptText()
-	if strings.TrimSpace(src) == "" {
+// runPostScript 执行合并后的后置脚本（请求级→内层→外层），把 pm.test 结果写回标签。
+func (a *App) runPostScript(tab *OpenTab, source string, vars map[string]string, res *httpx.Result) {
+	if strings.TrimSpace(source) == "" {
 		return
 	}
 	ctx := &script.Context{
@@ -42,7 +43,7 @@ func (a *App) runPostScript(tab *OpenTab, vars map[string]string, res *httpx.Res
 			Body:    string(res.Body),
 		},
 	}
-	assertions, err := (script.Goja{}).Run(script.PhaseTests, src, ctx)
+	assertions, err := (script.Goja{}).Run(script.PhaseTests, source, ctx)
 	if err != nil {
 		tab.Log = append(tab.Log, "后置脚本错误："+err.Error())
 	}
@@ -55,9 +56,8 @@ func (a *App) runPostScript(tab *OpenTab, vars map[string]string, res *httpx.Res
 	}
 }
 
-// sendHTTP：普通 HTTP 请求。
-func (a *App) sendHTTP(tab *OpenTab, vars map[string]string) {
-	req := a.requestForSend(tab)
+// sendHTTP：普通 HTTP 请求。req 是 send() 里生成好的继承副本。
+func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string) {
 	if tab.BodyType == "raw" && strings.TrimSpace(req.Body) != "" && !hasHeader(req.Headers, "Content-Type") {
 		req.Headers = append(req.Headers, model.KV{
 			Enabled: true, Key: "Content-Type", Value: contentTypeFor(tab.BodyLang),
@@ -83,15 +83,14 @@ func (a *App) sendHTTP(tab *OpenTab, vars map[string]string) {
 			tab.Resp = res
 			tab.invalidateResponseEditor()
 			tab.Log = append(tab.Log, fmt.Sprintf("%s %s → %d · %s", req.Method, req.URL, res.Status, res.Duration.Round(time.Millisecond)))
-			a.runPostScript(tab, vars, res)
+			a.runPostScript(tab, req.Postscript, vars, res)
 			a.recordHistory(started, req, res.Status, res.Duration, len(res.Body), "", res.Headers.Get("Content-Type"))
 		})
 	}()
 }
 
 // sendSSE：SSE 流式请求，事件逐条写入网络日志。
-func (a *App) sendSSE(tab *OpenTab, vars map[string]string) {
-	req := a.requestForSend(tab)
+func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) {
 	opts := a.optionsFor(tab)
 
 	go func() {
@@ -128,8 +127,7 @@ func (a *App) sendSSE(tab *OpenTab, vars map[string]string) {
 }
 
 // sendWS：WebSocket 会话，收到的消息写入网络日志。
-func (a *App) sendWS(tab *OpenTab, vars map[string]string) {
-	req := a.requestForSend(tab)
+func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 	opts := a.optionsFor(tab)
 
 	go func() {
@@ -175,24 +173,33 @@ func (a *App) sendWS(tab *OpenTab, vars map[string]string) {
 	}()
 }
 
-// requestForSend 返回发送用的请求副本：解析 Inherit 认证，不改动编辑态。
+// requestForSend 返回发送用的请求副本：一次性应用集合级继承
+// （auth / 公共请求头 / 前后置脚本），不改动编辑态。
 //
-// 继承值只在发送副本上生效，用户保存标签时写回的仍是 "Inherit auth from parent"；
-// 否则一旦保存就会把继承固化成显式认证，父集合改 token 后子请求不再跟随。
+// 对齐 Java 版 CollectionInheritance.apply：继承值只在副本上生效，用户保存标签时
+// 写回的仍是 "Inherit auth from parent"、请求自身的 headers 与脚本，
+// 否则一旦保存就会把父级内容固化进请求，父集合改配置后子请求不再跟随。
 func (a *App) requestForSend(tab *OpenTab) *model.Request {
-	req := tab.modelRequest()
-	if !strings.EqualFold(strings.TrimSpace(req.AuthType), model.AuthTypeInherit) {
-		return req
+	base := tab.modelRequest()
+	req, info := a.ws.ApplyInheritance(base.ID, base)
+	if strings.EqualFold(strings.TrimSpace(base.AuthType), model.AuthTypeInherit) && !info.AuthConfigured {
+		if !info.ChainFound {
+			tab.Log = append(tab.Log, "未找到父级集合（可能是历史重放的临时请求），已按无认证发送")
+		} else {
+			tab.Log = append(tab.Log, "父级未配置认证，已按无认证发送")
+		}
 	}
-	cfg, found := a.ws.ResolveInheritedAuth(req.ID)
-	if !found || cfg == nil {
-		// 对齐 Java 版：找不到父级配置时保持「不注入认证」，但给一条明确提示，
-		// 不阻断发送（Java 版同样不会因继承缺失而让请求失败）。
-		req.AuthType = model.AuthTypeNone
-		tab.Log = append(tab.Log, "父级未配置认证，已按无认证发送")
-		return req
+	return req
+}
+
+// inheritedRequest 返回应用了集合级继承的请求副本，供「复制为 cURL / 导出当前请求」
+// 等非发送场景复用，保证导出的命令与实际发出的请求一致。
+// 与 requestForSend 的区别：不写 tab.Log（导出不该产生网络日志）。
+func (a *App) inheritedRequest(r *model.Request) *model.Request {
+	if r == nil {
+		return nil
 	}
-	cfg.ApplyTo(req)
+	req, _ := a.ws.ApplyInheritance(r.ID, r)
 	return req
 }
 
