@@ -82,6 +82,8 @@ type App struct {
 	// settingsOpen / cookiesOpen 控制两个弹窗
 	settingsOpen bool
 	cookiesOpen  bool
+	// consoleH 是控制台高度，可拖动上边缘调整
+	consoleH float32
 	// darkMode 缓存当前主题，避免视图里调用 mygo.Theme（无窗口环境下会阻塞）
 	darkMode bool
 	// layoutSide 为 true 时请求与响应左右排列，否则上下
@@ -111,6 +113,7 @@ func New(ws *workspace.Workspace) *App {
 		perfTopPct:      42,
 		perfShowRPS:     true,
 		railLabels:      true,
+		consoleH:        170,
 		reqPercent:      50,
 		envSel:          0,
 	}
@@ -324,6 +327,9 @@ func (a *App) toggleTheme() {
 	}
 	a.darkMode = mygo.Theme.IsDark()
 }
+
+// ConsoleHeight 返回控制台当前高度（供测试使用）。
+func (a *App) ConsoleHeight() float32 { return a.consoleH }
 
 // LayoutSide 返回请求与响应是否左右排列（供测试使用）。
 func (a *App) LayoutSide() bool { return a.layoutSide }

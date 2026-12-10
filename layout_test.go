@@ -631,3 +631,36 @@ func TestHeaderRowsShareOneBaseline(t *testing.T) {
 		t.Errorf("右侧面板标题与页签栏不在同一水平线：中心差 %.1f", d)
 	}
 }
+
+// 控制台高度可拖动调整：按住上边缘向上拖动应增高，且有上下限。
+func TestConsoleResizable(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("控制台"); err != nil {
+		t.Fatalf("打开控制台失败: %v", err)
+	}
+	before := app.ConsoleHeight()
+
+	handle, ok := tt.Find("调整控制台高度")
+	if !ok {
+		t.Fatalf("找不到拖拽条，texts=%q", tt.Texts())
+	}
+	x := handle.X + handle.W/2
+	y := handle.Y + handle.H/2
+
+	tt.Press(x, y)
+	for i := 1; i <= 4; i++ {
+		tt.Move(x, y-float32(i*10))
+	}
+	tt.Release(x, y-40)
+
+	after := app.ConsoleHeight()
+	if after <= before {
+		t.Errorf("向上拖动后高度应变大：before=%.1f after=%.1f", before, after)
+	}
+	if after-before < 20 || after-before > 60 {
+		t.Errorf("高度变化异常：%.1f（期望约 40）", after-before)
+	}
+}

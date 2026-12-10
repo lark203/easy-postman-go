@@ -171,12 +171,34 @@ func (a *App) togglePanel(panel int) {
 	a.rightHidden = false
 }
 
-// consoleView 是底部控制台：显示当前请求的网络日志与脚本 console 输出。
+// consoleView 是底部控制台：可拖上边缘调整高度，带轻微悬浮阴影与悬停反馈。
 func (a *App) consoleView(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Height(150).Background(t.Surface).Label("控制台面板").
+
+	// 上边缘的拖拽条：6 DIP 高，悬停时高亮，光标变成上下缩放。
+	handle := ui.Row(c).Height(6).FillWidth().Cursor(ui.CursorResizeNS).
+		Label("调整控制台高度")
+	if handle.Hovered() {
+		handle.Background(selectionTint(t))
+	}
+	handle.Children(func() {
+		// 平时是一条 1px 分隔线，悬停时整条变强调色底 + 缩放光标，提示可拖动。
+		ui.Row(c).FillWidth().Height(1).Background(t.Border)
+	})
+	if _, dy, ok := handle.Dragged(); ok {
+		a.consoleH -= dy
+		if a.consoleH < 90 {
+			a.consoleH = 90
+		}
+		if a.consoleH > 420 {
+			a.consoleH = 420
+		}
+	}
+
+	ui.Column(c).Height(a.consoleH).Background(t.Surface).Label("控制台面板").
+		Shadow(0, -8, 20, 0, ui.RGBA(0, 0, 0, 0.55)).
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Padding(4, 10).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(28).Padding(0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "控制台").FontSize(11).Bold().TextColor(t.TextMuted)
 			ui.Spacer(c)
 			if iconButton(c, iconClose, "隐藏控制台").Clicked() {
