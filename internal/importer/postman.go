@@ -319,25 +319,25 @@ func applyAuth(typ, token, user, pass, keyName, keyValue, keyPlace *string, a *p
 	}
 	switch strings.ToLower(a.Type) {
 	case "bearer":
-		*typ, *token = "Bearer Token", firstValue(a.Bearer)
+		*typ, *token = model.AuthTypeBearer, firstValue(a.Bearer)
 	case "basic":
-		*typ, *user, *pass = "Basic Auth", valueOf(a.Basic, "username"), valueOf(a.Basic, "password")
+		*typ, *user, *pass = model.AuthTypeBasic, valueOf(a.Basic, "username"), valueOf(a.Basic, "password")
 	case "apikey":
-		*typ = "API Key"
+		*typ = model.AuthTypeAPIKey
 		*keyName = valueOf(a.APIKey, "key")
 		*keyValue = valueOf(a.APIKey, "value")
-		in := strings.ToLower(valueOf(a.APIKey, "in"))
-		if in == "query" {
-			*keyPlace = "Query"
+		// Postman 的 in 是 header/query，落盘要用 Java 版常量（Header / Query Params）。
+		if model.IsQueryPlacement(valueOf(a.APIKey, "in")) {
+			*keyPlace = model.AuthPlaceQuery
 		} else {
-			*keyPlace = "Header"
+			*keyPlace = model.AuthPlaceHeader
 		}
 	case "noauth", "":
-		*typ = "No Auth"
+		*typ = model.AuthTypeNone
 	case "inherit":
-		*typ = "Inherit auth from parent"
+		*typ = model.AuthTypeInherit
 	default:
-		*typ = "No Auth"
+		*typ = model.AuthTypeNone
 	}
 }
 

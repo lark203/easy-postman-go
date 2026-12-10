@@ -38,7 +38,7 @@ func sampleTree() *model.Node {
 						Type: "request", ID: "n-post", Name: "新建用户",
 						Data: &model.Request{
 							ID: "r-post", Name: "新建用户", Method: "POST",
-							URL: "https://api.example.com/users",
+							URL:      "https://api.example.com/users",
 							BodyType: "raw", Body: `{"name":"张三"}`,
 							AuthType: "Bearer Token", AuthToken: "T-123",
 							Postscript: "pm.test('created', function(){})",
@@ -50,21 +50,21 @@ func sampleTree() *model.Node {
 				Type: "request", ID: "n-form", Name: "表单提交",
 				Data: &model.Request{
 					ID: "r-form", Name: "表单提交", Method: "POST",
-					URL: "https://api.example.com/form",
+					URL:      "https://api.example.com/form",
 					BodyType: "x-www-form-urlencoded",
 					Urlencoded: []model.KV{
 						{Enabled: true, Key: "a", Value: "1", Description: "字段A"},
 						{Enabled: false, Key: "b", Value: "2"},
 					},
-					AuthType: "API Key", AuthKeyName: "X-Api",
-					AuthKeyValue: "secret", AuthKeyPlace: "Query",
+					AuthType: model.AuthTypeAPIKey, AuthKeyName: "X-Api",
+					AuthKeyValue: "secret", AuthKeyPlace: model.AuthPlaceQuery,
 				},
 			},
 			{
 				Type: "request", ID: "n-upload", Name: "上传文件",
 				Data: &model.Request{
 					ID: "r-upload", Name: "上传文件", Method: "POST",
-					URL: "https://api.example.com/up",
+					URL:      "https://api.example.com/up",
 					BodyType: "form-data",
 					FormData: []model.KV{
 						{Enabled: true, Key: "name", Value: "wangss", Type: "Text", Description: "姓名"},

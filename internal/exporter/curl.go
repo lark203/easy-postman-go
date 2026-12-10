@@ -23,8 +23,8 @@ func Curl(r *model.Request) string {
 
 	// URL：先补 API Key(query)，再补启用的 query 参数。
 	u := r.URL
-	if strings.EqualFold(r.AuthType, "API Key") &&
-		strings.EqualFold(r.AuthKeyPlace, "Query") && r.AuthKeyName != "" {
+	if strings.EqualFold(r.AuthType, model.AuthTypeAPIKey) &&
+		model.IsQueryPlacement(r.AuthKeyPlace) && r.AuthKeyName != "" {
 		u = addQuery(u, r.AuthKeyName, r.AuthKeyValue)
 	}
 	for _, kv := range r.Params {
@@ -40,19 +40,20 @@ func Curl(r *model.Request) string {
 			continue
 		}
 		if strings.EqualFold(h.Key, "Authorization") &&
-			strings.EqualFold(r.AuthType, "Bearer Token") {
+			(strings.EqualFold(r.AuthType, model.AuthTypeBearer) ||
+				strings.EqualFold(r.AuthType, model.AuthTypeDigest)) {
 			continue
 		}
 		parts = append(parts, "-H", shellQuote(h.Key+": "+h.Value))
 	}
 
 	switch r.AuthType {
-	case "Basic Auth":
+	case model.AuthTypeBasic:
 		parts = append(parts, "-u", shellQuote(r.AuthUser+":"+r.AuthPass))
-	case "Bearer Token":
+	case model.AuthTypeBearer:
 		parts = append(parts, "-H", shellQuote("Authorization: Bearer "+r.AuthToken))
-	case "API Key":
-		if !strings.EqualFold(r.AuthKeyPlace, "Query") && r.AuthKeyName != "" {
+	case model.AuthTypeAPIKey:
+		if !model.IsQueryPlacement(r.AuthKeyPlace) && r.AuthKeyName != "" {
 			parts = append(parts, "-H", shellQuote(r.AuthKeyName+": "+r.AuthKeyValue))
 		}
 	}
@@ -92,7 +93,7 @@ func addQuery(raw, key, value string) string {
 	return raw + sep + url.QueryEscape(key) + "=" + url.QueryEscape(value)
 }
 
-// shellQuote 用单引号包裹，并把内部单引号替换成 '\''。
+// shellQuote 用单引号包裹，并把内部单引号替换成 '\”。
 // 中文、空格、双引号、$、反斜杠在单引号内都是字面量，不需要额外转义。
 func shellQuote(s string) string {
 	if s == "" {

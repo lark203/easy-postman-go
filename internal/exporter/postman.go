@@ -143,11 +143,11 @@ func itemsOf(ns []*model.Node, warns *[]string) []pmItem {
 		r := n.Data
 		it := pmItem{Name: nameOf(n.Name), Description: n.Desc}
 		it.Request = &pmReq{
-			Method:      methodOf(r.Method),
-			URL:         r.URL,
-			Header:      kvsOf(r.Headers, false),
-			Body:        bodyOf(r, warns),
-			Auth:        authOf(r.AuthType, r.AuthToken, r.AuthUser, r.AuthPass,
+			Method: methodOf(r.Method),
+			URL:    r.URL,
+			Header: kvsOf(r.Headers, false),
+			Body:   bodyOf(r, warns),
+			Auth: authOf(r.AuthType, r.AuthToken, r.AuthUser, r.AuthPass,
 				r.AuthKeyName, r.AuthKeyValue, r.AuthKeyPlace, warns),
 			Description: r.Desc,
 		}
@@ -215,15 +215,15 @@ func varsOf(list []model.KV) []pmVar {
 // 「继承父级」在 Postman 里就是「不写 auth」，所以返回 nil。
 func authOf(typ, token, user, pass, keyName, keyValue, keyPlace string, warns *[]string) *pmAuth {
 	switch typ {
-	case "Bearer Token":
+	case model.AuthTypeBearer:
 		return &pmAuth{Type: "bearer", Bearer: []pmKV{{Key: "token", Value: token}}}
-	case "Basic Auth":
+	case model.AuthTypeBasic:
 		return &pmAuth{Type: "basic", Basic: []pmKV{
 			{Key: "username", Value: user}, {Key: "password", Value: pass},
 		}}
-	case "API Key":
+	case model.AuthTypeAPIKey:
 		in := "header"
-		if strings.EqualFold(keyPlace, "Query") {
+		if model.IsQueryPlacement(keyPlace) {
 			in = "query"
 		}
 		return &pmAuth{Type: "apikey", APIKey: []pmKV{
@@ -231,9 +231,9 @@ func authOf(typ, token, user, pass, keyName, keyValue, keyPlace string, warns *[
 			{Key: "value", Value: keyValue},
 			{Key: "in", Value: in},
 		}}
-	case "No Auth":
+	case model.AuthTypeNone:
 		return &pmAuth{Type: "noauth"}
-	case "Inherit auth from parent", "":
+	case model.AuthTypeInherit, "":
 		return nil
 	default:
 		// Digest 等尚未完整支持的类型：保留结构并提示，避免静默丢失。

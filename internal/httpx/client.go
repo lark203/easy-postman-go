@@ -243,12 +243,48 @@ func applyHeaders(r *http.Request, req *model.Request, scope map[string]string) 
 func applyAuth(r *http.Request, req *model.Request, scope map[string]string) {
 	switch strings.ToLower(strings.TrimSpace(req.AuthType)) {
 	case "bearer token", "bearer":
-		if req.AuthToken != "" {
-			r.Header.Set("Authorization", "Bearer "+vars.Resolve(req.AuthToken, scope))
+		if v, ok := resolveAuthValue(req.AuthToken, scope, false); ok {
+			r.Header.Set("Authorization", "Bearer "+v)
 		}
 	case "basic auth", "basic":
-		r.SetBasicAuth(vars.Resolve(req.AuthUser, scope), vars.Resolve(req.AuthPass, scope))
+		user, okUser := resolveAuthValue(req.AuthUser, scope, false)
+		pass, okPass := resolveAuthValue(req.AuthPass, scope, true)
+		if okUser && okPass {
+			r.SetBasicAuth(user, pass)
+		}
+	case "api key":
+		name, okName := resolveAuthValue(req.AuthKeyName, scope, false)
+		value, okValue := resolveAuthValue(req.AuthKeyValue, scope, false)
+		if !okName || !okValue {
+			return
+		}
+		if model.IsQueryPlacement(req.AuthKeyPlace) {
+			q := r.URL.Query()
+			q.Set(name, value)
+			r.URL.RawQuery = q.Encode()
+		} else {
+			r.Header.Set(name, value)
+		}
+	case "digest auth", "digest":
+		// Digest 需要在收到 401 + WWW-Authenticate 挑战后计算 response 并重发，
+		// 由 digestRoundTripper 处理，这里不预先写 Authorization。
 	}
+}
+
+// resolveAuthValue 解析认证字段里的 {{变量}}。
+//
+// 与 Java 版 PreparedRequestFinalizer 一致：仍含未解析占位符时不注入该字段，
+// 避免把 "{{token}}" 这样的模板字面量当成真实凭据发出去；allowEmpty 用于
+// Basic 密码这类允许为空、但不能含未解析占位符的字段。
+func resolveAuthValue(raw string, scope map[string]string, allowEmpty bool) (string, bool) {
+	v := vars.Resolve(raw, scope)
+	if strings.Contains(v, "{{") && strings.Contains(v, "}}") {
+		return "", false
+	}
+	if v == "" && !allowEmpty {
+		return "", false
+	}
+	return v, true
 }
 
 func insecureTLS() *tls.Config {

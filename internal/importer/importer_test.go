@@ -218,7 +218,7 @@ func TestParsePostmanCollection(t *testing.T) {
 	if form.BodyType != "x-www-form-urlencoded" || len(form.Urlencoded) != 2 {
 		t.Errorf("urlencoded 未解析: %+v", form)
 	}
-	if form.AuthType != "API Key" || form.AuthKeyName != "X-Api" || form.AuthKeyPlace != "Query" {
+	if form.AuthType != model.AuthTypeAPIKey || form.AuthKeyName != "X-Api" || form.AuthKeyPlace != model.AuthPlaceQuery {
 		t.Errorf("apikey 未解析: %+v", form)
 	}
 

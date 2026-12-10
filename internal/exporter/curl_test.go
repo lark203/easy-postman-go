@@ -141,7 +141,7 @@ func TestCurlAuthMapping(t *testing.T) {
 
 	t.Run("API Key in query", func(t *testing.T) {
 		cmd := Curl(&model.Request{Method: "GET", URL: "https://x/a",
-			AuthType: "API Key", AuthKeyName: "X-Api", AuthKeyValue: "k1", AuthKeyPlace: "Query"})
+			AuthType: model.AuthTypeAPIKey, AuthKeyName: "X-Api", AuthKeyValue: "k1", AuthKeyPlace: model.AuthPlaceQuery})
 		if !strings.Contains(cmd, "X-Api=k1") {
 			t.Errorf("API Key 未拼进 URL: %s", cmd)
 		}
