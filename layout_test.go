@@ -601,7 +601,7 @@ func TestDocEditorFills(t *testing.T) {
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
-	ed, ok := tt.Find("文档编辑区")
+	ed, ok := tt.Find("文档编辑器")
 	if !ok {
 		t.Fatalf("找不到文档编辑区，texts=%q", tt.Texts())
 	}

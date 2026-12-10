@@ -105,8 +105,15 @@ func codeView(c *ui.Context, st **editor.State, text, lang string, readOnly, wra
 		}
 		*st = &editor.State{Buffer: buf, ReadOnly: readOnly, SoftWrap: wrap}
 	}
+	// 编辑器本身没有边框：套一层带 1px 边框的容器，否则空文档看起来就是一片空白。
 	// FillHeight 不能省：Grow 在纵向容器里只影响主轴分配，编辑器自身会收缩到一行高。
-	return editor.View(c, *st).Grow(1).FillWidth().FillHeight()
+	t := c.Theme()
+	box := ui.Row(c).Grow(1).FillWidth().FillHeight().Background(t.Background).
+		BorderWidth(1).BorderColor(t.Border).Radius(6)
+	box.Children(func() {
+		editor.View(c, *st).Fill()
+	})
+	return box
 }
 
 // languageFile 把内容类型映射成编辑器认得的文件名。
