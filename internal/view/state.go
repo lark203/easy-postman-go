@@ -62,8 +62,11 @@ type OpenTab struct {
 
 	Params  []model.KV
 	Headers []model.KV
-	// Form 是 form-data / x-www-form-urlencoded 的字段行。
-	Form []model.KV
+	// FormData 与 Urlencoded 是两种请求体各自的字段行（与原版一致，互不共用）。
+	FormData   []model.KV
+	Urlencoded []model.KV
+	// PathVariables 是 URL 里的 :name 占位变量（原版 pathVariablesList）。
+	PathVariables []model.KV
 	// Doc 是「文档」页的 Markdown 描述。
 	Doc string
 
@@ -75,6 +78,10 @@ type OpenTab struct {
 	AuthToken string
 	AuthUser  string
 	AuthPass  string
+	// API Key 认证（原版 authApiKey*）：放在 header 或 query
+	AuthKeyName  string
+	AuthKeyValue string
+	AuthKeyPlace string
 
 	Prescript  string
 	Postscript string
@@ -129,6 +136,9 @@ func newTab(r *model.Request) *OpenTab {
 		Doc:             r.Desc,
 		Params:          append([]model.KV(nil), r.Params...),
 		Headers:         append([]model.KV(nil), r.Headers...),
+		FormData:        append([]model.KV(nil), r.FormData...),
+		Urlencoded:      append([]model.KV(nil), r.Urlencoded...),
+		PathVariables:   append([]model.KV(nil), r.PathVariables...),
 		BodyType:        r.BodyType,
 		BodyLang:        "json",
 		Body:            r.Body,
@@ -136,6 +146,9 @@ func newTab(r *model.Request) *OpenTab {
 		AuthToken:       r.AuthToken,
 		AuthUser:        r.AuthUser,
 		AuthPass:        r.AuthPass,
+		AuthKeyName:     r.AuthKeyName,
+		AuthKeyValue:    r.AuthKeyValue,
+		AuthKeyPlace:    r.AuthKeyPlace,
 		Prescript:       r.Prescript,
 		Postscript:      r.Postscript,
 		Protocol:        "HTTP",
@@ -180,21 +193,30 @@ func (t *OpenTab) markSaved() { t.savedJSON = snapshotOf(t.modelRequest()) }
 // model 把编辑状态收回领域模型，用于保存到工作区。
 func (t *OpenTab) modelRequest() *model.Request {
 	return &model.Request{
-		ID:         t.Req.ID,
-		Name:       t.Title,
-		Desc:       t.docText(),
-		Method:     t.Method,
-		URL:        t.URL,
-		Headers:    append([]model.KV(nil), t.Headers...),
-		Params:     append([]model.KV(nil), t.Params...),
-		BodyType:   t.BodyType,
-		Body:       t.bodyText(),
-		AuthType:   t.AuthType,
-		AuthToken:  t.AuthToken,
-		AuthUser:   t.AuthUser,
-		AuthPass:   t.AuthPass,
-		Prescript:  t.preScriptText(),
-		Postscript: t.postScriptText(),
+		ID:            t.Req.ID,
+		Name:          t.Title,
+		Desc:          t.docText(),
+		Method:        t.Method,
+		URL:           t.URL,
+		Headers:       append([]model.KV(nil), t.Headers...),
+		Params:        append([]model.KV(nil), t.Params...),
+		PathVariables: append([]model.KV(nil), t.PathVariables...),
+		FormData:      append([]model.KV(nil), t.FormData...),
+		Urlencoded:    append([]model.KV(nil), t.Urlencoded...),
+		BodyType:      t.BodyType,
+		Body:          t.bodyText(),
+		AuthType:      t.AuthType,
+		AuthToken:     t.AuthToken,
+		AuthUser:      t.AuthUser,
+		AuthPass:      t.AuthPass,
+		AuthKeyName:   t.AuthKeyName,
+		AuthKeyValue:  t.AuthKeyValue,
+		AuthKeyPlace:  t.AuthKeyPlace,
+		Prescript:     t.preScriptText(),
+		Postscript:    t.postScriptText(),
+		// 编辑保存时不要把原版附带的响应快照 / Cookie 开关丢掉。
+		Response:         t.Req.Response,
+		CookieJarEnabled: t.Req.CookieJarEnabled,
 	}
 }
 

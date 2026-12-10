@@ -30,6 +30,7 @@ func (a *App) View(c *ui.Context) {
 			}
 		})
 		a.statusBar(c)
+		a.importDialog(c)
 		a.settingsDialog(c)
 		a.cookiesDialog(c)
 		a.confirmDialog(c)

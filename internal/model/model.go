@@ -5,27 +5,38 @@
 // 这样用户已有的工作区无需迁移即可打开。
 package model
 
+import "encoding/json"
+
 // KV 是 headersList / paramsList / variables / variableList 的通用元素。
+//
+// description 是原版的固定字段（空值也写 ""），不能省略；type 只在 form-data
+// 行里出现，用 omitempty 正好对齐原版。
 type KV struct {
 	Enabled     bool   `json:"enabled"`
 	Key         string `json:"key"`
 	Value       string `json:"value"`
-	Description string `json:"description,omitempty"`
+	Description string `json:"description"`
 	Type        string `json:"type,omitempty"`
 }
 
 // Node 是 collections.json 的节点：group（集合/文件夹）或 request（请求）。
 type Node struct {
-	Type       string   `json:"type"`
-	ID         string   `json:"id,omitempty"`
-	Name       string   `json:"name,omitempty"`
-	Desc       string   `json:"description,omitempty"`
-	AuthType   string   `json:"authType,omitempty"`
-	Prescript  string   `json:"prescript,omitempty"`
-	Postscript string   `json:"postscript,omitempty"`
-	Variables  []KV     `json:"variables,omitempty"`
-	Children   []*Node  `json:"children,omitempty"`
-	Data       *Request `json:"data,omitempty"`
+	Type         string   `json:"type"`
+	ID           string   `json:"id,omitempty"`
+	Name         string   `json:"name,omitempty"`
+	Desc         string   `json:"description,omitempty"`
+	AuthType     string   `json:"authType,omitempty"`
+	AuthToken    string   `json:"authToken,omitempty"`
+	AuthUser     string   `json:"authUsername,omitempty"`
+	AuthPass     string   `json:"authPassword,omitempty"`
+	AuthKeyName  string   `json:"authApiKeyName,omitempty"`
+	AuthKeyValue string   `json:"authApiKeyValue,omitempty"`
+	AuthKeyPlace string   `json:"authApiKeyPlacement,omitempty"`
+	Prescript    string   `json:"prescript,omitempty"`
+	Postscript   string   `json:"postscript,omitempty"`
+	Variables    []KV     `json:"variables,omitempty"`
+	Children     []*Node  `json:"children,omitempty"`
+	Data         *Request `json:"data,omitempty"`
 }
 
 // IsGroup 判断是否为集合/文件夹节点。
@@ -35,23 +46,46 @@ func (n *Node) IsGroup() bool { return n.Type == "group" }
 func (n *Node) IsRequest() bool { return n.Type == "request" && n.Data != nil }
 
 // Request 是请求节点的 data 部分。
+//
+// 字段名严格照抄 Java 的 HttpRequestItem：表格分别是 paramsList / headersList /
+// pathVariablesList / formDataList / urlencodedList（注意 form-data 与 urlencoded
+// 是两个独立列表，不是同一个 Form）。
 type Request struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Desc       string `json:"description,omitempty"`
-	Method     string `json:"method"`
-	URL        string `json:"url"`
-	Headers    []KV   `json:"headersList,omitempty"`
-	Params     []KV   `json:"paramsList,omitempty"`
-	Form       []KV   `json:"formList,omitempty"`
-	BodyType   string `json:"bodyType,omitempty"`
-	Body       string `json:"body,omitempty"`
-	AuthType   string `json:"authType,omitempty"`
-	AuthToken  string `json:"authToken,omitempty"`
-	AuthUser   string `json:"authUsername,omitempty"`
-	AuthPass   string `json:"authPassword,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Desc        string `json:"description,omitempty"`
+	Method      string `json:"method"`
+	URL         string `json:"url"`
+	Protocol    string `json:"protocol,omitempty"`
+	HTTPVer     string `json:"httpVersion,omitempty"`
+	ProxyPolicy string `json:"proxyPolicy,omitempty"`
+
+	// 这五个列表是原版固定字段，即使为空也要写出 []（Java 版会直接遍历，
+	// 写成 null 会 NPE），因此不能加 omitempty，写盘前由 NormalizeForSave 保证非 nil。
+	Params        []KV `json:"paramsList"`
+	PathVariables []KV `json:"pathVariablesList"`
+	Headers       []KV `json:"headersList"`
+	FormData      []KV `json:"formDataList"`
+	Urlencoded    []KV `json:"urlencodedList"`
+
+	BodyType string `json:"bodyType,omitempty"`
+	Body     string `json:"body,omitempty"`
+
+	AuthType     string `json:"authType,omitempty"`
+	AuthToken    string `json:"authToken,omitempty"`
+	AuthUser     string `json:"authUsername,omitempty"`
+	AuthPass     string `json:"authPassword,omitempty"`
+	AuthKeyName  string `json:"authApiKeyName,omitempty"`
+	AuthKeyValue string `json:"authApiKeyValue,omitempty"`
+	AuthKeyPlace string `json:"authApiKeyPlacement,omitempty"`
+
 	Prescript  string `json:"prescript,omitempty"`
 	Postscript string `json:"postscript,omitempty"`
+
+	// 原版还会保存最近一次响应与「启用 Cookie」开关；用 RawMessage / 指针
+	// 原样携带，避免导入或编辑后写盘把这些数据丢掉。
+	Response         json.RawMessage `json:"response,omitempty"`
+	CookieJarEnabled *bool           `json:"cookieJarEnabled,omitempty"`
 }
 
 // Environment 是 environments.json 的一项；active 为 true 的是当前环境（最多一个）。
@@ -60,4 +94,43 @@ type Environment struct {
 	Name      string `json:"name"`
 	Active    bool   `json:"active"`
 	Variables []KV   `json:"variableList"`
+}
+
+// NormalizeForSave 在写盘前把 nil 列表换成空数组。
+//
+// 这些列表字段没有 omitempty，nil 会被 encoding/json 写成 null；而 Java 版
+// 反序列化后会直接 for-each，null 会抛 NPE。统一成 [] 才能与原版 1:1。
+func NormalizeForSave(nodes []*Node, envs []Environment) {
+	var walk func([]*Node)
+	walk = func(ns []*Node) {
+		for _, n := range ns {
+			if n == nil {
+				continue
+			}
+			if r := n.Data; r != nil {
+				if r.Params == nil {
+					r.Params = []KV{}
+				}
+				if r.PathVariables == nil {
+					r.PathVariables = []KV{}
+				}
+				if r.Headers == nil {
+					r.Headers = []KV{}
+				}
+				if r.FormData == nil {
+					r.FormData = []KV{}
+				}
+				if r.Urlencoded == nil {
+					r.Urlencoded = []KV{}
+				}
+			}
+			walk(n.Children)
+		}
+	}
+	walk(nodes)
+	for i := range envs {
+		if envs[i].Variables == nil {
+			envs[i].Variables = []KV{}
+		}
+	}
 }

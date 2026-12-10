@@ -27,6 +27,9 @@ func (a *App) sidebar(c *ui.Context) {
 			if iconButton(c, iconPlus, "新建集合").Clicked() {
 				a.newGroup()
 			}
+			if iconButton(c, iconImport, "导入集合").Clicked() {
+				a.importOpen = true
+			}
 			ui.SearchField(c, &a.query).Label("搜索框").Grow(1).Placeholder("搜索")
 		})
 		ui.Scroll(c).Grow(1).Padding(4).Children(func() {

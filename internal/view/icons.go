@@ -38,5 +38,7 @@ var (
 	iconCookie   = svgIcon(`<path d="M12 3a9 9 0 1 0 9 9 3.5 3.5 0 0 1-4.5-4.5A9 9 0 0 0 12 3z"/><circle cx="9" cy="10" r="1"/><circle cx="14" cy="14" r="1"/>`)
 	iconLayout   = svgIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="M14 4v10"/>`)
 	iconTerminal = svgIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/>`)
-	iconRefresh  = svgIcon(`<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>`)
+	// iconImport 是「导入」：向下箭头落进托盘。
+	iconImport  = svgIcon(`<path d="M12 3v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/>`)
+	iconRefresh = svgIcon(`<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>`)
 )

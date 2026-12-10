@@ -1,0 +1,201 @@
+// Package importer 把外部集合/环境文件转换成工作区模型。
+//
+// 支持两种集合来源：
+//   - EasyPostman 自身导出：顶层就是 []Node（type group/request）
+//   - Postman Collection v2.1：{info, item[]}
+//
+// 以及两种环境来源：
+//   - EasyPostman：[{id,name,variableList,active}]
+//   - Postman：{name, values:[{key,value,enabled}]}
+package importer
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"easy-postman-go/internal/model"
+)
+
+// Result 是一次导入的结果与提示。
+type Result struct {
+	Collections  []*model.Node
+	Environments []model.Environment
+	Warnings     []string
+}
+
+// detect 判断 JSON 的形态，供 UI 自动识别。
+type shape int
+
+const (
+	shapeUnknown shape = iota
+	shapeEasyCollections
+	shapeEasyEnvironments
+	shapePostmanCollection
+	shapePostmanEnvironment
+)
+
+func detect(raw []byte) shape {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		return shapeUnknown
+	}
+	switch trimmed[0] {
+	case '[':
+		var arr []map[string]any
+		if json.Unmarshal(raw, &arr) != nil || len(arr) == 0 {
+			return shapeUnknown
+		}
+		if _, ok := arr[0]["variableList"]; ok {
+			return shapeEasyEnvironments
+		}
+		if _, ok := arr[0]["type"]; ok {
+			return shapeEasyCollections
+		}
+	case '{':
+		var obj map[string]any
+		if json.Unmarshal(raw, &obj) != nil {
+			return shapeUnknown
+		}
+		if _, ok := obj["item"]; ok {
+			return shapePostmanCollection
+		}
+		if _, ok := obj["values"]; ok {
+			return shapePostmanEnvironment
+		}
+	}
+	return shapeUnknown
+}
+
+// Parse 自动识别并解析。返回的 Result 里可能同时含集合与环境。
+func Parse(raw []byte) (*Result, error) {
+	res := &Result{}
+	switch detect(raw) {
+	case shapeEasyCollections:
+		nodes, warns, err := ParseEasyCollections(raw)
+		if err != nil {
+			return nil, err
+		}
+		res.Collections, res.Warnings = nodes, warns
+	case shapeEasyEnvironments:
+		envs, err := ParseEasyEnvironments(raw)
+		if err != nil {
+			return nil, err
+		}
+		res.Environments = envs
+	case shapePostmanCollection:
+		node, warns, err := ParsePostmanCollection(raw)
+		if err != nil {
+			return nil, err
+		}
+		res.Collections, res.Warnings = []*model.Node{node}, warns
+	case shapePostmanEnvironment:
+		env, err := ParsePostmanEnvironment(raw)
+		if err != nil {
+			return nil, err
+		}
+		res.Environments = []model.Environment{env}
+	default:
+		return nil, errors.New("无法识别的内容：既不是集合也不是环境（支持 EasyPostman 导出与 Postman v2.1）")
+	}
+	return res, nil
+}
+
+// ParseEasyCollections 解析 EasyPostman 导出的集合数组。
+func ParseEasyCollections(raw []byte) ([]*model.Node, []string, error) {
+	var nodes []*model.Node
+	if err := json.Unmarshal(raw, &nodes); err != nil {
+		return nil, nil, fmt.Errorf("解析集合 JSON 失败: %w", err)
+	}
+	if len(nodes) == 0 {
+		return nil, nil, errors.New("集合文件里没有任何节点")
+	}
+	var warns []string
+	seen := map[string]bool{}
+	for _, n := range nodes {
+		normalizeNode(n, seen, &warns)
+	}
+	return nodes, warns, nil
+}
+
+// ParseEasyEnvironments 解析 EasyPostman 导出的环境数组。
+func ParseEasyEnvironments(raw []byte) ([]model.Environment, error) {
+	var envs []model.Environment
+	if err := json.Unmarshal(raw, &envs); err != nil {
+		return nil, fmt.Errorf("解析环境 JSON 失败: %w", err)
+	}
+	if len(envs) == 0 {
+		return nil, errors.New("环境文件里没有任何环境")
+	}
+	active := 0
+	for i := range envs {
+		if envs[i].ID == "" {
+			envs[i].ID = newID()
+		}
+		if envs[i].Name == "" {
+			envs[i].Name = "未命名环境"
+		}
+		if envs[i].Active {
+			active++
+			if active > 1 {
+				envs[i].Active = false
+			}
+		}
+	}
+	return envs, nil
+}
+
+// normalizeNode 补全缺失的 ID 并去重，同时校验节点形态。
+func normalizeNode(n *model.Node, seen map[string]bool, warns *[]string) {
+	if n == nil {
+		return
+	}
+	switch n.Type {
+	case "", "group":
+		n.Type = "group"
+	case "request":
+		if n.Data == nil {
+			*warns = append(*warns, "跳过 data 为空的请求节点："+n.Name)
+			return
+		}
+	default:
+		*warns = append(*warns, fmt.Sprintf("未知节点类型 %q，按集合处理", n.Type))
+		n.Type = "group"
+	}
+
+	if n.ID == "" {
+		n.ID = newID()
+	}
+	for seen[n.ID] {
+		n.ID = newID()
+	}
+	seen[n.ID] = true
+
+	if n.IsRequest() && n.Data.ID == "" {
+		n.Data.ID = newID()
+	}
+	if n.IsRequest() && n.Data.Method == "" {
+		n.Data.Method = "GET"
+	}
+	for _, c := range n.Children {
+		normalizeNode(c, seen, warns)
+	}
+}
+
+// NewID 生成一个 UUID v4 形式的字符串（与原版 id 风格一致）。
+// NewID 生成一个 UUID v4 形式的字符串（与原版 id 风格一致）。
+func NewID() string { return newID() }
+
+func newID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "id-" + strings.Repeat("0", 30)
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	s := hex.EncodeToString(b[:])
+	return s[0:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:32]
+}

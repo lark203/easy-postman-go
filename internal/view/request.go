@@ -166,9 +166,14 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 			}
 		})
 		switch tab.BodyType {
-		case "form-data", "x-www-form-urlencoded":
-			if del := a.kvTable(c, &tab.Form, 240); del >= 0 {
-				tab.Form = append(tab.Form[:del], tab.Form[del+1:]...)
+		case "form-data":
+			if del := a.kvTable(c, &tab.FormData, 240); del >= 0 {
+				tab.FormData = append(tab.FormData[:del], tab.FormData[del+1:]...)
+				a.dirty = true
+			}
+		case "x-www-form-urlencoded":
+			if del := a.kvTable(c, &tab.Urlencoded, 240); del >= 0 {
+				tab.Urlencoded = append(tab.Urlencoded[:del], tab.Urlencoded[del+1:]...)
 				a.dirty = true
 			}
 		case "raw":

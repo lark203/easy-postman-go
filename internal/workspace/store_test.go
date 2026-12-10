@@ -1,9 +1,12 @@
 package workspace
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"easy-postman-go/internal/model"
 )
 
 const sampleCollections = `[
@@ -108,5 +111,65 @@ func TestSaveRoundTrip(t *testing.T) {
 	// 不留临时文件
 	if _, err := os.Stat(filepath.Join(dir, collectionsFile+".tmp")); !os.IsNotExist(err) {
 		t.Error("写盘后不应残留 .tmp 文件")
+	}
+}
+
+// 与原版 1:1：五个固定列表字段即使为空也要写成 []（不能省略或写成 null），
+// KV 的 description 是固定字段不能省略。Java 版会直接遍历这些列表，null 会 NPE。
+func TestSaveKeepsJavaFields(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, collectionsFile), []byte(`[]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws.Collections = []*model.Node{{
+		Type: "request",
+		Data: &model.Request{
+			ID: "r1", Name: "请求", Method: "GET", URL: "https://x",
+			Headers: []model.KV{{Enabled: true, Key: "Accept", Value: "*/*"}},
+		},
+	}}
+	ws.Environments = []model.Environment{{ID: "e1", Name: "空变量环境"}}
+	if err := ws.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, collectionsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root []map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		t.Fatal(err)
+	}
+	data := root[0]["data"].(map[string]any)
+	for _, key := range []string{"paramsList", "pathVariablesList", "headersList", "formDataList", "urlencodedList"} {
+		v, ok := data[key]
+		if !ok || v == nil {
+			t.Errorf("字段 %s 缺失或为 null", key)
+			continue
+		}
+		if _, ok := v.([]any); !ok {
+			t.Errorf("字段 %s 不是数组: %T", key, v)
+		}
+	}
+	h := data["headersList"].([]any)[0].(map[string]any)
+	if _, ok := h["description"]; !ok {
+		t.Error("KV 的 description 固定字段被省略")
+	}
+
+	envRaw, err := os.ReadFile(filepath.Join(dir, environmentsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envs []map[string]any
+	if err := json.Unmarshal(envRaw, &envs); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := envs[0]["variableList"]; !ok || v == nil {
+		t.Error("环境的 variableList 缺失或为 null")
 	}
 }

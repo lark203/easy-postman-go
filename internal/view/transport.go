@@ -62,7 +62,8 @@ func (a *App) sendHTTP(tab *OpenTab, vars map[string]string) {
 			Enabled: true, Key: "Content-Type", Value: contentTypeFor(tab.BodyLang),
 		})
 	}
-	req.Form = append([]model.KV(nil), tab.Form...)
+	req.FormData = append([]model.KV(nil), tab.FormData...)
+	req.Urlencoded = append([]model.KV(nil), tab.Urlencoded...)
 
 	opts := a.optionsFor(tab)
 	win := a.win

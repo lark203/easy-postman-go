@@ -56,6 +56,8 @@ func Open(dir string) (*Workspace, error) {
 
 // Save 原子写回 collections.json 与 environments.json（4 空格缩进，UTF-8）。
 func (w *Workspace) Save() error {
+	// 与原版保持 1:1：固定列表字段不能写成 null。
+	model.NormalizeForSave(w.Collections, w.Environments)
 	if err := writeJSON(filepath.Join(w.Dir, collectionsFile), w.Collections); err != nil {
 		return err
 	}

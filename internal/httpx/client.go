@@ -207,7 +207,7 @@ func buildBody(req *model.Request, scope map[string]string) (io.Reader, string, 
 
 	case "x-www-form-urlencoded":
 		values := url.Values{}
-		for _, f := range req.Form {
+		for _, f := range req.Urlencoded {
 			if f.Enabled && f.Key != "" {
 				values.Add(vars.Resolve(f.Key, scope), vars.Resolve(f.Value, scope))
 			}
@@ -217,9 +217,9 @@ func buildBody(req *model.Request, scope map[string]string) (io.Reader, string, 
 	case "form-data":
 		var buf bytes.Buffer
 		w := multipart.NewWriter(&buf)
-		for _, f := range req.Form {
-			if !f.Enabled || f.Key == "" {
-				continue
+		for _, f := range req.FormData {
+			if !f.Enabled || f.Key == "" || strings.EqualFold(f.Type, "File") {
+				continue // 文件字段尚未支持上传，先跳过而不是塞空值
 			}
 			_ = w.WriteField(vars.Resolve(f.Key, scope), vars.Resolve(f.Value, scope))
 		}

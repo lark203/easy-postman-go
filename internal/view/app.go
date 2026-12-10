@@ -87,6 +87,12 @@ type App struct {
 	settingsQuery       string
 	settingsDraftInited bool
 	draft               settingsDraft
+	// 导入弹窗：粘贴 JSON 后写入工作区
+	importOpen bool
+	importText string
+	importMsg  string
+	importErr  string
+
 	// Cookie 弹窗的搜索词与刷新计数
 	cookiesQuery   string
 	cookiesRefresh int
