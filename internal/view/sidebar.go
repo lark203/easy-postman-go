@@ -222,6 +222,13 @@ func (a *App) workspaceArea(c *ui.Context) {
 	}
 	ui.Column(c).Fill().Children(func() {
 		a.tabBar(c)
+		if a.layoutSide {
+			ui.SplitPercent(c, &a.reqPercent,
+				func() { a.requestPane(c) },
+				func() { a.responsePane(c) },
+			).Grow(1)
+			return
+		}
 		ui.SplitVerticalPercent(c, &a.editorPct,
 			func() { a.requestPane(c) },
 			func() { a.responsePane(c) },

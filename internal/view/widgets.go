@@ -14,7 +14,7 @@ import (
 
 // iconButton 是一个只有图标的方按钮；label 供无障碍与测试定位。
 func iconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
-	return ui.Button(c, "").Label(label).Width(28).Height(28).
+	return ui.Button(c, "").Label(label).Tooltip(label).Width(28).Height(28).
 		Padding(0, 0).Center().Children(func() {
 		ui.Icon(c, ic).Size(16, 16)
 	})
@@ -54,27 +54,31 @@ func sectionTitle(c *ui.Context, text string) {
 func kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 	pending := -1
 	cols := []ui.TableColumn{
-		{Title: "", Width: 30},
+		{Title: " ", Width: 30},
 		{Title: "键", Width: 240},
 		{Title: "值"},
 		{Title: "说明", Width: 220},
-		{Title: "", Width: 32},
+		{Title: "", Width: 44},
 	}
 	ui.Table(c, nil, cols, len(*rows), func(row, col int) {
 		kv := &(*rows)[row]
+		// 每个单元格给唯一 Key：同一父节点下重复的空 Key 会共享状态并 panic。
+		key := fmt.Sprintf("kv-%d-%d", row, col)
 		switch col {
 		case 0:
-			ui.Checkbox(c, &kv.Enabled, "")
+			ui.Checkbox(c.Key(key+"-cb"), &kv.Enabled, "")
 		case 1:
-			ui.TextInput(c, &kv.Key).FontSize(12)
+			ui.TextInput(c.Key(key+"-k"), &kv.Key).FontSize(12)
 		case 2:
-			ui.TextInput(c, &kv.Value).FontSize(12)
+			ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12)
 		case 3:
-			ui.TextInput(c, &kv.Description).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.TextInput(c.Key(key+"-d"), &kv.Description).FontSize(12).TextColor(c.Theme().TextMuted)
 		case 4:
-			if iconButton(c, iconTrash, "删除该行").Clicked() {
-				pending = row
-			}
+			ui.Row(c.Key(key + "-del")).Center().Children(func() {
+				if iconButton(c, iconTrash, "删除该行").Clicked() {
+					pending = row
+				}
+			})
 		}
 	}).Height(height)
 	return pending
@@ -188,7 +192,7 @@ func closeHit(c *ui.Context) bool {
 
 // tinyIconButton 是树行右侧的快捷按钮：20×20，仅图标，无边框。
 func tinyIconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
-	return ui.Button(c, "").Label(label).Width(20).Height(20).
+	return ui.Button(c, "").Label(label).Tooltip(label).Width(20).Height(20).
 		Padding(0, 0).Center().Children(func() {
 		ui.Icon(c, ic).Size(12, 12).TextColor(c.Theme().TextMuted)
 	})

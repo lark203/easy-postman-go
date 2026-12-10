@@ -24,39 +24,52 @@ func (a *App) View(c *ui.Context) {
 				a.rightRail(c)
 			}
 		})
+		if a.consoleOpen {
+			a.consoleView(c)
+		}
 		a.statusBar(c)
 		a.confirmDialog(c)
 	})
 }
 
 // rail：左侧图标导航栏。
-// rail：左侧图标导航栏。
 //
-// 尺寸约束：容器宽度必须大于条目宽度（64 > 56），否则条目会被挤压、
-// 文字被截断；条目之间留 8 DIP，上下留 10 DIP，保证「呼吸感」。
+// railLabels 为 true 时显示文字（栏宽 72、条目 60×58）；为 false 时只留图标，
+// 栏宽收到 38、条目 30×32，腾出空间给内容区。
 func (a *App) rail(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Width(a.railW).FillHeight().AlignItems(ui.Center).
-		Gap(10).Padding(14, 0).
+	width := a.railW
+	itemW, itemH, iconSize, gap, pad := float32(60), float32(58), float32(21), float32(10), float32(14)
+	if !a.railLabels {
+		width, itemW, itemH, iconSize, gap, pad = 38, 30, 32, 18, 6, 6
+	}
+
+	ui.Column(c).Width(width).FillHeight().AlignItems(ui.Center).
+		Gap(gap).Padding(pad, 0).
 		Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
 		for _, item := range pageNav {
 			item := item
 			active := a.page == item.Page
 
-			b := ui.Button(c, "").Label(item.Label).Width(60).Height(58).Radius(10).Padding(0, 0)
+			b := ui.Button(c, "").Label(item.Label).Tooltip(item.Label).
+				Width(itemW).Height(itemH).Radius(10).Padding(0, 0)
 			if active {
-				b.Background(t.SurfacePressed)
+				b.Background(selectionTint(t))
 			}
 			b.Children(func() {
 				iconColor := t.TextMuted
-				labelColor := t.TextMuted
 				if active {
 					iconColor = t.Accent
-					labelColor = t.Accent
+				}
+				if !a.railLabels {
+					ui.Column(c).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, item.Icon).Size(iconSize, iconSize).TextColor(iconColor)
+					})
+					return
 				}
 				ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Icon(c, item.Icon).Size(21, 21).TextColor(iconColor)
-					ui.Text(c, item.Label).FontSize(10).TextColor(labelColor).
+					ui.Icon(c, item.Icon).Size(iconSize, iconSize).TextColor(iconColor)
+					ui.Text(c, item.Label).FontSize(10).TextColor(iconColor).
 						Width(52).TextAlign(ui.Center).SingleLine()
 				})
 			})
@@ -67,10 +80,7 @@ func (a *App) rail(c *ui.Context) {
 	})
 }
 
-// titleBar：自定义标题栏。左侧应用名，右侧保存状态 / 工作区 / 环境。
-//
-// 窗口按钮（最小化/最大化/关闭）由系统绘制在右上角，c.TitleBar().Right
-// 是它们占的宽度，必须留出来，否则控件会被盖住。整行 DragWindow，拖动即移窗。
+// titleBar：自定义标题栏。左侧应用名，右侧工作区与环境（保存状态改由标签圆点表示）。
 func (a *App) titleBar(c *ui.Context) {
 	t := c.Theme()
 	bar := c.TitleBar()
@@ -86,6 +96,9 @@ func (a *App) titleBar(c *ui.Context) {
 		Gap(10).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).
 		DragWindow().Children(func() {
+		if appLogo != nil {
+			ui.Image(c, appLogo).Size(16, 16).Radius(4)
+		}
 		ui.Text(c, "EasyPostman").FontSize(12).Bold().TextColor(t.TextMuted)
 		ui.Spacer(c)
 
@@ -99,23 +112,80 @@ func (a *App) titleBar(c *ui.Context) {
 	})
 }
 
-// statusBar：底部只留控制台提示与版本，全局状态已上移到标题栏。
+// statusBar：左侧两个开关（导航文字 / 控制台），右侧版本号与主题、设置、布局、Cookie。
 func (a *App) statusBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Height(26).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+
+	labelToggle := "隐藏导航文字"
+	if !a.railLabels {
+		labelToggle = "显示导航文字"
+	}
+	themeIcon, themeLabel := iconMoon, "切换到浅色主题"
+	if a.darkMode {
+		themeIcon, themeLabel = iconSun, "切换到深色主题"
+	}
+
+	ui.Row(c).Height(28).Padding(0, 10).Gap(6).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		if iconButton(c, iconPanel, "切换集合栏").Clicked() {
-			a.sideHidden = !a.sideHidden
+		if iconButton(c, iconPanel, labelToggle).Clicked() {
+			a.railLabels = !a.railLabels
 		}
-		if iconButton(c, iconPanel, "切换功能栏").Clicked() {
-			a.rightHidden = !a.rightHidden
+		if iconButton(c, iconTerminal, "控制台").Clicked() {
+			a.consoleOpen = !a.consoleOpen
 		}
-		ui.Text(c, "控制台").FontSize(11).TextColor(t.TextMuted)
 		if a.aboutMsg != "" {
 			ui.Text(c, a.aboutMsg).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
 		ui.Spacer(c)
+
 		ui.Text(c, "v0.1.0-go").FontSize(11).TextColor(t.TextMuted)
+		if iconButton(c, themeIcon, themeLabel).Clicked() {
+			a.toggleTheme()
+		}
+		if iconButton(c, iconGear, "设置").Clicked() {
+			a.togglePanel(3)
+		}
+		if iconButton(c, iconLayout, "切换请求/响应布局").Clicked() {
+			a.layoutSide = !a.layoutSide
+		}
+		if iconButton(c, iconCookie, "Cookie").Clicked() {
+			a.togglePanel(4)
+		}
+	})
+}
+
+// togglePanel 打开/关闭右侧面板。
+func (a *App) togglePanel(panel int) {
+	if a.rightPanel == panel {
+		a.rightPanel = 0
+		return
+	}
+	a.rightPanel = panel
+	a.rightHidden = false
+}
+
+// consoleView 是底部控制台：显示当前请求的网络日志与脚本 console 输出。
+func (a *App) consoleView(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Height(150).Background(t.Surface).
+		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Padding(4, 10).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "控制台").FontSize(11).Bold().TextColor(t.TextMuted)
+			ui.Spacer(c)
+			if iconButton(c, iconClose, "隐藏控制台").Clicked() {
+				a.consoleOpen = false
+			}
+		})
+		ui.Scroll(c).Grow(1).Padding(2, 10).Children(func() {
+			tab := a.Cur()
+			if tab == nil || len(tab.Log) == 0 {
+				ui.Text(c, "暂无输出").FontSize(11).TextColor(t.TextMuted)
+				return
+			}
+			for _, line := range tab.Log {
+				ui.Text(c, line).Font("monospace").FontSize(11).SingleLine()
+			}
+		})
 	})
 }
 

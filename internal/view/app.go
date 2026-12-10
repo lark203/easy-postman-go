@@ -70,10 +70,20 @@ type App struct {
 	// 选中的集合（决定「新建请求」落在哪个集合下）
 	selectedGroup *model.Node
 
-	// 右侧功能栏：0 关闭、1 代码片段、2 请求概览；sideHidden/rightHidden 控制两栏显隐
+	// 右侧功能栏：0 关闭、1 代码片段、2 请求概览、3 设置、4 Cookie
 	rightPanel  int
 	sideHidden  bool
 	rightHidden bool
+
+	// railLabels 控制左侧导航是否显示文字；false 时只留图标并收窄
+	railLabels bool
+	// consoleOpen 控制底部控制台面板
+	consoleOpen bool
+	// darkMode 缓存当前主题，避免视图里调用 mygo.Theme（无窗口环境下会阻塞）
+	darkMode bool
+	// layoutSide 为 true 时请求与响应左右排列，否则上下
+	layoutSide bool
+	reqPercent float32
 
 	// 删除确认
 	confirmOpen   bool
@@ -97,6 +107,8 @@ func New(ws *workspace.Workspace) *App {
 		perfStatus:      "就绪",
 		perfTopPct:      42,
 		perfShowRPS:     true,
+		railLabels:      true,
+		reqPercent:      50,
 		envSel:          0,
 	}
 
@@ -292,6 +304,26 @@ func (a *App) CommitRename() {
 func (a *App) CancelRename() {
 	a.renameKey, a.renameText, a.renameNode = "", "", nil
 }
+
+// SetDark 同步当前主题状态（由 main 在窗口就绪后调用）。
+func (a *App) SetDark(v bool) { a.darkMode = v }
+
+// toggleTheme 切换明暗主题；无窗口（测试）时只改缓存值。
+func (a *App) toggleTheme() {
+	if a.win == nil {
+		a.darkMode = !a.darkMode
+		return
+	}
+	if a.darkMode {
+		mygo.Theme.SetSource(mygo.ThemeLight)
+	} else {
+		mygo.Theme.SetSource(mygo.ThemeDark)
+	}
+	a.darkMode = mygo.Theme.IsDark()
+}
+
+// LayoutSide 返回请求与响应是否左右排列（供测试使用）。
+func (a *App) LayoutSide() bool { return a.layoutSide }
 
 // SelectedGroup 返回当前选中的集合（供测试与界面使用）。
 func (a *App) SelectedGroup() *model.Node { return a.selectedGroup }

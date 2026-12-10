@@ -230,6 +230,7 @@ func TestNewRequestUsesSelectedGroup(t *testing.T) {
 	if err := tt.Click("新建请求"); err != nil {
 		t.Fatalf("点击新建请求失败: %v", err)
 	}
+	t.Logf("点击后 selectedGroup=%v tabs=%d", app.SelectedGroup().Name, app.TabCount())
 	// 标签栏新建不进入重命名：直接以默认名字落库。
 	var created *model.Request
 	ws.Walk(func(n *model.Node) {
@@ -382,22 +383,116 @@ func TestRightRailSnippetInsert(t *testing.T) {
 	}
 }
 
-// 状态栏的集合栏开关应真的收起/展开左侧树。
-func TestSidebarToggle(t *testing.T) {
+// 状态栏第一个开关隐藏导航文字：紧凑模式下条目只剩图标、宽度收窄。
+func TestRailLabelsToggle(t *testing.T) {
 	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
-	if err := tt.Click("切换集合栏"); err != nil {
-		t.Fatalf("点击切换集合栏失败: %v", err)
+	wide, ok := tt.Find("功能测试")
+	if !ok || wide.W < 50 {
+		t.Fatalf("默认应显示文字（条目较宽），实际 %+v ok=%v", wide, ok)
 	}
-	if tt.HasText("示例集合") {
-		t.Error("收起后集合树不应再渲染")
+	if err := tt.Click("隐藏导航文字"); err != nil {
+		t.Fatalf("点击隐藏导航文字失败: %v", err)
 	}
-	if err := tt.Click("切换集合栏"); err != nil {
+	narrow, ok := tt.Find("功能测试")
+	if !ok {
+		t.Fatal("隐藏文字后条目仍应存在")
+	}
+	if narrow.W > 32 {
+		t.Errorf("隐藏文字后条目应收窄，实际宽度 %.1f", narrow.W)
+	}
+	if err := tt.Click("显示导航文字"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("示例集合") {
-		t.Error("再次点击应恢复集合树")
+	again, _ := tt.Find("功能测试")
+	if again.W < 50 {
+		t.Errorf("恢复后条目应变宽，实际 %.1f", again.W)
+	}
+}
+
+// 控制台开关与布局切换。
+func TestConsoleAndLayoutToggle(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("控制台"); err != nil {
+		t.Fatalf("点击控制台失败: %v", err)
+	}
+	if !tt.HasText("暂无输出") {
+		t.Errorf("控制台未展开，texts=%q", tt.Texts())
+	}
+	if err := tt.Click("隐藏控制台"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("暂无输出") {
+		t.Error("控制台应已关闭")
+	}
+
+	if err := tt.Click("切换请求/响应布局"); err != nil {
+		t.Fatalf("点击布局切换失败: %v", err)
+	}
+	if !app.LayoutSide() {
+		t.Error("布局应切到左右排列")
+	}
+	if err := tt.Click("切换请求/响应布局"); err != nil {
+		t.Fatal(err)
+	}
+	if app.LayoutSide() {
+		t.Error("再次点击应切回上下排列")
+	}
+}
+
+// Cookie 面板：没有响应时给出空态，不崩溃。
+func TestCookiePanelEmpty(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("Cookie"); err != nil {
+		t.Fatalf("点击 Cookie 失败: %v", err)
+	}
+	if !tt.HasText("当前请求没有收到 Cookie") {
+		t.Errorf("应显示空态，texts=%q", tt.Texts())
+	}
+}
+
+// hasVisible 在可见文本里查找（Label/Tooltip 不算可见文本）。
+func hasVisible(texts []string, want string) bool {
+	for _, s := range texts {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+// 参数/请求头表格最后一列的删除按钮必须完整落在窗口内，不被右边界裁掉。
+func TestKVTableLastColumnVisible(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("参数"); err != nil {
+		t.Fatalf("切到参数页失败: %v", err)
+	}
+	r, ok := tt.Find("删除该行")
+	if !ok {
+		t.Fatalf("参数表应渲染删除按钮，texts=%q", tt.Texts())
+	}
+	if r.W < 16 || r.H < 16 {
+		t.Errorf("删除按钮被裁切：rect=%+v", r)
+	}
+	if r.X+r.W > 1000 {
+		t.Errorf("删除按钮超出窗口右边界：x+w=%.1f > 1000", r.X+r.W)
+	}
+
+	if err := tt.Click("请求头"); err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := tt.Find("删除该行"); !ok || r.W < 16 {
+		t.Errorf("请求头表的删除按钮不可用：%+v ok=%v", r, ok)
 	}
 }

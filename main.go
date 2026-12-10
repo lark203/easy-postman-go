@@ -10,6 +10,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"fmt"
 	"log"
@@ -26,6 +27,9 @@ import (
 	"easy-postman-go/internal/view"
 	"easy-postman-go/internal/workspace"
 )
+
+//go:embed resources/icon.png
+var appIconPNG []byte
 
 func main() {
 	var (
@@ -84,6 +88,7 @@ func main() {
 		return
 	}
 
+	view.SetAppIcon(appIconPNG)
 	app := view.New(ws)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
@@ -98,6 +103,22 @@ func main() {
 			Content:       ui.View(app.View),
 		})
 		app.Attach(win)
+		_ = win.SetIcon(appIconPNG)
+
+		// 系统托盘：关闭窗口后仍可从这里唤回。
+		if tray, err := mygo.NewTray(mygo.TrayOptions{
+			ID:      "main",
+			Icon:    appIconPNG,
+			ToolTip: "EasyPostman",
+			Menu: mygo.NewMenu([]*mygo.MenuItem{
+				{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { win.Show() }},
+				{Label: "隐藏窗口", Click: func(*mygo.MenuItem, *mygo.Window) { win.Hide() }},
+				mygo.Separator(),
+				{Role: mygo.RoleQuit},
+			}),
+		}); err == nil {
+			_ = tray
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
