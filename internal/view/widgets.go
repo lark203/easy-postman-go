@@ -100,7 +100,8 @@ func codeView(c *ui.Context, st **editor.State, text, lang string, readOnly, wra
 		}
 		*st = &editor.State{Buffer: buf, ReadOnly: readOnly, SoftWrap: wrap}
 	}
-	return editor.View(c, *st).Grow(1).FillWidth()
+	// FillHeight 不能省：Grow 在纵向容器里只影响主轴分配，编辑器自身会收缩到一行高。
+	return editor.View(c, *st).Grow(1).FillWidth().FillHeight()
 }
 
 // languageFile 把内容类型映射成编辑器认得的文件名。

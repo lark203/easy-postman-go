@@ -72,7 +72,9 @@ func (a *App) docPane(c *ui.Context, tab *OpenTab) {
 	ui.Column(c).Fill().Gap(6).Children(func() {
 		sectionTitle(c, "描述")
 		// 用代码编辑器而不是 TextArea：高度变小时能自己滚动，并带 Markdown 高亮。
-		codeView(c, &tab.DocState, tab.Doc, "a.md", false, true)
+		ui.Column(c).Grow(1).FillWidth().Label("文档编辑区").Children(func() {
+			codeView(c, &tab.DocState, tab.Doc, "a.md", false, true)
+		})
 	})
 }
 

@@ -17,7 +17,7 @@ func (a *App) collectionsPage(c *ui.Context) {
 		return
 	}
 	ui.Split(c, &a.sideW, func() { a.sidebar(c) }, func() { a.workspaceArea(c) }).
-		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill()
+		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Label("主分割").Fill()
 }
 
 func (a *App) sidebar(c *ui.Context) {
@@ -220,7 +220,7 @@ func (a *App) workspaceArea(c *ui.Context) {
 		a.emptyState(c)
 		return
 	}
-	ui.Column(c).Fill().Children(func() {
+	ui.Column(c).Fill().Label("工作区").Children(func() {
 		a.tabBar(c)
 		if a.layoutSide {
 			ui.SplitPercent(c, &a.reqPercent,

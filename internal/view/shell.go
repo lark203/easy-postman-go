@@ -16,7 +16,7 @@ func (a *App) View(c *ui.Context) {
 		a.titleBar(c)
 		ui.Row(c).Grow(1).Children(func() {
 			a.rail(c)
-			ui.Column(c).Grow(1).Children(func() {
+			ui.Column(c).Grow(1).FillHeight().Children(func() {
 				a.content(c)
 				if a.consoleOpen {
 					a.consoleView(c)

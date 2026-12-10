@@ -527,3 +527,45 @@ func TestConsoleInsideContentAndStatusAlign(t *testing.T) {
 		t.Errorf("状态栏右侧留白过大，未与功能栏对齐：右余量 %.1f", 1000-(cookie.X+cookie.W))
 	}
 }
+
+// 控制台隐藏时，工作区必须撑到状态栏（不能留大片空白）。
+func TestWorkspaceFillsToStatusBar(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	w, ok := tt.Find("工作区")
+	if !ok {
+		t.Fatalf("找不到工作区，texts=%q", tt.Texts())
+	}
+	// 状态栏高 34：工作区底边应落在 640-34=606 附近。
+	split, ok := tt.Find("主分割")
+	if !ok {
+		t.Fatal("找不到主分割")
+	}
+	if split.Y+split.H < 596 {
+		t.Errorf("主分割没有撑满：bottom=%.1f", split.Y+split.H)
+	}
+
+	if w.Y+w.H < 596 {
+		t.Errorf("工作区没有撑满：bottom=%.1f（应接近 606）", w.Y+w.H)
+	}
+	if w.Y+w.H > 610 {
+		t.Errorf("工作区溢出状态栏：bottom=%.1f", w.Y+w.H)
+	}
+}
+
+// 文档页编辑器必须撑满请求区，而不是缩成一行。
+func TestDocEditorFills(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	ed, ok := tt.Find("文档编辑区")
+	if !ok {
+		t.Fatalf("找不到文档编辑区，texts=%q", tt.Texts())
+	}
+	if ed.H < 100 {
+		t.Errorf("文档编辑器缩成一行了：height=%.1f", ed.H)
+	}
+}
