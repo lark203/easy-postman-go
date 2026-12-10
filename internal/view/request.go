@@ -16,7 +16,6 @@ var (
 	reqTabs     = []string{"文档", "参数", "授权", "请求头", "请求体", "脚本", "设置"}
 	bodyKinds   = []string{"none", "raw", "form-data", "x-www-form-urlencoded"}
 	bodyLangs   = []string{"JSON", "Text", "XML", "HTML"}
-	authTypes   = []string{"无", "Bearer Token", "Basic Auth", "Inherit auth from parent"}
 )
 
 // requestPane：方法 / URL / 发送 / 保存 + 七个页签。
@@ -112,36 +111,114 @@ func (a *App) headersPane(c *ui.Context, tab *OpenTab) {
 }
 
 func (a *App) authPane(c *ui.Context, tab *OpenTab) {
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Gap(10).Children(func() {
+	t := c.Theme()
+	// 内容短时 Scroll 默认垂直居中，这里贴顶（与设置弹窗一致）。
+	ui.Scroll(c).Grow(1).Justify(ui.Start).Children(func() {
+		// 交叉轴必须 Stretch：否则子 Row 宽度按内容自适应，百分比 FillWidth 会算成 0，
+		// 下拉会被压成不可见（ui.Tester 实测 W=0 H=0）。
+		ui.Column(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				sectionTitle(c, "认证类型")
-				if ui.Select(c, &tab.AuthType, authTypes).Width(220).Changed() {
+				// 选项直接用 Java 版常量：界面选什么就往 collections.json 写什么，
+				// 避免「无」这类本地化文案写出原版识别不了的 authType。
+				if ui.Select(c, &tab.AuthType, model.AuthTypeValues).
+					Label("认证类型下拉").Width(240).Changed() {
 					a.dirty = true
 				}
 			})
-			switch tab.AuthType {
-			case "Bearer Token":
-				ui.Column(c).Gap(4).Children(func() {
-					ui.Text(c, "Token").FontSize(11).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &tab.AuthToken).FontSize(12).Placeholder("{{token}}")
-				})
-			case "Basic Auth":
-				ui.Row(c).Gap(8).Children(func() {
+
+			switch strings.TrimSpace(tab.AuthType) {
+			case model.AuthTypeBearer:
+				a.authInput(c, "Token", "Bearer Token 输入框", &tab.AuthToken, "{{token}}", false)
+				a.authHint(c, "发送时自动生成 Authorization: Bearer <token>")
+
+			case model.AuthTypeBasic, model.AuthTypeDigest:
+				ui.Row(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
 					ui.Column(c).Gap(4).Grow(1).Children(func() {
-						ui.Text(c, "用户名").FontSize(11).TextColor(c.Theme().TextMuted)
-						ui.TextInput(c, &tab.AuthUser).FontSize(12)
+						a.authInput(c, "用户名", "认证用户名输入框", &tab.AuthUser, "", false)
 					})
 					ui.Column(c).Gap(4).Grow(1).Children(func() {
-						ui.Text(c, "密码").FontSize(11).TextColor(c.Theme().TextMuted)
-						ui.TextInput(c, &tab.AuthPass).FontSize(12).Password()
+						a.authInput(c, "密码", "认证密码输入框", &tab.AuthPass, "", true)
 					})
 				})
-			default:
-				ui.Text(c, "该请求不额外添加认证信息").FontSize(12).TextColor(c.Theme().TextMuted)
+				if tab.AuthType == model.AuthTypeDigest {
+					a.authHint(c, "Digest：收到 401 挑战后自动计算 response 并重发（MD5 / SHA-256）")
+				} else {
+					a.authHint(c, "Basic：发送时自动生成 Authorization: Basic base64(user:pass)")
+				}
+
+			case model.AuthTypeAPIKey:
+				a.authInput(c, "Key 名称", "API Key 名称输入框", &tab.AuthKeyName, "X-Api-Key", false)
+				a.authInput(c, "Key 值", "API Key 值输入框", &tab.AuthKeyValue, "{{apiKey}}", false)
+				// 用 Column 而不是 Row：认证页的 Scroll 里 Row 的宽度按内容自适应，
+				// 里面再放 Grow/百分比宽度都会被算成 0（ui.Tester 实测 W=0 H=0）。
+				ui.Column(c).Gap(4).Label("API Key 放置位置行").Children(func() {
+					ui.Text(c, "放置位置").FontSize(11).TextColor(t.TextMuted)
+					if ui.Select(c, &tab.AuthKeyPlace, model.AuthPlaceValues).
+						Label("API Key 放置位置下拉").Width(220).Changed() {
+						a.dirty = true
+					}
+				})
+				a.authHint(c, "Header：作为请求头发送；Query Params：追加到 URL 查询参数")
+
+			case model.AuthTypeInherit:
+				text, warn := a.inheritedAuthLabel(tab)
+				a.authNotice(c, text, warn)
+
+			default: // No Auth / 空
+				a.authHint(c, "该请求不额外添加认证信息")
 			}
 		})
 	})
+}
+
+// authInput 是带 {{变量}} 高亮与悬停取值提示的认证字段输入框，复用地址栏的变量样式。
+func (a *App) authInput(c *ui.Context, label, aid string, v *string, placeholder string, password bool) {
+	t := c.Theme()
+	ui.Column(c).Gap(4).Children(func() {
+		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+		var in ui.Element
+		if password {
+			in = ui.TextInput(c, v).Label(aid).FontSize(12).Placeholder(placeholder).Password()
+		} else {
+			in = ui.TextInput(c, v).Label(aid).FontSize(12).Placeholder(placeholder)
+		}
+		if tip := a.varHover(*v); tip != "" {
+			in.Tooltip(tip)
+		}
+		in.TextRanges(varRanges(*v, varColor(a.darkMode))...)
+	})
+}
+
+func (a *App) authHint(c *ui.Context, text string) {
+	ui.Text(c, text).FontSize(11).TextColor(c.Theme().TextMuted)
+}
+
+func (a *App) authNotice(c *ui.Context, text string, warn bool) {
+	col := c.Theme().TextMuted
+	if warn {
+		col = ui.Hex("#c98a12") // 与 statusColor 的 3xx 警示色一致
+	}
+	ui.Text(c, text).FontSize(12).TextColor(col)
+}
+
+// inheritedAuthLabel 给出「Inherit auth from parent」实际会继承到什么，
+// 让用户在发送前就能看到结果，而不是发出去才发现没带 token。
+func (a *App) inheritedAuthLabel(tab *OpenTab) (string, bool) {
+	if tab == nil || tab.Req == nil || tab.Req.ID == "" {
+		return "该请求尚未保存进集合，无法解析父级认证", true
+	}
+	cfg, found := a.ws.ResolveInheritedAuth(tab.Req.ID)
+	if !found {
+		return "未找到父级集合（可能是历史重放的临时请求），将按无认证发送", true
+	}
+	if cfg == nil {
+		return "父级未配置认证，将按无认证发送", true
+	}
+	if cfg.Type == model.AuthTypeNone {
+		return "将继承父级：No Auth（不附加认证信息）", false
+	}
+	return "将继承父级：" + cfg.Type, false
 }
 
 func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {

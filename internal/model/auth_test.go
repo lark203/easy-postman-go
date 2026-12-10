@@ -28,6 +28,25 @@ func TestAuthPlacement(t *testing.T) {
 	}
 }
 
+// 历史/异常写盘值收敛：早期界面写过「无」，Java 版会当成 Inherit，语义是错的。
+func TestNormalizeAuthType(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", AuthTypeInherit},
+		{"无", AuthTypeNone},
+		{"none", AuthTypeNone},
+		{"Bearer Token", AuthTypeBearer},
+		{"bearer token", AuthTypeBearer},
+		{"Digest Auth", AuthTypeDigest},
+		{"Inherit auth from parent", AuthTypeInherit},
+		{"未知识别不了", AuthTypeInherit},
+	}
+	for _, c := range cases {
+		if got := NormalizeAuthType(c.in); got != c.want {
+			t.Errorf("NormalizeAuthType(%q) = %q, 期望 %q", c.in, got, c.want)
+		}
+	}
+}
+
 // 认证类型常量必须与 Java 版枚举字面量一致，任何改动都会破坏工作区 1:1 兼容。
 func TestAuthTypeConstants(t *testing.T) {
 	want := []string{

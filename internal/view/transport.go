@@ -57,7 +57,7 @@ func (a *App) runPostScript(tab *OpenTab, vars map[string]string, res *httpx.Res
 
 // sendHTTP：普通 HTTP 请求。
 func (a *App) sendHTTP(tab *OpenTab, vars map[string]string) {
-	req := tab.modelRequest()
+	req := a.requestForSend(tab)
 	if tab.BodyType == "raw" && strings.TrimSpace(req.Body) != "" && !hasHeader(req.Headers, "Content-Type") {
 		req.Headers = append(req.Headers, model.KV{
 			Enabled: true, Key: "Content-Type", Value: contentTypeFor(tab.BodyLang),
@@ -91,7 +91,7 @@ func (a *App) sendHTTP(tab *OpenTab, vars map[string]string) {
 
 // sendSSE：SSE 流式请求，事件逐条写入网络日志。
 func (a *App) sendSSE(tab *OpenTab, vars map[string]string) {
-	req := tab.modelRequest()
+	req := a.requestForSend(tab)
 	opts := a.optionsFor(tab)
 
 	go func() {
@@ -129,7 +129,7 @@ func (a *App) sendSSE(tab *OpenTab, vars map[string]string) {
 
 // sendWS：WebSocket 会话，收到的消息写入网络日志。
 func (a *App) sendWS(tab *OpenTab, vars map[string]string) {
-	req := tab.modelRequest()
+	req := a.requestForSend(tab)
 	opts := a.optionsFor(tab)
 
 	go func() {
@@ -173,6 +173,27 @@ func (a *App) sendWS(tab *OpenTab, vars map[string]string) {
 			a.uiUpdate(func() { tab.Log = append(tab.Log, "← "+msg) })
 		}
 	}()
+}
+
+// requestForSend 返回发送用的请求副本：解析 Inherit 认证，不改动编辑态。
+//
+// 继承值只在发送副本上生效，用户保存标签时写回的仍是 "Inherit auth from parent"；
+// 否则一旦保存就会把继承固化成显式认证，父集合改 token 后子请求不再跟随。
+func (a *App) requestForSend(tab *OpenTab) *model.Request {
+	req := tab.modelRequest()
+	if !strings.EqualFold(strings.TrimSpace(req.AuthType), model.AuthTypeInherit) {
+		return req
+	}
+	cfg, found := a.ws.ResolveInheritedAuth(req.ID)
+	if !found || cfg == nil {
+		// 对齐 Java 版：找不到父级配置时保持「不注入认证」，但给一条明确提示，
+		// 不阻断发送（Java 版同样不会因继承缺失而让请求失败）。
+		req.AuthType = model.AuthTypeNone
+		tab.Log = append(tab.Log, "父级未配置认证，已按无认证发送")
+		return req
+	}
+	cfg.ApplyTo(req)
+	return req
 }
 
 // uiUpdate 把回写统一走窗口的 UI 线程；无窗口（httptest / CI）时直接执行，

@@ -52,3 +52,25 @@ func NormalizePlacement(s string) string {
 	}
 	return AuthPlaceHeader
 }
+
+// NormalizeAuthType 把历史/异常写盘值收敛成 Java 常量。
+//
+// 早期 Go 版界面用「无」这类本地化文案，写进 collections.json 后 Java 版
+// AuthType.fromConstant 会当成 INHERIT，语义就变了。空值与未知值同样按 Java 版
+// 的兜底规则归到 Inherit，保证下拉能正确显示且落盘 1:1。
+func NormalizeAuthType(s string) string {
+	v := strings.TrimSpace(s)
+	if v == "" {
+		return AuthTypeInherit
+	}
+	for _, t := range AuthTypeValues {
+		if strings.EqualFold(v, t) {
+			return t
+		}
+	}
+	switch strings.ToLower(v) {
+	case "无", "none", "noauth", "no_auth", "no auth":
+		return AuthTypeNone
+	}
+	return AuthTypeInherit
+}
