@@ -101,6 +101,10 @@ type OpenTab struct {
 	RespLang string
 	WrapBody bool
 
+	// editingURL / urlFocus 控制地址栏在「变量标签」与「输入框」之间切换。
+	editingURL bool
+	urlFocus   bool
+
 	// savedJSON 是上次保存时的快照，用来判断标签是否有未保存改动。
 	savedJSON string
 

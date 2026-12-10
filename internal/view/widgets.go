@@ -56,7 +56,7 @@ func sectionTitle(c *ui.Context, text string) {
 // kvTable 渲染「键 / 值 / 说明」三列表格，返回被请求删除的行号（-1 表示没有）。
 //
 // 删除必须延后到表格构建完成之后：构建过程中改切片会让后续行越界。
-func kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
+func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 	pending := -1
 	cols := []ui.TableColumn{
 		{Title: " ", Width: 30},
@@ -76,10 +76,10 @@ func kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 			ui.TextInput(c.Key(key+"-k"), &kv.Key).FontSize(12)
 		case 2:
 			v := ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12)
-			v.TextRanges(varRanges(kv.Value, c.Theme().Accent)...)
+			v.TextRanges(varRanges(kv.Value, varColor(a.darkMode))...)
 		case 3:
 			d := ui.TextInput(c.Key(key+"-d"), &kv.Description).FontSize(12).TextColor(c.Theme().TextMuted)
-			d.TextRanges(varRanges(kv.Description, c.Theme().Accent)...)
+			d.TextRanges(varRanges(kv.Description, varColor(a.darkMode))...)
 		case 4:
 			ui.Row(c.Key(key + "-del")).Center().Children(func() {
 				if iconButton(c, iconTrash, "删除该行").Clicked() {
@@ -223,11 +223,16 @@ func tinyIconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
 	})
 }
 
-// varRanges 找出 {{…}} 形式的系统参数区间（rune 下标，End 不含），供输入框着色。
-// 名称必须非空；不配对的花括号忽略。
-func varRanges(s string, color ui.Color) []ui.TextRange {
+// varSpan 是文本里一段 {{名称}}：rune 区间与名称。
+type varSpan struct {
+	Start, End int
+	Name       string
+}
+
+// varSpans 扫出所有 {{名称}}：名称非空，未闭合的忽略。
+func varSpans(s string) []varSpan {
 	runes := []rune(s)
-	var out []ui.TextRange
+	var out []varSpan
 	for i := 0; i+1 < len(runes); i++ {
 		if runes[i] != '{' || runes[i+1] != '{' {
 			continue
@@ -240,9 +245,27 @@ func varRanges(s string, color ui.Color) []ui.TextRange {
 			}
 		}
 		if end > 0 {
-			out = append(out, ui.TextRange{Start: i, End: end, Color: color, Weight: 600})
+			out = append(out, varSpan{Start: i, End: end, Name: string(runes[i+2 : end-2])})
 			i = end - 1
 		}
 	}
 	return out
+}
+
+// varRanges 把 {{名称}} 转成输入框的着色区间（强调色 + 加粗）。
+func varRanges(s string, color ui.Color) []ui.TextRange {
+	spans := varSpans(s)
+	out := make([]ui.TextRange, 0, len(spans))
+	for _, sp := range spans {
+		out = append(out, ui.TextRange{Start: sp.Start, End: sp.End, Color: color, Weight: 700})
+	}
+	return out
+}
+
+// varColor 是变量高亮色：比普通强调色更亮/更暗一档，贴近原版的蓝色标记。
+func varColor(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#79c0ff")
+	}
+	return ui.Hex("#0550ae")
 }

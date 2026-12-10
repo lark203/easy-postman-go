@@ -673,3 +673,22 @@ func TestConsoleResizable(t *testing.T) {
 		t.Errorf("高度变化异常：%.1f（期望约 40）", after-before)
 	}
 }
+
+// 地址栏：点一下进入编辑，输入后 URL 生效；编辑态下不再画变量标签。
+func TestURLFieldEditToggle(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	before := app.Cur().URL
+	if err := tt.Click("请求地址"); err != nil {
+		t.Fatalf("点击地址栏失败: %v", err)
+	}
+	tt.Type("/extra?x=1")
+	if app.Cur().URL == before {
+		t.Fatalf("编辑后 URL 未变化：%q", app.Cur().URL)
+	}
+	if !strings.HasSuffix(app.Cur().URL, "/extra?x=1") {
+		t.Errorf("URL 追加异常：%q", app.Cur().URL)
+	}
+}

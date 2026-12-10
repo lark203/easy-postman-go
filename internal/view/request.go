@@ -31,9 +31,7 @@ func (a *App) requestPane(c *ui.Context) {
 			if ui.Select(c, &tab.Method, httpMethods).Width(88).Changed() {
 				a.dirty = true
 			}
-			urlIn := ui.TextInput(c, &tab.URL).Label("请求地址").FontSize(12).Grow(1).Placeholder("输入请求地址")
-			// {{baseUrl}} 这类系统参数用强调色加粗标出（编辑时也保留，不影响取值）。
-			urlIn.TextRanges(varRanges(tab.URL, t.Accent)...)
+			a.urlField(c, tab)
 			if textIconButton(c, iconSend, "发送", true).Clicked() {
 				a.send(tab)
 			}
@@ -91,7 +89,7 @@ func (a *App) paramsPane(c *ui.Context, tab *OpenTab) {
 			}
 		})
 		ui.Scroll(c).Grow(1).Children(func() {
-			if del := kvTable(c, &tab.Params, 240); del >= 0 {
+			if del := a.kvTable(c, &tab.Params, 240); del >= 0 {
 				tab.Params = append(tab.Params[:del], tab.Params[del+1:]...)
 				a.dirty = true
 			}
@@ -110,7 +108,7 @@ func (a *App) headersPane(c *ui.Context, tab *OpenTab) {
 			}
 		})
 		ui.Scroll(c).Grow(1).Children(func() {
-			if del := kvTable(c, &tab.Headers, 240); del >= 0 {
+			if del := a.kvTable(c, &tab.Headers, 240); del >= 0 {
 				tab.Headers = append(tab.Headers[:del], tab.Headers[del+1:]...)
 				a.dirty = true
 			}
@@ -175,7 +173,7 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 		switch tab.BodyType {
 		case "form-data", "x-www-form-urlencoded":
 			ui.Scroll(c).Grow(1).Children(func() {
-				if del := kvTable(c, &tab.Form, 240); del >= 0 {
+				if del := a.kvTable(c, &tab.Form, 240); del >= 0 {
 					tab.Form = append(tab.Form[:del], tab.Form[del+1:]...)
 					a.dirty = true
 				}

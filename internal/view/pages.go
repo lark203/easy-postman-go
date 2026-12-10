@@ -81,7 +81,7 @@ func (a *App) envDetail(c *ui.Context) {
 				a.dirty = true
 			}
 		})
-		if del := kvTable(c, &env.Variables, 300); del >= 0 {
+		if del := a.kvTable(c, &env.Variables, 300); del >= 0 {
 			env.Variables = append(env.Variables[:del], env.Variables[del+1:]...)
 			a.dirty = true
 		}
