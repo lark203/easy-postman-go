@@ -31,7 +31,9 @@ func (a *App) requestPane(c *ui.Context) {
 			if ui.Select(c, &tab.Method, httpMethods).Width(88).Changed() {
 				a.dirty = true
 			}
-			ui.TextInput(c, &tab.URL).Label("请求地址").FontSize(12).Grow(1).Placeholder("输入请求地址")
+			urlIn := ui.TextInput(c, &tab.URL).Label("请求地址").FontSize(12).Grow(1).Placeholder("输入请求地址")
+			// {{baseUrl}} 这类系统参数用强调色加粗标出（编辑时也保留，不影响取值）。
+			urlIn.TextRanges(varRanges(tab.URL, t.Accent)...)
 			if textIconButton(c, iconSend, "发送", true).Clicked() {
 				a.send(tab)
 			}

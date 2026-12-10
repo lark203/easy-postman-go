@@ -75,9 +75,11 @@ func kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 		case 1:
 			ui.TextInput(c.Key(key+"-k"), &kv.Key).FontSize(12)
 		case 2:
-			ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12)
+			v := ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12)
+			v.TextRanges(varRanges(kv.Value, c.Theme().Accent)...)
 		case 3:
-			ui.TextInput(c.Key(key+"-d"), &kv.Description).FontSize(12).TextColor(c.Theme().TextMuted)
+			d := ui.TextInput(c.Key(key+"-d"), &kv.Description).FontSize(12).TextColor(c.Theme().TextMuted)
+			d.TextRanges(varRanges(kv.Description, c.Theme().Accent)...)
 		case 4:
 			ui.Row(c.Key(key + "-del")).Center().Children(func() {
 				if iconButton(c, iconTrash, "删除该行").Clicked() {
@@ -219,4 +221,28 @@ func tinyIconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
 		Padding(0, 0).Center().Children(func() {
 		ui.Icon(c, ic).Size(12, 12).TextColor(c.Theme().TextMuted)
 	})
+}
+
+// varRanges 找出 {{…}} 形式的系统参数区间（rune 下标，End 不含），供输入框着色。
+// 名称必须非空；不配对的花括号忽略。
+func varRanges(s string, color ui.Color) []ui.TextRange {
+	runes := []rune(s)
+	var out []ui.TextRange
+	for i := 0; i+1 < len(runes); i++ {
+		if runes[i] != '{' || runes[i+1] != '{' {
+			continue
+		}
+		end := -1
+		for j := i + 3; j+1 < len(runes); j++ {
+			if runes[j] == '}' && runes[j+1] == '}' {
+				end = j + 2
+				break
+			}
+		}
+		if end > 0 {
+			out = append(out, ui.TextRange{Start: i, End: end, Color: color, Weight: 600})
+			i = end - 1
+		}
+	}
+	return out
 }
