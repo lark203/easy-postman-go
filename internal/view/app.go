@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"easy-postman-go/internal/cookies"
+	"easy-postman-go/internal/globals"
 	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
@@ -130,6 +131,12 @@ type App struct {
 	history     []history.Entry
 	historyWarn string
 
+	// 全局变量：落盘到 <workspace>/globals.json；gvars 是界面直接编辑的快照，
+	// 未点保存也参与变量替换（与环境变量行为一致）。
+	gstore *globals.Store
+	gvars  []model.KV
+	gWarn  string
+
 	// 历史页的筛选条件与二次确认（T2.3）
 	historyQuery       string
 	historyMethod      string
@@ -184,6 +191,18 @@ func New(ws *workspace.Workspace) *App {
 	a.cookieStore = cs
 	if w := cs.Warning(); w != "" {
 		a.cookieWarn = w
+		a.aboutMsg = w
+	}
+
+	// globals.json 同样是可选数据，缺失按空、损坏回退并提示。
+	gs, err := globals.Open(ws.Dir)
+	if err != nil {
+		a.aboutMsg = "全局变量加载失败：" + err.Error()
+	}
+	a.gstore = gs
+	a.gvars = gs.All()
+	if w := gs.Warning(); w != "" {
+		a.gWarn = w
 		a.aboutMsg = w
 	}
 
@@ -456,6 +475,12 @@ func (a *App) Save() error {
 		a.aboutMsg = "保存失败：" + err.Error()
 		return err
 	}
+	if a.gstore != nil {
+		if err := a.gstore.Replace(a.gvars); err != nil {
+			a.aboutMsg = "全局变量保存失败：" + err.Error()
+			return err
+		}
+	}
 	a.dirty = false
 	for _, t := range a.tabs {
 		t.markSaved()
@@ -464,12 +489,28 @@ func (a *App) Save() error {
 	return nil
 }
 
-// activeVariables 返回当前环境的变量表。
+// activeVariables 按「全局 < 环境 < 集合 < 本次发送临时」合并变量表。
+//
+// 临时变量由前置脚本在 send 里写进返回的 map，天然处于最高优先级；
+// 集合变量按当前请求的父链合并（内层覆盖外层），与环境互不干扰。
 func (a *App) activeVariables() map[string]string {
-	if a.envName == "无环境" {
-		return map[string]string{}
+	out := make(map[string]string)
+	for _, kv := range a.gvars {
+		if kv.Enabled && kv.Key != "" {
+			out[kv.Key] = kv.Value
+		}
 	}
-	return a.ws.ActiveVariables()
+	if a.envName != "无环境" {
+		for k, v := range a.ws.ActiveVariables() {
+			out[k] = v
+		}
+	}
+	if tab := a.Cur(); tab != nil && tab.Req != nil {
+		for k, v := range a.ws.CollectionVariables(tab.Req.ID) {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // URL 返回当前标签的 URL（供测试与无界面模式使用）。

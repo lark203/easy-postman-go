@@ -3,12 +3,13 @@ package vars
 
 import "strings"
 
-// Resolve 把 s 里的 {{key}} 替换成 scope 里的值。
+// Resolve 把 s 里的 {{key}} 替换成 scope 里的值或内置动态变量的值。
 //
-// 与 Postman / EasyPostman 的行为保持一致：找不到的占位符原样保留，
-// 让用户能一眼看出哪个变量没定义，而不是被替换成空串。
+// 优先级：scope（用户/集合/环境变量） > 内置动态函数（$timestamp 等） >
+// 原样保留。找不到的占位符原样保留，让用户能一眼看出哪个变量没定义，
+// 而不是被替换成空串。注意不能因 scope 为空就跳过：动态变量不依赖 scope。
 func Resolve(s string, scope map[string]string) string {
-	if len(scope) == 0 || !strings.Contains(s, "{{") {
+	if !strings.Contains(s, "{{") {
 		return s
 	}
 	var b strings.Builder
@@ -30,6 +31,8 @@ func Resolve(s string, scope map[string]string) string {
 		b.WriteString(s[:start])
 		key := strings.TrimSpace(s[start+2 : end])
 		if v, ok := scope[key]; ok {
+			b.WriteString(v)
+		} else if v, ok := DynamicValue(key); ok {
 			b.WriteString(v)
 		} else {
 			b.WriteString(s[start : end+2]) // 原样保留

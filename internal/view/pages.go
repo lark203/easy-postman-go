@@ -60,13 +60,25 @@ func (a *App) envList(c *ui.Context) {
 	})
 }
 
+// envDetail 上半是当前环境变量，下半是全局变量（T5.1）。
+// 全局变量不依赖选中的环境，切换环境时始终可见、不受影响。
 func (a *App) envDetail(c *ui.Context) {
-	if a.envSel < 0 || a.envSel >= len(a.ws.Environments) {
-		ui.Text(c, "选择一个环境").FontSize(12).TextColor(c.Theme().TextMuted).Padding(16)
-		return
-	}
+	ui.Scroll(c).Grow(1).Justify(ui.Start).Children(func() {
+		ui.Column(c).FillWidth().Gap(12).Padding(12).Children(func() {
+			if a.envSel >= 0 && a.envSel < len(a.ws.Environments) {
+				a.envVarsSection(c)
+			} else {
+				ui.Text(c, "选择一个环境查看 / 编辑其变量").FontSize(12).TextColor(c.Theme().TextMuted)
+			}
+			ui.Divider(c)
+			a.globalsSection(c)
+		})
+	})
+}
+
+func (a *App) envVarsSection(c *ui.Context) {
 	env := &a.ws.Environments[a.envSel]
-	ui.Column(c).Fill().Gap(8).Padding(12).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, env.Name).FontSize(14).Bold()
 			if ui.Button(c, "设为当前").FontSize(11).Clicked() {
@@ -75,15 +87,37 @@ func (a *App) envDetail(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			sectionTitle(c, "变量")
+			sectionTitle(c, "环境变量")
 			ui.Spacer(c)
-			if ui.Button(c, "添加一行").FontSize(11).Clicked() {
+			if ui.Button(c, "添加一行").FontSize(11).Label("环境变量添加一行").Clicked() {
 				env.Variables = append(env.Variables, model.KV{Enabled: true})
 				a.dirty = true
 			}
 		})
-		if del := a.kvTable(c, &env.Variables, 300); del >= 0 {
+		if del := a.kvTable(c, &env.Variables, 220); del >= 0 {
 			env.Variables = append(env.Variables[:del], env.Variables[del+1:]...)
+			a.dirty = true
+		}
+	})
+}
+
+func (a *App) globalsSection(c *ui.Context) {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			sectionTitle(c, "全局变量")
+			ui.Text(c, "所有环境生效，优先级低于集合 / 环境变量").
+				FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Spacer(c)
+			if ui.Button(c, "添加一行").FontSize(11).Label("全局变量添加一行").Clicked() {
+				a.gvars = append(a.gvars, model.KV{Enabled: true})
+				a.dirty = true
+			}
+		})
+		if a.gWarn != "" {
+			ui.Text(c, a.gWarn).FontSize(11).TextColor(c.Theme().TextMuted)
+		}
+		if del := a.kvTable(c, &a.gvars, 220); del >= 0 {
+			a.gvars = append(a.gvars[:del], a.gvars[del+1:]...)
 			a.dirty = true
 		}
 	})
