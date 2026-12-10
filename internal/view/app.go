@@ -123,11 +123,12 @@ type App struct {
 	historyWarn string
 
 	// 历史页的筛选条件与二次确认（T2.3）
-	historyQuery      string
-	historyMethod     string
-	historyStatus     string
-	historyConfirm    string // "" / "clear" / "delete:<id>"
-	historyConfirmMsg string
+	historyQuery       string
+	historyMethod      string
+	historyStatus      string
+	historyConfirm     string // "" / "clear" / "delete:<id>"
+	historyConfirmMsg  string
+	historyConfirmOpen bool
 }
 
 // New 创建工作区对应的界面状态。

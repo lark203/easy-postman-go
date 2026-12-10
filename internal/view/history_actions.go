@@ -1,0 +1,132 @@
+package view
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"easy-postman-go/internal/history"
+	"easy-postman-go/internal/model"
+)
+
+// historyCapOptions 是设置弹窗里「历史记录上限」的固定选项。
+var historyCapOptions = []string{"100", "500", "1000", "不限"}
+
+// visibleHistory 返回当前筛选条件下的记录。历史页与测试共用同一份逻辑，
+// 避免「界面看着筛了、实际算的是另一套」。
+func (a *App) visibleHistory() []history.Entry {
+	if a.hstore == nil {
+		return nil
+	}
+	return a.hstore.List(history.ToFilter(a.historyQuery, a.historyMethod, a.historyStatus))
+}
+
+// replayHistory 用一条历史打开新标签：method / url / headers 回填。
+// 重放是临时标签，不写进工作区集合树；新 ID 保证不会复用已打开的标签。
+func (a *App) replayHistory(e history.Entry) {
+	name := e.URL
+	if len(name) > 48 {
+		name = name[:48] + "…"
+	}
+	r := &model.Request{
+		ID:       fmt.Sprintf("replay-%d", time.Now().UnixNano()),
+		Name:     "重放 " + e.Method + " " + name,
+		Method:   e.Method,
+		URL:      e.URL,
+		BodyType: "none",
+	}
+	for _, h := range e.ReqHeaders {
+		r.Headers = append(r.Headers, model.KV{Enabled: true, Key: h.Key, Value: h.Value})
+	}
+	a.tabs = append(a.tabs, newTab(r))
+	a.active = len(a.tabs) - 1
+	a.page = PageCollections
+}
+
+// askHistoryConfirm 打开删除 / 清空的二次确认。
+func (a *App) askHistoryConfirm(kind, msg string) {
+	a.historyConfirm = kind
+	a.historyConfirmMsg = msg
+	a.historyConfirmOpen = true
+}
+
+// historyConfirmDialog 渲染二次确认；Esc 或「取消」都不执行动作。
+func (a *App) historyConfirmDialog(c *ui.Context) {
+	if a.historyConfirm == "" {
+		return
+	}
+	switch ui.AlertDialog(c, &a.historyConfirmOpen, "请确认", a.historyConfirmMsg, "取消", "确定") {
+	case 1:
+		a.runHistoryConfirm()
+	case ui.AlertDismissed:
+		a.historyConfirm = ""
+	}
+	if !a.historyConfirmOpen {
+		a.historyConfirm = ""
+		a.historyConfirmMsg = ""
+	}
+}
+
+// runHistoryConfirm 执行挂起的确认动作（界面与测试都可调用）。
+func (a *App) runHistoryConfirm() {
+	kind := a.historyConfirm
+	a.historyConfirm = ""
+	switch {
+	case kind == "clear":
+		a.clearHistory()
+	case strings.HasPrefix(kind, "delete:"):
+		id := strings.TrimPrefix(kind, "delete:")
+		if a.hstore != nil {
+			if _, err := a.hstore.Delete(id); err != nil {
+				a.aboutMsg = "删除历史失败：" + err.Error()
+			}
+			a.history = a.hstore.All()
+		}
+	}
+}
+
+func capLabel(n int) string {
+	if n <= 0 {
+		return "不限"
+	}
+	return strconv.Itoa(n)
+}
+
+func capFromLabel(s string) int {
+	switch s {
+	case "不限":
+		return 0
+	case "100":
+		return 100
+	case "500":
+		return 500
+	case "1000":
+		return 1000
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil || n < 0 {
+		return history.DefaultCap
+	}
+	return n
+}
+
+// applyHistoryCap 把设置草稿里的上限写进 store：立即裁剪并落盘，
+// 下一次 Append 也按新上限生效；重启后由 history.json 的 cap 字段恢复。
+func (a *App) applyHistoryCap() {
+	if a.hstore == nil {
+		return
+	}
+	n := capFromLabel(a.draft.historyCap)
+	if a.hstore.Cap() == n {
+		return
+	}
+	if err := a.hstore.SetCap(n); err != nil {
+		a.aboutMsg = "设置历史上限失败：" + err.Error()
+		return
+	}
+	a.history = a.hstore.All()
+	a.aboutMsg = "历史上限已设为 " + a.draft.historyCap
+}

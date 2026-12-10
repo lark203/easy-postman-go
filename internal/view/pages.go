@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
@@ -326,27 +327,45 @@ func (a *App) runPerformance() {
 
 func (a *App) historyPage(c *ui.Context) {
 	t := c.Theme()
+	rows := a.visibleHistory()
 	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+		// 工具条：搜索 / 方法 / 状态段三个条件可组合，右侧显示命中数。
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "请求历史").FontSize(14).Bold()
+			ui.SearchField(c, &a.historyQuery).Label("历史搜索").
+				Placeholder("搜索 URL").Width(200)
+			ui.Select(c, &a.historyMethod, history.MethodOptions).
+				Label("历史方法筛选").Width(120)
+			ui.Select(c, &a.historyStatus, history.StatusOptions).
+				Label("历史状态筛选").Width(120)
 			ui.Spacer(c)
+			ui.Text(c, fmt.Sprintf("%d / %d 条", len(rows), len(a.history))).
+				FontSize(11).TextColor(t.TextMuted)
 			if ui.Button(c, "清空").FontSize(11).Clicked() {
-				a.clearHistory()
+				a.askHistoryConfirm("clear", "确定清空全部历史记录？此操作无法撤销。")
 			}
 		})
 		if a.historyWarn != "" {
 			ui.Text(c, a.historyWarn).FontSize(11).TextColor(t.TextMuted)
 		}
-		if len(a.history) == 0 {
-			ui.Text(c, "还没有请求记录").FontSize(12).TextColor(t.TextMuted)
+		if len(rows) == 0 {
+			msg := "还没有请求记录"
+			if len(a.history) > 0 {
+				msg = "没有符合筛选条件的记录"
+			}
+			ui.Text(c, msg).FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		cols := []ui.TableColumn{{Title: "时间", Width: 150}, {Title: "方法", Width: 70}, {Title: "URL"}, {Title: "状态", Width: 70}, {Title: "耗时", Width: 90}}
-		ui.Table(c, nil, cols, len(a.history), func(row, col int) {
-			h := a.history[row]
+
+		cols := []ui.TableColumn{
+			{Title: "时间", Width: 130}, {Title: "方法", Width: 70}, {Title: "URL"},
+			{Title: "状态", Width: 70}, {Title: "耗时", Width: 90}, {Title: "操作", Width: 140},
+		}
+		ui.Table(c, nil, cols, len(rows), func(row, col int) {
+			h := rows[row]
 			switch col {
 			case 0:
-				ui.Text(c, h.Time.Format("15:04:05")).FontSize(12)
+				ui.Text(c, h.Time.Format("01-02 15:04:05")).FontSize(12)
 			case 1:
 				methodBadge(c, h.Method)
 			case 2:
@@ -357,8 +376,18 @@ func (a *App) historyPage(c *ui.Context) {
 				} else {
 					ui.Text(c, "失败").FontSize(12).TextColor(statusColor(0, t))
 				}
-			default:
+			case 4:
 				ui.Text(c, (time.Duration(h.DurationMs) * time.Millisecond).String()).FontSize(12)
+			default:
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					if ui.Button(c, "重放").FontSize(10).Clicked() {
+						a.replayHistory(h)
+					}
+					if ui.Button(c, "删除").FontSize(10).Clicked() {
+						a.askHistoryConfirm("delete:"+h.ID,
+							"确定删除这条历史记录？此操作无法撤销。")
+					}
+				})
 			}
 		}).Grow(1)
 	})

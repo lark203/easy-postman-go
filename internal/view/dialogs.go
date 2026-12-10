@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"easy-postman-go/internal/history"
 )
 
 // settingsDraft 是「设置」弹窗里的草稿：改它不立即生效，点「应用 / 保存」才写回 App。
@@ -12,6 +14,7 @@ type settingsDraft struct {
 	dark       bool
 	railLabels bool
 	layoutSide bool
+	historyCap string
 }
 
 // settingsDialog 参照原版：左侧分类导航 + 右侧分组设置 + 底部「取消 / 应用 / 保存」。
@@ -21,7 +24,14 @@ func (a *App) settingsDialog(c *ui.Context) {
 		return
 	}
 	if !a.settingsDraftInited {
-		a.draft = settingsDraft{dark: a.darkMode, railLabels: a.railLabels, layoutSide: a.layoutSide}
+		capOpt := capLabel(history.DefaultCap)
+		if a.hstore != nil {
+			capOpt = capLabel(a.hstore.Cap())
+		}
+		a.draft = settingsDraft{
+			dark: a.darkMode, railLabels: a.railLabels, layoutSide: a.layoutSide,
+			historyCap: capOpt,
+		}
 		a.settingsDraftInited = true
 	}
 	if a.settingsSection == "" {
@@ -185,6 +195,23 @@ func (a *App) settingsBody(c *ui.Context) {
 				ui.Text(c, "历史记录").FontSize(13).Bold()
 				ui.Text(c, "每次发送请求都会记入历史，可在左侧「历史」里查看与重放。").
 					FontSize(11).TextColor(t.TextMuted)
+				ui.Column(c).Gap(8).Children(func() {
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "历史记录上限").FontSize(12).Width(160)
+						if ui.Select(c.Key("set-history-cap"), &a.draft.historyCap, historyCapOptions).
+							Label("历史上限").Width(240).Changed() {
+							// 立即生效：下一次 Append 就按新上限裁剪。
+							a.applyHistoryCap()
+						}
+					})
+					ui.Text(c, "超出上限时按时间裁剪最旧记录；修改后立即生效，并随 history.json 保存。").
+						FontSize(10).TextColor(t.TextMuted)
+					if a.hstore != nil {
+						ui.Text(c, fmt.Sprintf("%s · 当前 %d 条",
+							a.hstore.Path(), a.hstore.Len())).
+							FontSize(10).TextColor(t.TextMuted).SingleLine()
+					}
+				})
 			case "版本信息":
 				ui.Text(c, "版本信息").FontSize(13).Bold()
 				ui.Column(c).Gap(10).Children(func() {
@@ -243,6 +270,7 @@ func (a *App) settingsBody(c *ui.Context) {
 func (a *App) applySettingsDraft() {
 	a.railLabels = a.draft.railLabels
 	a.layoutSide = a.draft.layoutSide
+	a.applyHistoryCap()
 	if a.draft.dark != a.darkMode {
 		a.toggleTheme()
 	}

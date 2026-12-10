@@ -29,7 +29,7 @@ func TestAppendPersistsAcrossReopen(t *testing.T) {
 	base := time.Now().Add(-time.Hour).UTC().Truncate(time.Millisecond)
 	for i := 0; i < 3; i++ {
 		if err := s.Append(Entry{
-			Time: base.Add(time.Duration(i) * time.Minute),
+			Time:   base.Add(time.Duration(i) * time.Minute),
 			Method: "GET", URL: fmt.Sprintf("https://x.test/%d", i), Status: 200 + i,
 			DurationMs: int64(i + 1), Size: int64(100 * i),
 			ReqHeaders: []KV{{Key: "X-Test", Value: fmt.Sprint(i)}},
@@ -81,7 +81,7 @@ func TestConcurrentAppendOrder(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			_ = s.Append(Entry{
-				Time: base.Add(time.Duration(i) * time.Millisecond),
+				Time:   base.Add(time.Duration(i) * time.Millisecond),
 				Method: "GET", URL: fmt.Sprintf("https://x.test/%03d", i), Status: 200,
 			})
 		}(i)

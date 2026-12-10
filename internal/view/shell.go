@@ -35,6 +35,7 @@ func (a *App) View(c *ui.Context) {
 		a.settingsDialog(c)
 		a.cookiesDialog(c)
 		a.confirmDialog(c)
+		a.historyConfirmDialog(c)
 	})
 }
 
