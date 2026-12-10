@@ -95,8 +95,8 @@ func main() {
 			Title:     "EasyPostman",
 			Width:     1000,
 			Height:    640,
-			MinWidth:  820,
-			MinHeight: 600,
+			MinWidth:  1000,
+			MinHeight: 640,
 			StateKey:  "main-v6",
 			// 标题栏交给视图绘制：保存状态 / 工作区 / 环境放在窗口标题栏里。
 			TitleBarStyle: mygo.TitleBarHidden,

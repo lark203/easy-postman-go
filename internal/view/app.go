@@ -82,6 +82,14 @@ type App struct {
 	// settingsOpen / cookiesOpen 控制两个弹窗
 	settingsOpen bool
 	cookiesOpen  bool
+	// 设置弹窗的分类、搜索词与草稿
+	settingsSection     string
+	settingsQuery       string
+	settingsDraftInited bool
+	draft               settingsDraft
+	// Cookie 弹窗的搜索词与刷新计数
+	cookiesQuery   string
+	cookiesRefresh int
 	// consoleH 是控制台高度，可拖动上边缘调整
 	consoleH float32
 	// darkMode 缓存当前主题，避免视图里调用 mygo.Theme（无窗口环境下会阻塞）
@@ -327,6 +335,9 @@ func (a *App) toggleTheme() {
 	}
 	a.darkMode = mygo.Theme.IsDark()
 }
+
+// RailLabels 返回左侧导航是否显示文字（供测试使用）。
+func (a *App) RailLabels() bool { return a.railLabels }
 
 // ConsoleHeight 返回控制台当前高度（供测试使用）。
 func (a *App) ConsoleHeight() float32 { return a.consoleH }

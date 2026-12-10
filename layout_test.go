@@ -454,36 +454,49 @@ func TestCookieDialogEmpty(t *testing.T) {
 	if err := tt.Click("Cookie"); err != nil {
 		t.Fatalf("点击 Cookie 失败: %v", err)
 	}
-	if !tt.HasText("当前请求没有收到 Cookie") {
-		t.Errorf("应显示空态，texts=%q", tt.Texts())
+	for _, want := range []string{"Cookie 管理器", "暂无 Cookie"} {
+		if !tt.HasText(want) {
+			t.Errorf("Cookie 弹窗缺少 %q，texts=%q", want, tt.Texts())
+		}
 	}
-	if err := tt.Click("关闭"); err != nil {
+	if err := tt.Click("关闭 Cookie"); err != nil {
 		t.Fatalf("关闭弹窗失败: %v", err)
 	}
-	if tt.HasText("当前请求没有收到 Cookie") {
+	if tt.HasText("暂无 Cookie") {
 		t.Error("关闭后弹窗应消失")
 	}
 }
 
-// 设置弹窗：点状态栏齿轮打开，展示工作区等信息。
+// 设置弹窗：左侧分类 + 右侧设置项；改草稿点「保存」才生效。
 func TestSettingsDialog(t *testing.T) {
 	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
+	if before := app.RailLabels(); !before {
+		t.Fatal("默认应显示导航文字")
+	}
 	if err := tt.Click("打开设置"); err != nil {
 		t.Fatalf("点击设置失败: %v", err)
 	}
-	for _, want := range []string{"工作区", "版本", "主题"} {
+	for _, want := range []string{"设置", "通用设置", "主题", "请求/响应排列"} {
 		if !tt.HasText(want) {
 			t.Errorf("设置弹窗缺少 %q，texts=%q", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("关闭"); err != nil {
-		t.Fatal(err)
+
+	// 取消草稿里的「显示左侧导航文字」，保存后应生效。
+	if err := tt.Click("显示左侧导航文字"); err != nil {
+		t.Fatalf("点击复选框失败: %v", err)
 	}
-	if tt.HasText("请求总数") {
-		t.Error("关闭后设置弹窗应消失")
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存失败: %v", err)
+	}
+	if app.RailLabels() {
+		t.Error("保存后导航文字应关闭")
+	}
+	if tt.HasText("请求/响应排列") {
+		t.Error("保存后弹窗应关闭")
 	}
 }
 
