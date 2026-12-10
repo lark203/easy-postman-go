@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"easy-postman-go/internal/exporter"
 	"easy-postman-go/internal/model"
 )
 
@@ -29,6 +30,10 @@ func (a *App) sidebar(c *ui.Context) {
 			}
 			if iconButton(c, iconImport, "导入集合").Clicked() {
 				a.importOpen = true
+			}
+			if iconButton(c, iconExport, "导出").Clicked() {
+				a.exportOpen = true
+				a.generateExport()
 			}
 			ui.SearchField(c, &a.query).Label("搜索框").Grow(1).Placeholder("搜索")
 		})
@@ -158,6 +163,10 @@ func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 				a.newGroupIn(n)
 			}
 			m.Separator()
+			if m.Item("导出集合（Postman v2.1）").Chosen() {
+				a.exportForGroup(n)
+			}
+			m.Separator()
 			if m.Item("重命名").Chosen() {
 				a.StartRename(n, n.Name)
 			}
@@ -199,6 +208,10 @@ func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 	row.ContextMenu(func(m *ui.Menu) {
 		if m.Item("打开").Chosen() {
 			a.OpenRequest(n.Data)
+		}
+		if m.Item("复制为 cURL").Chosen() {
+			c.WriteClipboard(exporter.Curl(n.Data))
+			a.aboutMsg = "已复制 cURL 命令"
 		}
 		m.Separator()
 		if m.Item("重命名").Chosen() {

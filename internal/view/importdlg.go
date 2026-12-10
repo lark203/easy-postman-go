@@ -40,6 +40,7 @@ func (a *App) importDialog(c *ui.Context) {
 							"· EasyPostman 导出的环境（顶层是数组，元素含 variableList）",
 						"· Postman Collection v2.1（含 info 与 item）",
 						"· Postman 环境（含 name 与 values）",
+						"· HAR 文件（浏览器导出，含 log.entries）",
 						"· curl 命令（直接粘贴整条，支持引号与 \\ 续行）",
 					} {
 							ui.Text(c, line).FontSize(11).TextColor(t.TextMuted)

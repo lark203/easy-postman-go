@@ -38,6 +38,7 @@ const (
 	shapeEasyEnvironments
 	shapePostmanCollection
 	shapePostmanEnvironment
+	shapeHAR
 )
 
 func detect(raw []byte) shape {
@@ -67,6 +68,9 @@ func detect(raw []byte) shape {
 		}
 		if _, ok := obj["values"]; ok {
 			return shapePostmanEnvironment
+		}
+		if _, ok := obj["log"]; ok {
+			return shapeHAR
 		}
 	}
 	return shapeUnknown
@@ -101,6 +105,12 @@ func Parse(raw []byte) (*Result, error) {
 				return nil, err
 			}
 			res.Environments = []model.Environment{env}
+		case shapeHAR:
+			node, warns, err := ParseHAR(raw)
+			if err != nil {
+				return nil, err
+			}
+			res.Collections, res.Warnings = []*model.Node{node}, warns
 		}
 		return res, nil
 	}

@@ -92,6 +92,14 @@ type App struct {
 	importText string
 	importMsg  string
 	importErr  string
+	// 导出弹窗：目标 / 格式 / 生成结果 / 落盘文件名 / 提示
+	exportOpen   bool
+	exportTarget string
+	exportFormat string
+	exportText   string
+	exportFile   string
+	exportMsg    string
+	exportErr    string
 
 	// Cookie 弹窗的搜索词与刷新计数
 	cookiesQuery   string
@@ -130,6 +138,8 @@ func New(ws *workspace.Workspace) *App {
 		consoleH:        170,
 		reqPercent:      50,
 		envSel:          0,
+		exportTarget:    "选中集合",
+		exportFormat:    "Postman v2.1",
 	}
 
 	// 默认展开所有分组，首次打开就能看到请求。

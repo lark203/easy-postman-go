@@ -1,0 +1,221 @@
+package view
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"easy-postman-go/internal/exporter"
+	"easy-postman-go/internal/model"
+)
+
+var (
+	exportTargets = []string{"选中集合", "全部集合", "全部环境", "当前请求"}
+	exportFormats = []string{"Postman v2.1", "EasyPostman 原生", "cURL"}
+)
+
+// exportDialog 是「导出」弹窗：选目标与格式 → 生成文本 → 复制或保存到工作区。
+func (a *App) exportDialog(c *ui.Context) {
+	t := c.Theme()
+	if !a.exportOpen {
+		return
+	}
+
+	ui.DialogBase(c, &a.exportOpen, func(back, panel ui.Element) {
+		back.Background(ui.RGBA(0, 0, 0, 0.45))
+		panel.Width(720).Height(560).Background(t.Surface).Radius(10).
+			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
+			Children(func() {
+				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
+					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+					ui.Text(c, "导出集合 / 环境 / cURL").FontSize(13).Bold()
+					ui.Spacer(c)
+					if plainIconButton(c, iconClose, "关闭导出", 24, 13) {
+						a.exportOpen = false
+					}
+				})
+
+				ui.Column(c).Grow(1).Padding(14, 16).Gap(10).Children(func() {
+					ui.Text(c, "选择要导出的内容与格式，点「生成」后可复制或写入工作区目录。").
+						FontSize(11).TextColor(t.TextMuted)
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "目标").FontSize(11).TextColor(t.TextMuted)
+						ui.Select(c, &a.exportTarget, exportTargets).Width(140)
+						ui.Text(c, "格式").FontSize(11).TextColor(t.TextMuted)
+						ui.Select(c, &a.exportFormat, exportFormats).Width(160)
+						ui.Spacer(c)
+						if ui.PrimaryButton(c, "生成").FontSize(12).Clicked() {
+							a.generateExport()
+						}
+					})
+
+					ui.Row(c).Grow(1).FillWidth().Background(t.Background).
+						BorderWidth(1).BorderColor(t.Border).Radius(6).Padding(2).
+						Children(func() {
+							ui.TextAreaBase(c, &a.exportText).Lines(10, 16).
+								Label("导出内容").Font("monospace").FontSize(11).Fill()
+						})
+					if a.exportErr != "" {
+						ui.Text(c, "导出失败："+a.exportErr).FontSize(11).
+							TextColor(t.Danger).SingleLine()
+					}
+					if a.exportMsg != "" {
+						ui.Text(c, a.exportMsg).FontSize(11).TextColor(t.Accent).SingleLine()
+					}
+				})
+
+				ui.Row(c).Height(56).Padding(0, 14).Gap(10).AlignItems(ui.Center).
+					Justify(ui.End).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).
+					Children(func() {
+						if ui.Button(c, "复制到剪贴板").FontSize(12).Clicked() {
+							if strings.TrimSpace(a.exportText) == "" {
+								a.exportErr = "请先点「生成」"
+							} else {
+								c.WriteClipboard(a.exportText)
+								a.exportErr = ""
+								a.exportMsg = "已复制到剪贴板"
+							}
+						}
+						if ui.Button(c, "保存到工作区").FontSize(12).Clicked() {
+							a.saveExport()
+						}
+						if ui.Button(c, "关闭").FontSize(12).Clicked() {
+							a.exportOpen = false
+						}
+					})
+			})
+	})
+}
+
+// generateExport 按「目标 × 格式」生成导出文本。不支持的组合给出明确提示。
+func (a *App) generateExport() {
+	a.exportErr, a.exportMsg, a.exportFile = "", "", ""
+	var (
+		buf []byte
+		err error
+	)
+
+	switch a.exportTarget {
+	case "选中集合":
+		n := a.selectedGroup
+		if n == nil && len(a.ws.Collections) > 0 {
+			n = a.ws.Collections[0]
+		}
+		if n == nil || !n.IsGroup() {
+			a.exportErr = "没有选中的集合"
+			return
+		}
+		switch a.exportFormat {
+		case "Postman v2.1":
+			buf, _, err = exporter.Collection(n)
+			a.exportFile = fileSafe(n.Name) + ".postman_collection.json"
+		case "EasyPostman 原生":
+			buf, err = exporter.Collections([]*model.Node{n})
+			a.exportFile = fileSafe(n.Name) + ".collections.json"
+		default:
+			a.exportErr = "集合不能用 cURL 格式导出，请把目标改成「当前请求」"
+			return
+		}
+
+	case "全部集合":
+		switch a.exportFormat {
+		case "Postman v2.1":
+			if len(a.ws.Collections) != 1 {
+				a.exportErr = "Postman v2.1 一次只能导出一个集合，请把目标改成「选中集合」"
+				return
+			}
+			buf, _, err = exporter.Collection(a.ws.Collections[0])
+			a.exportFile = "collections.postman_collection.json"
+		case "EasyPostman 原生":
+			buf, err = exporter.Collections(a.ws.Collections)
+			a.exportFile = "collections.json"
+		default:
+			a.exportErr = "集合不能用 cURL 格式导出，请把目标改成「当前请求」"
+			return
+		}
+
+	case "全部环境":
+		switch a.exportFormat {
+		case "Postman v2.1":
+			if len(a.ws.Environments) == 0 {
+				a.exportErr = "工作区里没有环境"
+				return
+			}
+			buf, err = exporter.Environment(a.ws.Environments[0])
+			a.exportFile = "environment.postman_environment.json"
+		case "EasyPostman 原生":
+			buf, err = exporter.Environments(a.ws.Environments)
+			a.exportFile = "environments.json"
+		default:
+			a.exportErr = "环境不能用 cURL 格式导出"
+			return
+		}
+
+	case "当前请求":
+		if a.exportFormat != "cURL" {
+			a.exportErr = "当前请求只支持 cURL 格式"
+			return
+		}
+		tab := a.Cur()
+		if tab == nil {
+			a.exportErr = "没有打开的请求"
+			return
+		}
+		buf = []byte(exporter.Curl(tab.modelRequest()))
+		a.exportFile = "request-curl.sh"
+
+	default:
+		a.exportErr = "未知的导出目标"
+		return
+	}
+
+	if err != nil {
+		a.exportErr = err.Error()
+		return
+	}
+	a.exportText = string(buf)
+	a.exportMsg = "已生成，可复制或保存到工作区"
+}
+
+// saveExport 把生成结果写到工作区目录（工作区本身就是可写目录，无需文件对话框）。
+func (a *App) saveExport() {
+	if strings.TrimSpace(a.exportText) == "" {
+		a.exportErr = "请先点「生成」"
+		return
+	}
+	name := a.exportFile
+	if name == "" {
+		name = "export.txt"
+	}
+	path := filepath.Join(a.ws.Dir, name)
+	if err := os.WriteFile(path, []byte(a.exportText), 0o644); err != nil {
+		a.exportErr = "写盘失败：" + err.Error()
+		return
+	}
+	a.exportErr = ""
+	a.exportMsg = "已保存到 " + path
+}
+
+// exportForGroup 供集合树右键菜单调用：直接生成该集合的 Postman 导出并打开弹窗。
+func (a *App) exportForGroup(n *model.Node) {
+	a.selectedGroup = n
+	a.exportTarget = "选中集合"
+	a.exportFormat = "Postman v2.1"
+	a.exportOpen = true
+	a.generateExport()
+}
+
+// fileSafe 把集合名里的路径分隔符与保留字符换成下划线，避免写到工作区外。
+func fileSafe(s string) string {
+	repl := strings.NewReplacer(
+		"/", "_", "\\", "_", ":", "_", "*", "_", "?", "_",
+		"\"", "_", "<", "_", ">", "_", "|", "_",
+	)
+	s = repl.Replace(strings.TrimSpace(s))
+	if s == "" {
+		return "export"
+	}
+	return s
+}
