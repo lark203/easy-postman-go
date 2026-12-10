@@ -58,10 +58,6 @@ func (a *App) rightPanelView(c *ui.Context) {
 	switch a.rightPanel {
 	case 2:
 		title = "请求概览"
-	case 3:
-		title = "设置"
-	case 4:
-		title = "Cookie"
 	}
 	ui.Column(c).Width(260).FillHeight().Background(t.Surface).
 		BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
@@ -78,10 +74,6 @@ func (a *App) rightPanelView(c *ui.Context) {
 			a.snippetsPanel(c)
 		case 2:
 			a.infoPanel(c)
-		case 3:
-			a.settingsPanel(c)
-		case 4:
-			a.cookiePanel(c)
 		}
 	})
 }
@@ -146,57 +138,6 @@ func boolText(v bool) string {
 		return "是"
 	}
 	return "否"
-}
-
-// settingsPanel 是右侧「设置」面板：展示当前运行环境的只读信息。
-func (a *App) settingsPanel(c *ui.Context) {
-	t := c.Theme()
-	theme := "深色"
-	if !a.darkMode {
-		theme = "浅色"
-	}
-	layout := "上下布局"
-	if a.layoutSide {
-		layout = "左右布局"
-	}
-	rows := [][2]string{
-		{"工作区", a.ws.Dir},
-		{"当前环境", a.envName},
-		{"主题", theme},
-		{"布局", layout},
-		{"版本", "0.1.0-go"},
-		{"请求总数", fmt.Sprintf("%d", countRequestsIn(a.ws.Collections))},
-	}
-	ui.Column(c).Fill().Gap(10).Padding(10).Children(func() {
-		for _, row := range rows {
-			row := row
-			ui.Column(c).Gap(2).Children(func() {
-				ui.Text(c, row[0]).FontSize(10).TextColor(t.TextMuted)
-				ui.Text(c, row[1]).FontSize(11).SingleLine()
-			})
-		}
-	})
-}
-
-// cookiePanel 展示最近一次响应的 Set-Cookie。
-func (a *App) cookiePanel(c *ui.Context) {
-	t := c.Theme()
-	tab := a.Cur()
-	if tab == nil || tab.Resp == nil || len(tab.Resp.Cookies) == 0 {
-		ui.Column(c).Fill().Padding(10).Children(func() {
-			ui.Text(c, "当前请求没有收到 Cookie").FontSize(11).TextColor(t.TextMuted)
-		})
-		return
-	}
-	ui.Scroll(c).Grow(1).Padding(8).Gap(6).Children(func() {
-		for _, ck := range tab.Resp.Cookies {
-			ck := ck
-			ui.Column(c).Gap(2).Padding(6, 8).Radius(6).Background(t.Background).Children(func() {
-				ui.Text(c, ck.Name+" = "+ck.Value).FontSize(11).SingleLine()
-				ui.Text(c, "domain="+ck.Domain+" path="+ck.Path).FontSize(10).TextColor(t.TextMuted).SingleLine()
-			})
-		}
-	})
 }
 
 // countRequestsIn 统计一组节点下的请求数。

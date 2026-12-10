@@ -70,7 +70,7 @@ type App struct {
 	// 选中的集合（决定「新建请求」落在哪个集合下）
 	selectedGroup *model.Node
 
-	// 右侧功能栏：0 关闭、1 代码片段、2 请求概览、3 设置、4 Cookie
+	// 右侧功能栏：0 关闭、1 代码片段、2 请求概览
 	rightPanel  int
 	sideHidden  bool
 	rightHidden bool
@@ -79,6 +79,9 @@ type App struct {
 	railLabels bool
 	// consoleOpen 控制底部控制台面板
 	consoleOpen bool
+	// settingsOpen / cookiesOpen 控制两个弹窗
+	settingsOpen bool
+	cookiesOpen  bool
 	// darkMode 缓存当前主题，避免视图里调用 mygo.Theme（无窗口环境下会阻塞）
 	darkMode bool
 	// layoutSide 为 true 时请求与响应左右排列，否则上下

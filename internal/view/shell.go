@@ -30,6 +30,8 @@ func (a *App) View(c *ui.Context) {
 			}
 		})
 		a.statusBar(c)
+		a.settingsDialog(c)
+		a.cookiesDialog(c)
 		a.confirmDialog(c)
 	})
 }
@@ -147,14 +149,14 @@ func (a *App) statusBar(c *ui.Context) {
 		if sizedIconButton(c, themeIcon, themeLabel, 24, 14).Clicked() {
 			a.toggleTheme()
 		}
-		if sizedIconButton(c, iconGear, "设置", 24, 14).Clicked() {
-			a.togglePanel(3)
+		if sizedIconButton(c, iconGear, "打开设置", 24, 14).Clicked() {
+			a.settingsOpen = true
 		}
 		if sizedIconButton(c, iconLayout, "切换请求/响应布局", 24, 14).Clicked() {
 			a.layoutSide = !a.layoutSide
 		}
 		if sizedIconButton(c, iconCookie, "Cookie", 24, 14).Clicked() {
-			a.togglePanel(4)
+			a.cookiesOpen = true
 		}
 	})
 }

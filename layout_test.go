@@ -445,8 +445,8 @@ func TestConsoleAndLayoutToggle(t *testing.T) {
 	}
 }
 
-// Cookie 面板：没有响应时给出空态，不崩溃。
-func TestCookiePanelEmpty(t *testing.T) {
+// Cookie 弹窗：没有响应时给出空态，不崩溃；点关闭可退出。
+func TestCookieDialogEmpty(t *testing.T) {
 	ws := tempWorkspace(t)
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
@@ -456,6 +456,34 @@ func TestCookiePanelEmpty(t *testing.T) {
 	}
 	if !tt.HasText("当前请求没有收到 Cookie") {
 		t.Errorf("应显示空态，texts=%q", tt.Texts())
+	}
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatalf("关闭弹窗失败: %v", err)
+	}
+	if tt.HasText("当前请求没有收到 Cookie") {
+		t.Error("关闭后弹窗应消失")
+	}
+}
+
+// 设置弹窗：点状态栏齿轮打开，展示工作区等信息。
+func TestSettingsDialog(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("打开设置"); err != nil {
+		t.Fatalf("点击设置失败: %v", err)
+	}
+	for _, want := range []string{"工作区", "版本", "主题"} {
+		if !tt.HasText(want) {
+			t.Errorf("设置弹窗缺少 %q，texts=%q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("请求总数") {
+		t.Error("关闭后设置弹窗应消失")
 	}
 }
 
