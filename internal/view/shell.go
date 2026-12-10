@@ -16,7 +16,12 @@ func (a *App) View(c *ui.Context) {
 		a.titleBar(c)
 		ui.Row(c).Grow(1).Children(func() {
 			a.rail(c)
-			a.content(c)
+			ui.Column(c).Grow(1).Children(func() {
+				a.content(c)
+				if a.consoleOpen {
+					a.consoleView(c)
+				}
+			})
 			if a.rightPanel != 0 {
 				a.rightPanelView(c)
 			}
@@ -24,9 +29,6 @@ func (a *App) View(c *ui.Context) {
 				a.rightRail(c)
 			}
 		})
-		if a.consoleOpen {
-			a.consoleView(c)
-		}
 		a.statusBar(c)
 		a.confirmDialog(c)
 	})
@@ -120,17 +122,20 @@ func (a *App) statusBar(c *ui.Context) {
 	if !a.railLabels {
 		labelToggle = "显示导航文字"
 	}
-	themeIcon, themeLabel := iconMoon, "切换到浅色主题"
-	if a.darkMode {
-		themeIcon, themeLabel = iconSun, "切换到深色主题"
+	// 图标表示「点下去会变成什么」：当前暗色显示太阳（切到浅色），反之显示月亮。
+	themeIcon, themeLabel := iconSun, "切换到浅色主题"
+	if !a.darkMode {
+		themeIcon, themeLabel = iconMoon, "切换到深色主题"
 	}
 
-	ui.Row(c).Height(28).Padding(0, 10).Gap(6).AlignItems(ui.Center).
+	// 间距与右侧功能栏一致（24 图标 + 8 间距）；右内边距 3 让最右按钮与功能栏图标右缘对齐。
+	ui.Row(c).Height(34).Padding(0, 0).PaddingLeft(6).PaddingRight(3).
+		Gap(8).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		if iconButton(c, iconPanel, labelToggle).Clicked() {
+		if sizedIconButton(c, iconPanel, labelToggle, 24, 14).Clicked() {
 			a.railLabels = !a.railLabels
 		}
-		if iconButton(c, iconTerminal, "控制台").Clicked() {
+		if sizedIconButton(c, iconTerminal, "控制台", 24, 14).Clicked() {
 			a.consoleOpen = !a.consoleOpen
 		}
 		if a.aboutMsg != "" {
@@ -139,16 +144,16 @@ func (a *App) statusBar(c *ui.Context) {
 		ui.Spacer(c)
 
 		ui.Text(c, "v0.1.0-go").FontSize(11).TextColor(t.TextMuted)
-		if iconButton(c, themeIcon, themeLabel).Clicked() {
+		if sizedIconButton(c, themeIcon, themeLabel, 24, 14).Clicked() {
 			a.toggleTheme()
 		}
-		if iconButton(c, iconGear, "设置").Clicked() {
+		if sizedIconButton(c, iconGear, "设置", 24, 14).Clicked() {
 			a.togglePanel(3)
 		}
-		if iconButton(c, iconLayout, "切换请求/响应布局").Clicked() {
+		if sizedIconButton(c, iconLayout, "切换请求/响应布局", 24, 14).Clicked() {
 			a.layoutSide = !a.layoutSide
 		}
-		if iconButton(c, iconCookie, "Cookie").Clicked() {
+		if sizedIconButton(c, iconCookie, "Cookie", 24, 14).Clicked() {
 			a.togglePanel(4)
 		}
 	})

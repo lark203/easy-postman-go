@@ -71,7 +71,8 @@ func (a *App) requestTabBody(c *ui.Context, tab *OpenTab) {
 func (a *App) docPane(c *ui.Context, tab *OpenTab) {
 	ui.Column(c).Fill().Gap(6).Children(func() {
 		sectionTitle(c, "描述")
-		ui.TextArea(c, &tab.Doc).Grow(1).Placeholder("用 Markdown 描述这个请求…")
+		// 用代码编辑器而不是 TextArea：高度变小时能自己滚动，并带 Markdown 高亮。
+		codeView(c, &tab.DocState, tab.Doc, "a.md", false, true)
 	})
 }
 
@@ -85,10 +86,12 @@ func (a *App) paramsPane(c *ui.Context, tab *OpenTab) {
 				a.dirty = true
 			}
 		})
-		if del := kvTable(c, &tab.Params, 240); del >= 0 {
-			tab.Params = append(tab.Params[:del], tab.Params[del+1:]...)
-			a.dirty = true
-		}
+		ui.Scroll(c).Grow(1).Children(func() {
+			if del := kvTable(c, &tab.Params, 240); del >= 0 {
+				tab.Params = append(tab.Params[:del], tab.Params[del+1:]...)
+				a.dirty = true
+			}
+		})
 	})
 }
 
@@ -102,41 +105,45 @@ func (a *App) headersPane(c *ui.Context, tab *OpenTab) {
 				a.dirty = true
 			}
 		})
-		if del := kvTable(c, &tab.Headers, 240); del >= 0 {
-			tab.Headers = append(tab.Headers[:del], tab.Headers[del+1:]...)
-			a.dirty = true
-		}
+		ui.Scroll(c).Grow(1).Children(func() {
+			if del := kvTable(c, &tab.Headers, 240); del >= 0 {
+				tab.Headers = append(tab.Headers[:del], tab.Headers[del+1:]...)
+				a.dirty = true
+			}
+		})
 	})
 }
 
 func (a *App) authPane(c *ui.Context, tab *OpenTab) {
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			sectionTitle(c, "认证类型")
-			if ui.Select(c, &tab.AuthType, authTypes).Width(220).Changed() {
-				a.dirty = true
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Gap(10).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				sectionTitle(c, "认证类型")
+				if ui.Select(c, &tab.AuthType, authTypes).Width(220).Changed() {
+					a.dirty = true
+				}
+			})
+			switch tab.AuthType {
+			case "Bearer Token":
+				ui.Column(c).Gap(4).Children(func() {
+					ui.Text(c, "Token").FontSize(11).TextColor(c.Theme().TextMuted)
+					ui.TextInput(c, &tab.AuthToken).FontSize(12).Placeholder("{{token}}")
+				})
+			case "Basic Auth":
+				ui.Row(c).Gap(8).Children(func() {
+					ui.Column(c).Gap(4).Grow(1).Children(func() {
+						ui.Text(c, "用户名").FontSize(11).TextColor(c.Theme().TextMuted)
+						ui.TextInput(c, &tab.AuthUser).FontSize(12)
+					})
+					ui.Column(c).Gap(4).Grow(1).Children(func() {
+						ui.Text(c, "密码").FontSize(11).TextColor(c.Theme().TextMuted)
+						ui.TextInput(c, &tab.AuthPass).FontSize(12).Password()
+					})
+				})
+			default:
+				ui.Text(c, "该请求不额外添加认证信息").FontSize(12).TextColor(c.Theme().TextMuted)
 			}
 		})
-		switch tab.AuthType {
-		case "Bearer Token":
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, "Token").FontSize(11).TextColor(c.Theme().TextMuted)
-				ui.TextInput(c, &tab.AuthToken).FontSize(12).Placeholder("{{token}}")
-			})
-		case "Basic Auth":
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Column(c).Gap(4).Grow(1).Children(func() {
-					ui.Text(c, "用户名").FontSize(11).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &tab.AuthUser).FontSize(12)
-				})
-				ui.Column(c).Gap(4).Grow(1).Children(func() {
-					ui.Text(c, "密码").FontSize(11).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &tab.AuthPass).FontSize(12).Password()
-				})
-			})
-		default:
-			ui.Text(c, "该请求不额外添加认证信息").FontSize(12).TextColor(c.Theme().TextMuted)
-		}
 	})
 }
 
@@ -163,10 +170,12 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 		})
 		switch tab.BodyType {
 		case "form-data", "x-www-form-urlencoded":
-			if del := kvTable(c, &tab.Form, 240); del >= 0 {
-				tab.Form = append(tab.Form[:del], tab.Form[del+1:]...)
-				a.dirty = true
-			}
+			ui.Scroll(c).Grow(1).Children(func() {
+				if del := kvTable(c, &tab.Form, 240); del >= 0 {
+					tab.Form = append(tab.Form[:del], tab.Form[del+1:]...)
+					a.dirty = true
+				}
+			})
 		case "raw":
 			if tab.BodyState == nil {
 				tab.Body = tab.bodyText()
@@ -191,25 +200,27 @@ func (a *App) scriptPane(c *ui.Context, tab *OpenTab) {
 
 func (a *App) settingsPane(c *ui.Context, tab *OpenTab) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		sectionTitle(c, "请求设置")
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "协议").FontSize(12).Width(90)
-			if ui.Select(c, &tab.Protocol, []string{"HTTP", "SSE", "WebSocket"}).Width(160).Changed() {
-				a.dirty = true
-			}
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Gap(10).Children(func() {
+			sectionTitle(c, "请求设置")
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "协议").FontSize(12).Width(90)
+				if ui.Select(c, &tab.Protocol, []string{"HTTP", "SSE", "WebSocket"}).Width(160).Changed() {
+					a.dirty = true
+				}
+			})
+			ui.Checkbox(c, &tab.FollowRedirects, "跟随重定向")
+			ui.Checkbox(c, &tab.VerifyTLS, "校验 TLS 证书")
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "超时（秒）").FontSize(12).Width(90)
+				ui.TextInput(c, &tab.TimeoutSec).Width(90).FontSize(12)
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "代理").FontSize(12).Width(90)
+				ui.TextInput(c, &tab.Proxy).FontSize(12).Grow(1).Placeholder("http://127.0.0.1:7890")
+			})
+			ui.Text(c, "这些设置只影响本次请求，不写入工作区").FontSize(11).TextColor(t.TextMuted)
 		})
-		ui.Checkbox(c, &tab.FollowRedirects, "跟随重定向")
-		ui.Checkbox(c, &tab.VerifyTLS, "校验 TLS 证书")
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "超时（秒）").FontSize(12).Width(90)
-			ui.TextInput(c, &tab.TimeoutSec).Width(90).FontSize(12)
-		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "代理").FontSize(12).Width(90)
-			ui.TextInput(c, &tab.Proxy).FontSize(12).Grow(1).Placeholder("http://127.0.0.1:7890")
-		})
-		ui.Text(c, "这些设置只影响本次请求，不写入工作区").FontSize(11).TextColor(t.TextMuted)
 	})
 }
 

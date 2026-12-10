@@ -496,3 +496,34 @@ func TestKVTableLastColumnVisible(t *testing.T) {
 		t.Errorf("请求头表的删除按钮不可用：%+v ok=%v", r, ok)
 	}
 }
+
+// 控制台必须落在内容区内（不压住左导航），状态栏最右按钮与右侧功能栏对齐。
+func TestConsoleInsideContentAndStatusAlign(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("控制台"); err != nil {
+		t.Fatalf("打开控制台失败: %v", err)
+	}
+	out, ok := tt.Find("暂无输出")
+	if !ok {
+		t.Fatalf("控制台未渲染，texts=%q", tt.Texts())
+	}
+	// 左导航宽 72、右侧功能栏宽 30：控制台必须夹在中间。
+	if out.X < 72 {
+		t.Errorf("控制台压住了左导航：x=%.1f", out.X)
+	}
+
+	// 状态栏最右按钮（Cookie）右边缘应贴近窗口右缘（对齐右侧功能栏图标）。
+	cookie, ok := tt.Find("Cookie")
+	if !ok {
+		t.Fatal("状态栏缺少 Cookie 按钮")
+	}
+	if cookie.X+cookie.W > 1000 {
+		t.Errorf("Cookie 按钮越界：x+w=%.1f", cookie.X+cookie.W)
+	}
+	if 1000-(cookie.X+cookie.W) > 8 {
+		t.Errorf("状态栏右侧留白过大，未与功能栏对齐：右余量 %.1f", 1000-(cookie.X+cookie.W))
+	}
+}

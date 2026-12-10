@@ -14,9 +14,14 @@ import (
 
 // iconButton 是一个只有图标的方按钮；label 供无障碍与测试定位。
 func iconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
-	return ui.Button(c, "").Label(label).Tooltip(label).Width(28).Height(28).
+	return sizedIconButton(c, ic, label, 28, 16)
+}
+
+// sizedIconButton 指定外框与图标的尺寸，用于状态栏这类紧凑区域。
+func sizedIconButton(c *ui.Context, ic *ui.SVG, label string, box, glyph float32) ui.Element {
+	return ui.Button(c, "").Label(label).Tooltip(label).Width(box).Height(box).
 		Padding(0, 0).Center().Children(func() {
-		ui.Icon(c, ic).Size(16, 16)
+		ui.Icon(c, ic).Size(glyph, glyph)
 	})
 }
 

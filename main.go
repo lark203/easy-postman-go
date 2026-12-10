@@ -103,6 +103,7 @@ func main() {
 			Content:       ui.View(app.View),
 		})
 		app.Attach(win)
+		app.SetDark(mygo.Theme.IsDark())
 		_ = win.SetIcon(appIconPNG)
 
 		// 系统托盘：关闭窗口后仍可从这里唤回。

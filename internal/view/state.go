@@ -178,7 +178,7 @@ func (t *OpenTab) modelRequest() *model.Request {
 	return &model.Request{
 		ID:         t.Req.ID,
 		Name:       t.Title,
-		Desc:       t.Doc,
+		Desc:       t.docText(),
 		Method:     t.Method,
 		URL:        t.URL,
 		Headers:    append([]model.KV(nil), t.Headers...),
@@ -192,6 +192,14 @@ func (t *OpenTab) modelRequest() *model.Request {
 		Prescript:  t.preScriptText(),
 		Postscript: t.postScriptText(),
 	}
+}
+
+// docText 返回「文档」页的文本：优先取编辑器缓冲区。
+func (t *OpenTab) docText() string {
+	if t.DocState != nil && t.DocState.Buffer != nil {
+		return t.DocState.Buffer.String()
+	}
+	return t.Doc
 }
 
 // bodyText 优先取编辑器缓冲区：用户可能还没触发保存就发请求。
