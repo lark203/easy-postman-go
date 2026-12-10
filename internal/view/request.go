@@ -240,7 +240,8 @@ func (a *App) optionsFor(tab *OpenTab) httpx.Options {
 
 // send 分发到 HTTP / SSE / WebSocket，前置脚本先跑。
 func (a *App) send(tab *OpenTab) {
-	if tab.Sending || a.win == nil {
+	// 无窗口时允许发送（httptest / CI 走完整链路，回写由 uiUpdate 兜底）。
+	if tab == nil || tab.Sending {
 		return
 	}
 	vars := a.runPreScript(tab, a.activeVariables())

@@ -331,9 +331,12 @@ func (a *App) historyPage(c *ui.Context) {
 			ui.Text(c, "请求历史").FontSize(14).Bold()
 			ui.Spacer(c)
 			if ui.Button(c, "清空").FontSize(11).Clicked() {
-				a.history = nil
+				a.clearHistory()
 			}
 		})
+		if a.historyWarn != "" {
+			ui.Text(c, a.historyWarn).FontSize(11).TextColor(t.TextMuted)
+		}
 		if len(a.history) == 0 {
 			ui.Text(c, "还没有请求记录").FontSize(12).TextColor(t.TextMuted)
 			return
@@ -349,9 +352,13 @@ func (a *App) historyPage(c *ui.Context) {
 			case 2:
 				ui.Text(c, h.URL).FontSize(12).SingleLine()
 			case 3:
-				ui.Text(c, fmt.Sprint(h.Status)).FontSize(12).TextColor(statusColor(h.Status, t))
+				if h.Status > 0 {
+					ui.Text(c, fmt.Sprint(h.Status)).FontSize(12).TextColor(statusColor(h.Status, t))
+				} else {
+					ui.Text(c, "失败").FontSize(12).TextColor(statusColor(0, t))
+				}
 			default:
-				ui.Text(c, h.Duration.Round(time.Millisecond).String()).FontSize(12)
+				ui.Text(c, (time.Duration(h.DurationMs) * time.Millisecond).String()).FontSize(12)
 			}
 		}).Grow(1)
 	})

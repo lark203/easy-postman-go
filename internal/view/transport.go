@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/script"
@@ -66,23 +67,24 @@ func (a *App) sendHTTP(tab *OpenTab, vars map[string]string) {
 	req.Urlencoded = append([]model.KV(nil), tab.Urlencoded...)
 
 	opts := a.optionsFor(tab)
-	win := a.win
 	started := time.Now()
 
 	go func() {
 		res, err := httpx.Send(context.Background(), req, vars, opts)
-		win.Update(func() {
+		a.uiUpdate(func() {
 			tab.Sending = false
 			if err != nil {
 				tab.RespErr = err.Error()
 				tab.Log = append(tab.Log, fmt.Sprintf("失败 %s %s · %s", req.Method, req.URL, err.Error()))
+				// 失败也要留痕：status=0 + 错误摘要，否则历史会「报喜不报忧」。
+				a.recordHistory(started, req, 0, time.Since(started), 0, err.Error(), "")
 				return
 			}
 			tab.Resp = res
 			tab.invalidateResponseEditor()
 			tab.Log = append(tab.Log, fmt.Sprintf("%s %s → %d · %s", req.Method, req.URL, res.Status, res.Duration.Round(time.Millisecond)))
 			a.runPostScript(tab, vars, res)
-			a.pushHistory(started, req, res.Status, res.Duration, len(res.Body))
+			a.recordHistory(started, req, res.Status, res.Duration, len(res.Body), "", res.Headers.Get("Content-Type"))
 		})
 	}()
 }
@@ -91,7 +93,6 @@ func (a *App) sendHTTP(tab *OpenTab, vars map[string]string) {
 func (a *App) sendSSE(tab *OpenTab, vars map[string]string) {
 	req := tab.modelRequest()
 	opts := a.optionsFor(tab)
-	win := a.win
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -99,7 +100,7 @@ func (a *App) sendSSE(tab *OpenTab, vars map[string]string) {
 		started := time.Now()
 		var sb strings.Builder
 		err := httpx.StreamSSE(ctx, req, vars, opts, func(ev httpx.SSEEvent) {
-			win.Update(func() {
+			a.uiUpdate(func() {
 				label := ev.Event
 				if label == "" {
 					label = "message"
@@ -109,16 +110,19 @@ func (a *App) sendSSE(tab *OpenTab, vars map[string]string) {
 				sb.WriteString("\n")
 			})
 		})
-		win.Update(func() {
+		a.uiUpdate(func() {
 			tab.Sending = false
 			if err != nil && !strings.Contains(err.Error(), "context deadline exceeded") && err != context.Canceled {
 				tab.RespErr = err.Error()
+				a.recordHistory(started, req, 0, time.Since(started), sb.Len(), err.Error(), "text/event-stream")
+				return
 			}
 			if sb.Len() > 0 {
 				tab.Resp = &httpx.Result{Status: 200, Body: []byte(sb.String()), Duration: time.Since(started)}
 				tab.invalidateResponseEditor()
 			}
-			a.pushHistory(started, req, 200, time.Since(started), sb.Len())
+			// SSE 正常结束（含首包）记一条 200；超时视为正常收流结束，不记为失败。
+			a.recordHistory(started, req, 200, time.Since(started), sb.Len(), "", "text/event-stream")
 		})
 	}()
 }
@@ -127,7 +131,6 @@ func (a *App) sendSSE(tab *OpenTab, vars map[string]string) {
 func (a *App) sendWS(tab *OpenTab, vars map[string]string) {
 	req := tab.modelRequest()
 	opts := a.optionsFor(tab)
-	win := a.win
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -136,16 +139,17 @@ func (a *App) sendWS(tab *OpenTab, vars map[string]string) {
 
 		conn, err := httpx.DialWS(ctx, req, vars, opts)
 		if err != nil {
-			win.Update(func() {
+			a.uiUpdate(func() {
 				tab.Sending = false
 				tab.RespErr = err.Error()
 				tab.Log = append(tab.Log, "WebSocket 连接失败："+err.Error())
+				a.recordHistory(started, req, 0, time.Since(started), 0, err.Error(), "")
 			})
 			return
 		}
 		defer conn.Close()
 
-		win.Update(func() {
+		a.uiUpdate(func() {
 			tab.Log = append(tab.Log, "WebSocket 已连接")
 			if strings.TrimSpace(tab.bodyText()) != "" {
 				if err := conn.Send(tab.bodyText()); err != nil {
@@ -159,24 +163,65 @@ func (a *App) sendWS(tab *OpenTab, vars map[string]string) {
 		for {
 			msg, err := conn.Read(ctx)
 			if err != nil {
-				win.Update(func() {
+				a.uiUpdate(func() {
 					tab.Sending = false
 					tab.Log = append(tab.Log, "WebSocket 已断开："+err.Error())
-					a.pushHistory(started, req, 101, time.Since(started), 0)
+					a.recordHistory(started, req, 101, time.Since(started), 0, "", "")
 				})
 				return
 			}
-			win.Update(func() { tab.Log = append(tab.Log, "← "+msg) })
+			a.uiUpdate(func() { tab.Log = append(tab.Log, "← "+msg) })
 		}
 	}()
 }
 
-func (a *App) pushHistory(started time.Time, req *model.Request, status int, d time.Duration, size int) {
-	a.history = append([]HistoryEntry{{
-		Time: started, Method: req.Method, URL: req.URL,
-		Status: status, Duration: d, Size: size,
-	}}, a.history...)
-	if len(a.history) > 200 {
-		a.history = a.history[:200]
+// uiUpdate 把回写统一走窗口的 UI 线程；无窗口（httptest / CI）时直接执行，
+// 这样发送链路在测试里也能跑完整，而不是被 win==nil 静默跳过。
+func (a *App) uiUpdate(fn func()) {
+	if a.win != nil {
+		a.win.Update(fn)
+		return
 	}
+	fn()
+}
+
+// recordHistory 写一条历史并刷新视图快照。只存请求头摘要，body 默认不存，
+// 避免大请求体把 history.json 撑大（与 P0 清单的风险处置一致）。
+func (a *App) recordHistory(started time.Time, req *model.Request, status int, d time.Duration, size int, errMsg, contentType string) {
+	if a.hstore == nil {
+		return
+	}
+	e := history.Entry{
+		Time: started, Method: req.Method, URL: req.URL,
+		Status: status, DurationMs: d.Milliseconds(), Size: int64(size),
+		RespContentType: contentType, Error: errMsg,
+	}
+	for _, h := range req.Headers {
+		if h.Enabled && h.Key != "" {
+			e.ReqHeaders = append(e.ReqHeaders, history.KV{Key: h.Key, Value: h.Value})
+		}
+	}
+	if err := a.hstore.Append(e); err != nil {
+		a.aboutMsg = "历史写入失败：" + err.Error()
+	}
+	a.history = a.hstore.All()
+}
+
+// clearHistory 清空持久化历史与视图快照。
+func (a *App) clearHistory() {
+	if a.hstore != nil {
+		if err := a.hstore.Clear(); err != nil {
+			a.aboutMsg = "清空历史失败：" + err.Error()
+			return
+		}
+	}
+	a.history = nil
+}
+
+// HistoryCount 返回持久化历史条数（供测试与状态展示使用）。
+func (a *App) HistoryCount() int {
+	if a.hstore == nil {
+		return 0
+	}
+	return a.hstore.Len()
 }

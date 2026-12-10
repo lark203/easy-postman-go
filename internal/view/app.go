@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
 	"easy-postman-go/internal/workspace"
@@ -116,7 +117,17 @@ type App struct {
 	confirmOpen   bool
 	pendingDelete *model.Node
 
-	history []HistoryEntry
+	// 请求历史：落盘到 <workspace>/history.json，history 只是给视图读的快照。
+	hstore      *history.Store
+	history     []history.Entry
+	historyWarn string
+
+	// 历史页的筛选条件与二次确认（T2.3）
+	historyQuery      string
+	historyMethod     string
+	historyStatus     string
+	historyConfirm    string // "" / "clear" / "delete:<id>"
+	historyConfirmMsg string
 }
 
 // New 创建工作区对应的界面状态。
@@ -140,6 +151,20 @@ func New(ws *workspace.Workspace) *App {
 		envSel:          0,
 		exportTarget:    "选中集合",
 		exportFormat:    "Postman v2.1",
+		historyMethod:   "全部方法",
+		historyStatus:   "全部状态",
+	}
+
+	// 历史文件是可选数据：缺失不报错，损坏回退空列表并给出提示。
+	hs, err := history.Open(ws.Dir, history.DefaultCap)
+	if err != nil {
+		a.aboutMsg = "历史加载失败：" + err.Error()
+	}
+	a.hstore = hs
+	a.history = hs.All()
+	if w := hs.Warning(); w != "" {
+		a.historyWarn = w
+		a.aboutMsg = w
 	}
 
 	// 默认展开所有分组，首次打开就能看到请求。
