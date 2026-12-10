@@ -149,6 +149,10 @@ func ParseEasyEnvironments(raw []byte) ([]model.Environment, error) {
 }
 
 // normalizeNode 补全缺失的 ID 并去重，同时校验节点形态。
+//
+// 注意：原版 collections.json 里 request 节点只有 data.id，**没有节点级 id**；
+// 只有 group 节点才带 id。给 request 凭空补一个 id 会破坏 1:1，并让重复导入
+// 同一文件产生随机不同的结构，因此这里只规范化 group 的节点 ID 与请求的 data.id。
 func normalizeNode(n *model.Node, seen map[string]bool, warns *[]string) {
 	if n == nil {
 		return
@@ -166,18 +170,19 @@ func normalizeNode(n *model.Node, seen map[string]bool, warns *[]string) {
 		n.Type = "group"
 	}
 
-	if n.ID == "" {
-		n.ID = newID()
-	}
-	for seen[n.ID] {
-		n.ID = newID()
-	}
-	seen[n.ID] = true
-
-	if n.IsRequest() && n.Data.ID == "" {
+	if n.IsGroup() {
+		if n.ID == "" {
+			n.ID = newID()
+		}
+		for seen[n.ID] {
+			n.ID = newID()
+		}
+		seen[n.ID] = true
+	} else if n.Data.ID == "" {
 		n.Data.ID = newID()
 	}
-	if n.IsRequest() && n.Data.Method == "" {
+
+	if n.Data != nil && n.Data.Method == "" {
 		n.Data.Method = "GET"
 	}
 	for _, c := range n.Children {
@@ -185,7 +190,6 @@ func normalizeNode(n *model.Node, seen map[string]bool, warns *[]string) {
 	}
 }
 
-// NewID 生成一个 UUID v4 形式的字符串（与原版 id 风格一致）。
 // NewID 生成一个 UUID v4 形式的字符串（与原版 id 风格一致）。
 func NewID() string { return newID() }
 

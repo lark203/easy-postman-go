@@ -3,6 +3,7 @@ package importer
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"easy-postman-go/internal/model"
@@ -13,6 +14,8 @@ import (
 type pmCollection struct {
 	Info struct {
 		Name string `json:"name"`
+		// Postman 的 description 既可能是字符串，也可能是 {"content":...} 对象。
+		Description json.RawMessage `json:"description"`
 	} `json:"info"`
 	Item     []pmItem    `json:"item"`
 	Variable []pmKV      `json:"variable"`
@@ -21,19 +24,21 @@ type pmCollection struct {
 }
 
 type pmItem struct {
-	Name    string      `json:"name"`
-	Item    []pmItem    `json:"item"`
-	Request *pmRequest  `json:"request"`
-	Event   []pmEvent   `json:"event"`
-	Auth    *pmAuthWrap `json:"auth"`
+	Name        string          `json:"name"`
+	Description json.RawMessage `json:"description"`
+	Item        []pmItem        `json:"item"`
+	Request     *pmRequest      `json:"request"`
+	Event       []pmEvent       `json:"event"`
+	Auth        *pmAuthWrap     `json:"auth"`
 }
 
 type pmRequest struct {
-	Method string          `json:"method"`
-	Header []pmKV          `json:"header"`
-	Body   *pmBody         `json:"body"`
-	URL    json.RawMessage `json:"url"`
-	Auth   *pmAuthWrap     `json:"auth"`
+	Method      string          `json:"method"`
+	Description json.RawMessage `json:"description"`
+	Header      []pmKV          `json:"header"`
+	Body        *pmBody         `json:"body"`
+	URL         json.RawMessage `json:"url"`
+	Auth        *pmAuthWrap     `json:"auth"`
 }
 
 type pmKV struct {
@@ -42,6 +47,9 @@ type pmKV struct {
 	Disabled bool   `json:"disabled"`
 	Type     string `json:"type"`
 	Src      string `json:"src"`
+	// Postman 的 description 既可能是字符串，也可能是 {"content":"..."} 对象，
+	// 用 RawMessage 承接，避免其中一种写法让整个集合解析失败。
+	Description json.RawMessage `json:"description"`
 }
 
 type pmBody struct {
@@ -79,7 +87,7 @@ func ParsePostmanCollection(raw []byte) (*model.Node, []string, error) {
 	if name == "" {
 		name = "导入的集合"
 	}
-	root := &model.Node{Type: "group", Name: name}
+	root := &model.Node{Type: "group", Name: name, Desc: pmDesc(pc.Info.Description)}
 	if pc.Variable != nil {
 		root.Variables = kvList(pc.Variable)
 	}
@@ -104,7 +112,7 @@ func convertItem(it pmItem, warns *[]string) *model.Node {
 		name = "未命名"
 	}
 	if it.Request == nil && len(it.Item) > 0 {
-		n := &model.Node{Type: "group", Name: name}
+		n := &model.Node{Type: "group", Name: name, Desc: pmDesc(it.Description)}
 		pre, post := scripts(it.Event)
 		n.Prescript, n.Postscript = pre, post
 		applyAuth(&n.AuthType, &n.AuthToken, &n.AuthUser, &n.AuthPass,
@@ -117,13 +125,14 @@ func convertItem(it pmItem, warns *[]string) *model.Node {
 
 	req := it.Request
 	if req == nil {
-		// 既不是文件夹也没有 request：按空请求处理，避免整棵树断掉
-		*warns = append(*warns, "跳过空 item："+name)
-		return &model.Node{Type: "group", Name: name}
+		// 没有 request 也没有子 item：就是空文件夹，属于正常结构，不记 warning，
+		// 但要保留节点，避免整棵树在这里断掉。
+		return &model.Node{Type: "group", Name: name, Desc: pmDesc(it.Description)}
 	}
 
 	r := &model.Request{
 		Name:     name,
+		Desc:     firstNonEmpty(pmDesc(req.Description), pmDesc(it.Description)),
 		Method:   strings.ToUpper(strings.TrimSpace(req.Method)),
 		BodyType: "none",
 	}
@@ -136,7 +145,9 @@ func convertItem(it pmItem, warns *[]string) *model.Node {
 		if h.Key == "" {
 			continue
 		}
-		r.Headers = append(r.Headers, model.KV{Enabled: !h.Disabled, Key: h.Key, Value: h.Value})
+		r.Headers = append(r.Headers, model.KV{
+			Enabled: !h.Disabled, Key: h.Key, Value: h.Value, Description: pmDesc(h.Description),
+		})
 	}
 
 	if b := req.Body; b != nil {
@@ -147,7 +158,9 @@ func convertItem(it pmItem, warns *[]string) *model.Node {
 		case "urlencoded":
 			r.BodyType = "x-www-form-urlencoded"
 			for _, f := range b.URLEncoded {
-				r.Urlencoded = append(r.Urlencoded, model.KV{Enabled: !f.Disabled, Key: f.Key, Value: f.Value})
+				r.Urlencoded = append(r.Urlencoded, model.KV{
+					Enabled: !f.Disabled, Key: f.Key, Value: f.Value, Description: pmDesc(f.Description),
+				})
 			}
 		case "formdata":
 			r.BodyType = "form-data"
@@ -158,7 +171,9 @@ func convertItem(it pmItem, warns *[]string) *model.Node {
 					typ = "File"
 					val = f.Src
 				}
-				r.FormData = append(r.FormData, model.KV{Enabled: !f.Disabled, Key: f.Key, Value: val, Type: typ})
+				r.FormData = append(r.FormData, model.KV{
+					Enabled: !f.Disabled, Key: f.Key, Value: val, Type: typ, Description: pmDesc(f.Description),
+				})
 			}
 		case "", "none":
 			r.BodyType = "none"
@@ -181,8 +196,10 @@ func convertItem(it pmItem, warns *[]string) *model.Node {
 }
 
 // postmanURL 兼容 url 为字符串或对象两种写法。
+// 对象里 raw 通常已含完整 URL；raw 缺失时按 protocol/host/path/query 拼回，
+// 避免「只有结构化字段」的 Postman 集合把 URL 丢成空串。
 func postmanURL(raw json.RawMessage) string {
-	if len(raw) == 0 {
+	if len(raw) == 0 || string(raw) == "null" {
 		return ""
 	}
 	var s string
@@ -190,14 +207,103 @@ func postmanURL(raw json.RawMessage) string {
 		return s
 	}
 	var obj struct {
-		Raw   string `json:"raw"`
-		Query []pmKV `json:"query"`
+		Raw      string          `json:"raw"`
+		Protocol string          `json:"protocol"`
+		Host     json.RawMessage `json:"host"`
+		Path     json.RawMessage `json:"path"`
+		Query    []pmKV          `json:"query"`
 	}
 	if json.Unmarshal(raw, &obj) != nil {
 		return ""
 	}
 	if obj.Raw != "" {
 		return obj.Raw
+	}
+	host := pmStringList(obj.Host)
+	path := pmStringList(obj.Path)
+	if len(host) == 0 && len(path) == 0 && len(obj.Query) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	if obj.Protocol != "" {
+		b.WriteString(obj.Protocol)
+		b.WriteString("://")
+	} else if len(host) > 0 {
+		b.WriteString("https://")
+	}
+	b.WriteString(strings.Join(host, "."))
+	if len(path) > 0 {
+		b.WriteByte('/')
+		b.WriteString(strings.Join(path, "/"))
+	}
+	var q []string
+	for _, kv := range obj.Query {
+		if kv.Key == "" || kv.Disabled {
+			continue
+		}
+		q = append(q, url.QueryEscape(kv.Key)+"="+url.QueryEscape(kv.Value))
+	}
+	if len(q) > 0 {
+		b.WriteByte('?')
+		b.WriteString(strings.Join(q, "&"))
+	}
+	return b.String()
+}
+
+// pmStringList 解析 host / path：既可能是 "a.b.com" 字符串，也可能是
+// ["api","example","com"] 数组，path 里还可能夹带 {"value":"x"} 变量对象。
+func pmStringList(raw json.RawMessage) []string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		if s == "" {
+			return nil
+		}
+		return []string{s}
+	}
+	var arr []any
+	if json.Unmarshal(raw, &arr) != nil {
+		return nil
+	}
+	out := make([]string, 0, len(arr))
+	for _, v := range arr {
+		switch x := v.(type) {
+		case string:
+			out = append(out, x)
+		case map[string]any:
+			if s, ok := x["value"].(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// pmDesc 把 Postman 的字符串 / 对象两种 description 统一读成文本。
+func pmDesc(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var obj struct {
+		Content string `json:"content"`
+	}
+	if json.Unmarshal(raw, &obj) == nil {
+		return obj.Content
 	}
 	return ""
 }

@@ -345,3 +345,43 @@ func TestPostmanItemInheritsAuth(t *testing.T) {
 		t.Errorf("子请求应继承父级认证，实际 %q", got)
 	}
 }
+
+// Postman 的 url 对象没有 raw 时，按 protocol/host/path/query 拼回完整 URL。
+func TestPostmanURLWithoutRaw(t *testing.T) {
+	raw := `{"info":{"name":"URL 测试"},"item":[{"name":"结构化 URL","request":{
+		"method":"GET",
+		"url":{"protocol":"https","host":["api","example","com"],"path":["v1","users"],
+		 "query":[{"key":"page","value":"1"},{"key":"skip","value":"x","disabled":true}]}
+	}}]}`
+	root, _, err := ParsePostmanCollection([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := root.Children[0].Data.URL
+	if got != "https://api.example.com/v1/users?page=1" {
+		t.Errorf("URL 拼回结果 = %q", got)
+	}
+}
+
+// description 写成对象（Postman 常见）时不能让整个集合解析失败。
+func TestPostmanDescriptionObject(t *testing.T) {
+	raw := `{"info":{"name":"desc","description":{"content":"集合说明","type":"text/plain"}},
+	  "item":[{"name":"r","description":{"content":"条目说明"},
+	    "request":{"method":"GET","description":{"content":"请求说明"},
+	      "header":[{"key":"A","value":"1","description":{"content":"头部说明"}}],
+	      "url":"https://x"}}]}`
+	root, _, err := ParsePostmanCollection([]byte(raw))
+	if err != nil {
+		t.Fatalf("对象形式的 description 不应导致解析失败: %v", err)
+	}
+	if root.Desc != "集合说明" {
+		t.Errorf("集合 description = %q", root.Desc)
+	}
+	d := root.Children[0].Data
+	if d.Desc != "请求说明" {
+		t.Errorf("请求 description = %q", d.Desc)
+	}
+	if len(d.Headers) != 1 || d.Headers[0].Description != "头部说明" {
+		t.Errorf("header description 未读回: %+v", d.Headers)
+	}
+}
