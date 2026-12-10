@@ -60,10 +60,10 @@ func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 	pending := -1
 	cols := []ui.TableColumn{
 		{Title: " ", Width: 30},
-		{Title: "键", Width: 240},
-		{Title: "值"},
-		{Title: "说明", Width: 220},
-		{Title: "", Width: 44},
+		{Title: "键", Width: 200},
+		{Title: "值", MinWidth: 200},
+		{Title: "说明", Width: 180},
+		{Title: "", Width: 40},
 	}
 	ui.Table(c, nil, cols, len(*rows), func(row, col int) {
 		kv := &(*rows)[row]
@@ -73,13 +73,20 @@ func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 		case 0:
 			ui.Checkbox(c.Key(key+"-cb"), &kv.Enabled, "")
 		case 1:
-			ui.TextInput(c.Key(key+"-k"), &kv.Key).FontSize(12)
+			ui.Row(c.Key(key + "-kbox")).FillWidth().Children(func() {
+				ui.TextInput(c.Key(key+"-k"), &kv.Key).FontSize(12).Fill()
+			})
 		case 2:
-			v := ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12)
-			v.TextRanges(varRanges(kv.Value, varColor(a.darkMode))...)
+			ui.Row(c.Key(key + "-vbox")).FillWidth().Label("单元格值").Children(func() {
+				v := ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12).Fill()
+				v.TextRanges(varRanges(kv.Value, varColor(a.darkMode))...)
+			})
 		case 3:
-			d := ui.TextInput(c.Key(key+"-d"), &kv.Description).FontSize(12).TextColor(c.Theme().TextMuted)
-			d.TextRanges(varRanges(kv.Description, varColor(a.darkMode))...)
+			ui.Row(c.Key(key + "-dbox")).FillWidth().Children(func() {
+				d := ui.TextInput(c.Key(key+"-d"), &kv.Description).FontSize(12).
+					TextColor(c.Theme().TextMuted).Fill()
+				d.TextRanges(varRanges(kv.Description, varColor(a.darkMode))...)
+			})
 		case 4:
 			ui.Row(c.Key(key + "-del")).Center().Children(func() {
 				if iconButton(c, iconTrash, "删除该行").Clicked() {
@@ -87,7 +94,7 @@ func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 				}
 			})
 		}
-	}).Height(height)
+	}).Height(height).FillWidth()
 	return pending
 }
 

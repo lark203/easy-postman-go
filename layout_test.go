@@ -692,3 +692,30 @@ func TestURLFieldEditToggle(t *testing.T) {
 		t.Errorf("URL 追加异常：%q", app.Cur().URL)
 	}
 }
+
+// 参数/请求头表格的“值”列是弹性列，输入框要铺满该列（右侧不留大片空白）。
+func TestKVValueInputFillsColumn(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("参数"); err != nil {
+		t.Fatalf("切到参数页失败: %v", err)
+	}
+	in, ok := tt.Find("单元格值")
+	if !ok {
+		t.Fatalf("参数表缺少值输入框，texts=%q", tt.Texts())
+	}
+	desc, ok := tt.Find("说明")
+	if !ok {
+		t.Fatal("找不到说明列")
+	}
+	// 留白只允许来自单元格内边距（约 2×2.5）与列间距。
+	// 单元格内边距（2×2.5）+ 输入框自身内边距约 20 DIP；超过 24 说明真的没铺满。
+	if gap := desc.X - (in.X + in.W); gap > 24 {
+		t.Errorf("值输入框右侧留白 %.1f DIP（应 ≤24）", gap)
+	}
+	if in.W < 150 {
+		t.Errorf("值输入框过窄：width=%.1f", in.W)
+	}
+}

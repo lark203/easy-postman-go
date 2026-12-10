@@ -69,7 +69,7 @@ func (a *App) requestTabBody(c *ui.Context, tab *OpenTab) {
 }
 
 func (a *App) docPane(c *ui.Context, tab *OpenTab) {
-	ui.Column(c).Fill().Gap(6).Children(func() {
+	ui.Column(c).Fill().Gap(6).AlignItems(ui.Stretch).Children(func() {
 		sectionTitle(c, "描述")
 		// 用代码编辑器而不是 TextArea：高度变小时能自己滚动，并带 Markdown 高亮。
 		codeView(c, &tab.DocState, tab.Doc, "a.md", false, true).
@@ -78,7 +78,7 @@ func (a *App) docPane(c *ui.Context, tab *OpenTab) {
 }
 
 func (a *App) paramsPane(c *ui.Context, tab *OpenTab) {
-	ui.Column(c).Fill().Gap(6).Children(func() {
+	ui.Column(c).Fill().Gap(6).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			sectionTitle(c, "查询参数")
 			ui.Spacer(c)
@@ -87,17 +87,15 @@ func (a *App) paramsPane(c *ui.Context, tab *OpenTab) {
 				a.dirty = true
 			}
 		})
-		ui.Scroll(c).Grow(1).Children(func() {
-			if del := a.kvTable(c, &tab.Params, 240); del >= 0 {
-				tab.Params = append(tab.Params[:del], tab.Params[del+1:]...)
-				a.dirty = true
-			}
-		})
+		if del := a.kvTable(c, &tab.Params, 240); del >= 0 {
+			tab.Params = append(tab.Params[:del], tab.Params[del+1:]...)
+			a.dirty = true
+		}
 	})
 }
 
 func (a *App) headersPane(c *ui.Context, tab *OpenTab) {
-	ui.Column(c).Fill().Gap(6).Children(func() {
+	ui.Column(c).Fill().Gap(6).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			sectionTitle(c, "请求头")
 			ui.Spacer(c)
@@ -106,12 +104,10 @@ func (a *App) headersPane(c *ui.Context, tab *OpenTab) {
 				a.dirty = true
 			}
 		})
-		ui.Scroll(c).Grow(1).Children(func() {
-			if del := a.kvTable(c, &tab.Headers, 240); del >= 0 {
-				tab.Headers = append(tab.Headers[:del], tab.Headers[del+1:]...)
-				a.dirty = true
-			}
-		})
+		if del := a.kvTable(c, &tab.Headers, 240); del >= 0 {
+			tab.Headers = append(tab.Headers[:del], tab.Headers[del+1:]...)
+			a.dirty = true
+		}
 	})
 }
 
@@ -171,12 +167,10 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 		})
 		switch tab.BodyType {
 		case "form-data", "x-www-form-urlencoded":
-			ui.Scroll(c).Grow(1).Children(func() {
-				if del := a.kvTable(c, &tab.Form, 240); del >= 0 {
-					tab.Form = append(tab.Form[:del], tab.Form[del+1:]...)
-					a.dirty = true
-				}
-			})
+			if del := a.kvTable(c, &tab.Form, 240); del >= 0 {
+				tab.Form = append(tab.Form[:del], tab.Form[del+1:]...)
+				a.dirty = true
+			}
 		case "raw":
 			if tab.BodyState == nil {
 				tab.Body = tab.bodyText()
