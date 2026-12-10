@@ -41,7 +41,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 				}
 			})
 
-			ui.Row(c).Grow(1).Children(func() {
+			ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
 				a.settingsNav(c)
 				ui.Column(c).Width(1).FillHeight().Background(t.Border)
 				a.settingsBody(c)
@@ -127,8 +127,10 @@ func (a *App) settingsNav(c *ui.Context) {
 // settingsBody 是右侧内容区，按左侧选中的分类渲染。
 func (a *App) settingsBody(c *ui.Context) {
 	t := c.Theme()
-	ui.Scroll(c).Grow(1).Padding(18, 20).Children(func() {
-		ui.Column(c).Gap(18).Children(func() {
+	// 用铺满的 Column 而不是 Scroll：Scroll 会把较短的子内容垂直居中，标题就不在顶部了。
+	ui.Column(c).Grow(1).FillHeight().Padding(18, 20).Label("设置正文").Children(func() {
+		ui.Column(c).Justify(ui.Start).AlignItems(ui.Stretch).Gap(18).
+			Label("设置内容").Children(func() {
 			switch a.settingsSection {
 			case "导航与布局":
 				ui.Text(c, "导航与布局").FontSize(13).Bold()
@@ -193,7 +195,7 @@ func (a *App) settingsBody(c *ui.Context) {
 					}
 				})
 			default:
-				ui.Text(c, "通用设置").FontSize(13).Bold()
+				ui.Text(c, "通用设置").FontSize(13).Bold().Label("分区标题")
 				ui.Column(c).Gap(12).Children(func() {
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, "主题").FontSize(12).Width(160)

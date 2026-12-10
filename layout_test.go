@@ -732,3 +732,28 @@ func TestKVValueInputFillsColumn(t *testing.T) {
 		t.Errorf("值输入框过窄：width=%.1f", in.W)
 	}
 }
+
+// 设置弹窗的内容区必须从顶部开始排，不能整体垂直居中。
+func TestSettingsContentTopsAlign(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("打开设置"); err != nil {
+		t.Fatalf("打开设置失败: %v", err)
+	}
+	body, ok := tt.Find("设置正文")
+	if !ok {
+		t.Fatalf("找不到内容区，texts=%q", tt.Texts())
+	}
+	title, ok := tt.Find("分区标题")
+	if !ok {
+		t.Fatal("找不到分区标题")
+	}
+	if body.H < 350 {
+		t.Errorf("内容区没有铺满：height=%.1f（应约 400）", body.H)
+	}
+	if gap := title.Y - body.Y; gap > 40 {
+		t.Errorf("分区标题距顶部 %.1f DIP，内容像是被垂直居中了（应 ≤40）", gap)
+	}
+}
