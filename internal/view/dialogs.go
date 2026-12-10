@@ -28,43 +28,48 @@ func (a *App) settingsDialog(c *ui.Context) {
 		a.settingsSection = "通用设置"
 	}
 
-	ui.Modal(c, &a.settingsOpen, func() {
-		ui.Column(c).Width(760).Height(520).Background(t.Background).Children(func() {
-			// 标题栏
-			ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-				ui.Text(c, "设置").FontSize(13).Bold()
-				ui.Spacer(c)
-				if plainIconButton(c, iconClose, "关闭设置", 24, 13) {
-					a.settingsOpen = false
-					a.settingsDraftInited = false
-				}
-			})
-
-			ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-				a.settingsNav(c)
-				ui.Column(c).Width(1).FillHeight().Background(t.Border)
-				a.settingsBody(c)
-			})
-
-			// 底部按钮
-			ui.Row(c).Height(56).Padding(0, 16).Gap(10).AlignItems(ui.Center).
-				Justify(ui.End).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).
-				Children(func() {
-					if ui.Button(c, "取消").FontSize(12).Clicked() {
-						a.settingsOpen = false
-						a.settingsDraftInited = false
-					}
-					if ui.Button(c, "应用").FontSize(12).Clicked() {
-						a.applySettingsDraft()
-					}
-					if ui.PrimaryButton(c, "保存").FontSize(12).Clicked() {
-						a.applySettingsDraft()
+	// 用 DialogBase 直接拿面板：Modal 默认带 20 DIP 内边距，会在暗色底上留一圈"黑框"，
+	// 也没法给面板单独描边提升与主窗口的区分度。
+	ui.DialogBase(c, &a.settingsOpen, func(back, panel ui.Element) {
+		back.Background(ui.RGBA(0, 0, 0, 0.45))
+		panel.Width(760).Height(520).Background(t.Surface).Radius(10).
+			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
+			Children(func() {
+				// 标题栏
+				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
+					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+					ui.Text(c, "设置").FontSize(13).Bold()
+					ui.Spacer(c)
+					if plainIconButton(c, iconClose, "关闭设置", 24, 13) {
 						a.settingsOpen = false
 						a.settingsDraftInited = false
 					}
 				})
-		})
+
+				ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+					a.settingsNav(c)
+					ui.Column(c).Width(1).FillHeight().Background(t.Border)
+					a.settingsBody(c)
+				})
+
+				// 底部按钮
+				ui.Row(c).Height(56).Padding(0, 16).Gap(10).AlignItems(ui.Center).
+					Justify(ui.End).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).
+					Children(func() {
+						if ui.Button(c, "取消").FontSize(12).Clicked() {
+							a.settingsOpen = false
+							a.settingsDraftInited = false
+						}
+						if ui.Button(c, "应用").FontSize(12).Clicked() {
+							a.applySettingsDraft()
+						}
+						if ui.PrimaryButton(c, "保存").FontSize(12).Clicked() {
+							a.applySettingsDraft()
+							a.settingsOpen = false
+							a.settingsDraftInited = false
+						}
+					})
+			})
 	})
 }
 
@@ -82,7 +87,7 @@ func (a *App) settingsNav(c *ui.Context) {
 	}
 
 	ui.Column(c).Width(230).FillHeight().Gap(10).Padding(10, 12).
-		Background(t.Surface).Children(func() {
+		Background(t.Background).Children(func() {
 		ui.SearchField(c, &a.settingsQuery).Label("搜索设置").Placeholder("搜索设置")
 		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
@@ -127,8 +132,9 @@ func (a *App) settingsNav(c *ui.Context) {
 // settingsBody 是右侧内容区，按左侧选中的分类渲染。
 func (a *App) settingsBody(c *ui.Context) {
 	t := c.Theme()
-	// 用铺满的 Column 而不是 Scroll：Scroll 会把较短的子内容垂直居中，标题就不在顶部了。
-	ui.Column(c).Grow(1).FillHeight().Padding(18, 20).Label("设置正文").Children(func() {
+	// Scroll 负责滚动；Justify(Start) 抵消它默认把短内容垂直居中的行为，标题才会贴顶。
+	ui.Scroll(c).Grow(1).FillHeight().Justify(ui.Start).Padding(18, 20).
+		Label("设置正文").Children(func() {
 		ui.Column(c).Justify(ui.Start).AlignItems(ui.Stretch).Gap(18).
 			Label("设置内容").Children(func() {
 			switch a.settingsSection {
@@ -257,57 +263,60 @@ func (a *App) cookiesDialog(c *ui.Context) {
 		}
 	}
 
-	ui.Modal(c, &a.cookiesOpen, func() {
-		ui.Column(c).Width(720).Height(440).Background(t.Background).Children(func() {
-			ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-				ui.Text(c, "Cookie 管理器").FontSize(13).Bold()
-				ui.Spacer(c)
-				if plainIconButton(c, iconClose, "关闭 Cookie", 24, 13) {
-					a.cookiesOpen = false
-				}
-			})
-
-			ui.Row(c).Height(44).Padding(0, 14).Gap(10).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-				ui.SearchField(c, &a.cookiesQuery).Label("搜索 Cookie").
-					Placeholder("搜索 Cookie（名称/值/域名）").Width(320)
-				ui.Spacer(c)
-				if plainIconButton(c, iconRefresh, "刷新", 26, 15) {
-					a.cookiesRefresh++
-				}
-				if plainIconButton(c, iconCopy, "复制全部", 26, 15) {
-					c.WriteClipboard(a.cookiesAsHeader(cookies))
-				}
-				if plainIconButton(c, iconTrash, "清空筛选", 26, 15) {
-					a.cookiesQuery = ""
-				}
-			})
-
-			if len(matched) == 0 {
-				ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Icon(c, iconCookie).Size(64, 64).TextColor(t.TextMuted)
-					ui.Text(c, "暂无 Cookie").FontSize(13).Bold().TextColor(t.TextMuted)
-					ui.Text(c, "发送请求后，服务器返回的 Cookie 将自动显示在这里").
-						FontSize(11).TextColor(t.TextMuted)
-				})
-				return
-			}
-
-			ui.Scroll(c).Grow(1).Padding(10, 16).Children(func() {
-				ui.Column(c).Gap(6).Children(func() {
-					for _, ck := range matched {
-						ck := ck
-						ui.Row(c).Height(34).Padding(0, 10).Radius(6).Gap(12).
-							AlignItems(ui.Center).Background(t.Surface).Children(func() {
-							ui.Text(c, ck.Name).FontSize(12).Width(160).SingleLine()
-							ui.Text(c, ck.Value).FontSize(12).Grow(1).SingleLine()
-							ui.Text(c, ck.Domain).FontSize(11).TextColor(t.TextMuted).Width(180).SingleLine()
-						})
+	ui.DialogBase(c, &a.cookiesOpen, func(back, panel ui.Element) {
+		back.Background(ui.RGBA(0, 0, 0, 0.45))
+		panel.Width(720).Height(440).Background(t.Surface).Radius(10).
+			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
+			Children(func() {
+				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
+					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+					ui.Text(c, "Cookie 管理器").FontSize(13).Bold()
+					ui.Spacer(c)
+					if plainIconButton(c, iconClose, "关闭 Cookie", 24, 13) {
+						a.cookiesOpen = false
 					}
 				})
+
+				ui.Row(c).Height(44).Padding(0, 14).Gap(10).AlignItems(ui.Center).
+					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+					ui.SearchField(c, &a.cookiesQuery).Label("搜索 Cookie").
+						Placeholder("搜索 Cookie（名称/值/域名）").Width(320)
+					ui.Spacer(c)
+					if plainIconButton(c, iconRefresh, "刷新", 26, 15) {
+						a.cookiesRefresh++
+					}
+					if plainIconButton(c, iconCopy, "复制全部", 26, 15) {
+						c.WriteClipboard(a.cookiesAsHeader(cookies))
+					}
+					if plainIconButton(c, iconTrash, "清空筛选", 26, 15) {
+						a.cookiesQuery = ""
+					}
+				})
+
+				if len(matched) == 0 {
+					ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
+						ui.Icon(c, iconCookie).Size(64, 64).TextColor(t.TextMuted)
+						ui.Text(c, "暂无 Cookie").FontSize(13).Bold().TextColor(t.TextMuted)
+						ui.Text(c, "发送请求后，服务器返回的 Cookie 将自动显示在这里").
+							FontSize(11).TextColor(t.TextMuted)
+					})
+					return
+				}
+
+				ui.Scroll(c).Grow(1).Padding(10, 16).Children(func() {
+					ui.Column(c).Gap(6).Children(func() {
+						for _, ck := range matched {
+							ck := ck
+							ui.Row(c).Height(34).Padding(0, 10).Radius(6).Gap(12).
+								AlignItems(ui.Center).Background(t.Surface).Children(func() {
+								ui.Text(c, ck.Name).FontSize(12).Width(160).SingleLine()
+								ui.Text(c, ck.Value).FontSize(12).Grow(1).SingleLine()
+								ui.Text(c, ck.Domain).FontSize(11).TextColor(t.TextMuted).Width(180).SingleLine()
+							})
+						}
+					})
+				})
 			})
-		})
 	})
 }
 
