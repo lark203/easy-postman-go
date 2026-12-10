@@ -31,7 +31,7 @@ func (a *App) requestPane(c *ui.Context) {
 			if ui.Select(c, &tab.Method, httpMethods).Width(88).Changed() {
 				a.dirty = true
 			}
-			ui.TextInput(c, &tab.URL).FontSize(12).Grow(1).Placeholder("输入请求地址")
+			ui.TextInput(c, &tab.URL).Label("请求地址").FontSize(12).Grow(1).Placeholder("输入请求地址")
 			if textIconButton(c, iconSend, "发送", true).Clicked() {
 				a.send(tab)
 			}

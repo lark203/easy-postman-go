@@ -12,6 +12,10 @@ import (
 
 // collectionsPage：集合树 + 请求标签栏 + 请求/响应分割。
 func (a *App) collectionsPage(c *ui.Context) {
+	if a.sideHidden {
+		a.workspaceArea(c)
+		return
+	}
 	ui.Split(c, &a.sideW, func() { a.sidebar(c) }, func() { a.workspaceArea(c) }).
 		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill()
 }
@@ -253,7 +257,12 @@ func (a *App) tabBar(c *ui.Context) {
 					}
 					return
 				}
-				ui.Row(c).Width(16)
+				// 未悬停时：有未保存改动显示小圆点，否则留白占位。
+				ui.Row(c).Width(16).Height(16).Center().Label("未保存").Children(func() {
+					if tab.isDirty() {
+						ui.Row(c).Width(6).Height(6).Radius(3).Background(t.Accent)
+					}
+				})
 			})
 			item.ContextMenu(func(m *ui.Menu) {
 				if m.Item("关闭").Chosen() {

@@ -17,6 +17,12 @@ func (a *App) View(c *ui.Context) {
 		ui.Row(c).Grow(1).Children(func() {
 			a.rail(c)
 			a.content(c)
+			if a.rightPanel != 0 {
+				a.rightPanelView(c)
+			}
+			if !a.rightHidden {
+				a.rightRail(c)
+			}
 		})
 		a.statusBar(c)
 		a.confirmDialog(c)
@@ -83,12 +89,6 @@ func (a *App) titleBar(c *ui.Context) {
 		ui.Text(c, "EasyPostman").FontSize(12).Bold().TextColor(t.TextMuted)
 		ui.Spacer(c)
 
-		if a.dirty {
-			ui.Text(c, "未保存").FontSize(11).TextColor(ui.Hex("#c98a12"))
-		} else {
-			ui.Icon(c, iconCheck).Size(13, 13).TextColor(ui.Hex("#1f9d55"))
-			ui.Text(c, "已保存").FontSize(11).TextColor(t.TextMuted)
-		}
 		// 标题栏里的下拉不加边框：与标题栏同底，靠悬停与箭头表达可点。
 		ui.Select(c, &wsName, []string{wsName}).Width(150).
 			BorderWidth(0).Background(ui.RGBA(0, 0, 0, 0))
@@ -104,6 +104,12 @@ func (a *App) statusBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Height(26).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+		if iconButton(c, iconPanel, "切换集合栏").Clicked() {
+			a.sideHidden = !a.sideHidden
+		}
+		if iconButton(c, iconPanel, "切换功能栏").Clicked() {
+			a.rightHidden = !a.rightHidden
+		}
 		ui.Text(c, "控制台").FontSize(11).TextColor(t.TextMuted)
 		if a.aboutMsg != "" {
 			ui.Text(c, a.aboutMsg).FontSize(11).TextColor(t.TextMuted).SingleLine()

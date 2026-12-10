@@ -29,5 +29,8 @@ var (
 	iconPlay    = svgIcon(`<path d="M7 4.5l12.5 7.5L7 19.5z"/>`)
 	iconStop    = svgIcon(`<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>`)
 	iconGear    = svgIcon(`<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.5M12 18v2.5M4.6 8l2.2 1.3M17.2 14.7l2.2 1.3M4.6 16l2.2-1.3M17.2 9.3l2.2-1.3"/>`)
+	iconCode    = svgIcon(`<path d="M9 8l-4 4 4 4"/><path d="M15 8l4 4-4 4"/>`)
+	iconInfo    = svgIcon(`<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>`)
+	iconPanel   = svgIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>`)
 	iconRefresh = svgIcon(`<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>`)
 )

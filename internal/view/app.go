@@ -70,6 +70,11 @@ type App struct {
 	// 选中的集合（决定「新建请求」落在哪个集合下）
 	selectedGroup *model.Node
 
+	// 右侧功能栏：0 关闭、1 代码片段、2 请求概览；sideHidden/rightHidden 控制两栏显隐
+	rightPanel  int
+	sideHidden  bool
+	rightHidden bool
+
 	// 删除确认
 	confirmOpen   bool
 	pendingDelete *model.Node
@@ -339,6 +344,9 @@ func (a *App) Save() error {
 		return err
 	}
 	a.dirty = false
+	for _, t := range a.tabs {
+		t.markSaved()
+	}
 	a.aboutMsg = fmt.Sprintf("已保存到 %s", a.ws.Dir)
 	return nil
 }

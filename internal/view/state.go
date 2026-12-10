@@ -1,6 +1,7 @@
 package view
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -100,6 +101,9 @@ type OpenTab struct {
 	RespLang string
 	WrapBody bool
 
+	// savedJSON 是上次保存时的快照，用来判断标签是否有未保存改动。
+	savedJSON string
+
 	// 编辑器状态（保留光标与滚动位置）
 	BodyState *editor.State
 	DocState  *editor.State
@@ -147,8 +151,27 @@ func newTab(r *model.Request) *OpenTab {
 			t.BodyType = "none"
 		}
 	}
+	t.markSaved()
 	return t
 }
+
+// snapshotOf 把请求序列化成可比对的字符串。
+func snapshotOf(r *model.Request) string {
+	buf, err := json.Marshal(r)
+	if err != nil {
+		return ""
+	}
+	return string(buf)
+}
+
+// isDirty 判断标签相对上次保存是否有改动。
+func (t *OpenTab) isDirty() bool { return snapshotOf(t.modelRequest()) != t.savedJSON }
+
+// Dirty 供界面与测试使用。
+func (t *OpenTab) Dirty() bool { return t.isDirty() }
+
+// markSaved 记下当前内容为「已保存」。
+func (t *OpenTab) markSaved() { t.savedJSON = snapshotOf(t.modelRequest()) }
 
 // model 把编辑状态收回领域模型，用于保存到工作区。
 func (t *OpenTab) modelRequest() *model.Request {
@@ -185,6 +208,9 @@ func (t *OpenTab) preScriptText() string {
 	}
 	return t.Prescript
 }
+
+// PostScript 返回后置脚本文本（供测试与面板使用）。
+func (t *OpenTab) PostScript() string { return t.postScriptText() }
 
 func (t *OpenTab) postScriptText() string {
 	if t.PostState != nil && t.PostState.Buffer != nil {

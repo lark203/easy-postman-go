@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -322,4 +323,81 @@ func tempWorkspace(t *testing.T) *workspace.Workspace {
 		t.Fatalf("打开临时工作区失败: %v", err)
 	}
 	return ws
+}
+
+// 未保存改动应落在标签的小圆点（Dirty），保存后清除。
+func TestTabDirtyDotLifecycle(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if app.Cur() == nil {
+		t.Fatal("启动后应有打开的标签")
+	}
+	if app.Cur().Dirty() {
+		t.Fatal("初始状态不应是未保存")
+	}
+
+	if err := tt.Click("请求地址"); err != nil {
+		t.Fatalf("点击 URL 输入框失败: %v", err)
+	}
+	tt.Type("/extra")
+	if !app.Cur().Dirty() {
+		t.Error("改动后标签应标记为未保存")
+	}
+	if _, ok := tt.Find("未保存"); !ok {
+		t.Error("改动后标签上应出现未保存小圆点")
+	}
+
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存失败: %v", err)
+	}
+	if app.Cur().Dirty() {
+		t.Error("保存后标签不应再标记未保存")
+	}
+	// 圆点容器仍在（占位），但不应再画点：这里只断言状态已清除。
+}
+
+// 右侧功能栏：代码片段面板可展开并把片段插入后置脚本。
+func TestRightRailSnippetInsert(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("代码片段"); err != nil {
+		t.Fatalf("点击代码片段失败: %v", err)
+	}
+	if !tt.HasText("点击插入到后置脚本") {
+		t.Fatalf("片段面板未展开，texts=%q", tt.Texts())
+	}
+	if err := tt.Click("断言状态码 200"); err != nil {
+		t.Fatalf("点击片段失败: %v", err)
+	}
+	cur := app.Cur()
+	if cur == nil || !strings.Contains(cur.PostScript(), "pm.test") {
+		t.Fatalf("片段未插入后置脚本: %+v", cur)
+	}
+	if cur.Tab != 5 || cur.ScriptTab != 1 {
+		t.Errorf("插入后应切到后置脚本页，实际 Tab=%d ScriptTab=%d", cur.Tab, cur.ScriptTab)
+	}
+}
+
+// 状态栏的集合栏开关应真的收起/展开左侧树。
+func TestSidebarToggle(t *testing.T) {
+	ws := tempWorkspace(t)
+	app := view.New(ws)
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.Click("切换集合栏"); err != nil {
+		t.Fatalf("点击切换集合栏失败: %v", err)
+	}
+	if tt.HasText("示例集合") {
+		t.Error("收起后集合树不应再渲染")
+	}
+	if err := tt.Click("切换集合栏"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("示例集合") {
+		t.Error("再次点击应恢复集合树")
+	}
 }
