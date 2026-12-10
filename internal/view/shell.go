@@ -48,7 +48,7 @@ func (a *App) rail(c *ui.Context) {
 
 	ui.Column(c).Width(width).FillHeight().AlignItems(ui.Center).
 		Gap(gap).Padding(pad, 0).
-		Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
+		Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Children(func() {
 		for _, item := range pageNav {
 			item := item
 			active := a.page == item.Page
@@ -172,7 +172,7 @@ func (a *App) togglePanel(panel int) {
 // consoleView 是底部控制台：显示当前请求的网络日志与脚本 console 输出。
 func (a *App) consoleView(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Height(150).Background(t.Surface).
+	ui.Column(c).Height(150).Background(t.Surface).Label("控制台面板").
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Padding(4, 10).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "控制台").FontSize(11).Bold().TextColor(t.TextMuted)

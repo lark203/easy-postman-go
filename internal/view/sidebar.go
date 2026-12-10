@@ -22,7 +22,7 @@ func (a *App) collectionsPage(c *ui.Context) {
 
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
+	ui.Column(c).Fill().Background(t.Surface).Children(func() {
 		ui.Row(c).Padding(8, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, iconPlus, "新建集合").Clicked() {
 				a.newGroup()

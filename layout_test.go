@@ -506,13 +506,16 @@ func TestConsoleInsideContentAndStatusAlign(t *testing.T) {
 	if err := tt.Click("控制台"); err != nil {
 		t.Fatalf("打开控制台失败: %v", err)
 	}
-	out, ok := tt.Find("暂无输出")
-	if !ok {
+	if _, ok := tt.Find("暂无输出"); !ok {
 		t.Fatalf("控制台未渲染，texts=%q", tt.Texts())
 	}
-	// 左导航宽 72、右侧功能栏宽 30：控制台必须夹在中间。
-	if out.X < 72 {
-		t.Errorf("控制台压住了左导航：x=%.1f", out.X)
+	// 左导航宽 72：控制台面板左缘必须紧贴它，分隔线才不会断。
+	panel, ok := tt.Find("控制台面板")
+	if !ok {
+		t.Fatal("找不到控制台面板")
+	}
+	if panel.X < 70 || panel.X > 75 {
+		t.Errorf("控制台面板左缘应贴着左导航右缘（≈72）：x=%.1f", panel.X)
 	}
 
 	// 状态栏最右按钮（Cookie）右边缘应贴近窗口右缘（对齐右侧功能栏图标）。
