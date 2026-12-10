@@ -38,9 +38,10 @@ func (a *App) importDialog(c *ui.Context) {
 						for _, line := range []string{
 							"· EasyPostman 导出的集合（顶层是数组，元素含 type/id/children）",
 							"· EasyPostman 导出的环境（顶层是数组，元素含 variableList）",
-							"· Postman Collection v2.1（含 info 与 item）",
-							"· Postman 环境（含 name 与 values）",
-						} {
+						"· Postman Collection v2.1（含 info 与 item）",
+						"· Postman 环境（含 name 与 values）",
+						"· curl 命令（直接粘贴整条，支持引号与 \\ 续行）",
+					} {
 							ui.Text(c, line).FontSize(11).TextColor(t.TextMuted)
 						}
 					})

@@ -4,9 +4,11 @@
 //   - EasyPostman 自身导出：顶层就是 []Node（type group/request）
 //   - Postman Collection v2.1：{info, item[]}
 //
-// 以及两种环境来源：
+// 两种环境来源：
 //   - EasyPostman：[{id,name,variableList,active}]
 //   - Postman：{name, values:[{key,value,enabled}]}
+//
+// 以及纯文本的 curl 命令（见 curl.go）。
 package importer
 
 import (
@@ -73,35 +75,56 @@ func detect(raw []byte) shape {
 // Parse 自动识别并解析。返回的 Result 里可能同时含集合与环境。
 func Parse(raw []byte) (*Result, error) {
 	res := &Result{}
-	switch detect(raw) {
-	case shapeEasyCollections:
-		nodes, warns, err := ParseEasyCollections(raw)
-		if err != nil {
-			return nil, err
+	if sh := detect(raw); sh != shapeUnknown {
+		switch sh {
+		case shapeEasyCollections:
+			nodes, warns, err := ParseEasyCollections(raw)
+			if err != nil {
+				return nil, err
+			}
+			res.Collections, res.Warnings = nodes, warns
+		case shapeEasyEnvironments:
+			envs, err := ParseEasyEnvironments(raw)
+			if err != nil {
+				return nil, err
+			}
+			res.Environments = envs
+		case shapePostmanCollection:
+			node, warns, err := ParsePostmanCollection(raw)
+			if err != nil {
+				return nil, err
+			}
+			res.Collections, res.Warnings = []*model.Node{node}, warns
+		case shapePostmanEnvironment:
+			env, err := ParsePostmanEnvironment(raw)
+			if err != nil {
+				return nil, err
+			}
+			res.Environments = []model.Environment{env}
 		}
-		res.Collections, res.Warnings = nodes, warns
-	case shapeEasyEnvironments:
-		envs, err := ParseEasyEnvironments(raw)
-		if err != nil {
-			return nil, err
-		}
-		res.Environments = envs
-	case shapePostmanCollection:
-		node, warns, err := ParsePostmanCollection(raw)
-		if err != nil {
-			return nil, err
-		}
-		res.Collections, res.Warnings = []*model.Node{node}, warns
-	case shapePostmanEnvironment:
-		env, err := ParsePostmanEnvironment(raw)
-		if err != nil {
-			return nil, err
-		}
-		res.Environments = []model.Environment{env}
-	default:
-		return nil, errors.New("无法识别的内容：既不是集合也不是环境（支持 EasyPostman 导出与 Postman v2.1）")
+		return res, nil
 	}
-	return res, nil
+
+	// 非 JSON 时尝试 curl 命令，包装成一个「cURL 导入」集合。
+	if looksLikeCurl(raw) {
+		r, warns, err := ParseCurl(string(raw))
+		if err != nil {
+			return nil, err
+		}
+		res.Collections = []*model.Node{{
+			Type: "group", ID: NewID(), Name: "cURL 导入",
+			Children: []*model.Node{{Type: "request", Name: r.Name, Data: r}},
+		}}
+		res.Warnings = warns
+		return res, nil
+	}
+	return nil, errors.New("无法识别的内容：支持 EasyPostman / Postman 集合与环境 JSON，或 curl 命令")
+}
+
+func looksLikeCurl(raw []byte) bool {
+	s := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(string(raw), "\ufeff")))
+	return strings.HasPrefix(s, "curl ") || strings.HasPrefix(s, "curl\t") ||
+		strings.HasPrefix(s, "curl.exe") || s == "curl"
 }
 
 // ParseEasyCollections 解析 EasyPostman 导出的集合数组。

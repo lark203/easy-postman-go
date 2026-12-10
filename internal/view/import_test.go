@@ -99,6 +99,29 @@ func TestImportEnvironment(t *testing.T) {
 	}
 }
 
+// 粘贴一整条 curl 命令也能导入（Parse 自动识别非 JSON 文本）。
+func TestImportCurlCommand(t *testing.T) {
+	ws := tempWS(t)
+	app := New(ws)
+	app.importText = `curl -X POST -H 'Content-Type: application/json' -d '{"a":1}' 'https://example.com/p'`
+	app.doImport()
+
+	if app.importErr != "" {
+		t.Fatalf("导入失败: %s", app.importErr)
+	}
+	if len(ws.Collections) != 1 || ws.Collections[0].Name != "cURL 导入" {
+		t.Fatalf("cURL 未包装成集合: %+v", ws.Collections)
+	}
+	child := ws.Collections[0].Children
+	if len(child) != 1 || !child[0].IsRequest() {
+		t.Fatalf("cURL 请求节点不对: %+v", child)
+	}
+	if child[0].Data.Method != "POST" || child[0].Data.BodyType != "raw" ||
+		child[0].Data.Body != `{"a":1}` {
+		t.Errorf("cURL 请求字段不对: %+v", child[0].Data)
+	}
+}
+
 // 无法识别的内容要给出明确错误，且不改动工作区。
 func TestImportRejectsUnknown(t *testing.T) {
 	ws := tempWS(t)
