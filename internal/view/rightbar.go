@@ -61,14 +61,16 @@ func (a *App) rightPanelView(c *ui.Context) {
 	}
 	ui.Column(c).Width(260).FillHeight().Background(t.Surface).
 		BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Height(headerRowH).Padding(0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
+		// 底边线画在行内（BorderWidth），与标签栏的底边落在同一像素行；
+		// 用独立 Divider 会落在下一行，交界处出现 1px 台阶。
+		ui.Row(c).Height(headerRowH).Padding(0, 10).Gap(6).AlignItems(ui.Center).
+			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			ui.Text(c, title).FontSize(12).Bold()
 			ui.Spacer(c)
 			if iconButton(c, iconClose, "关闭面板").Clicked() {
 				a.rightPanel = 0
 			}
 		})
-		ui.Divider(c)
 		switch a.rightPanel {
 		case 1:
 			a.snippetsPanel(c)
