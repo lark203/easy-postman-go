@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"easy-postman-go/internal/cookies"
 	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
@@ -102,9 +103,16 @@ type App struct {
 	exportMsg    string
 	exportErr    string
 
-	// Cookie 弹窗的搜索词与刷新计数
-	cookiesQuery   string
-	cookiesRefresh int
+	// Cookie 弹窗：持久化 Jar、编辑态与提示
+	cookiesQuery       string
+	cookiesRefresh     int
+	cookieStore        *cookies.Store
+	cookieWarn         string
+	cookieSel          string
+	cookieEditKey      string // "" / "new" / <选中行的 key>
+	cookieForm         cookieForm
+	cookieMsg          string
+	cookieConfirmClear bool
 	// consoleH 是控制台高度，可拖动上边缘调整
 	consoleH float32
 	// darkMode 缓存当前主题，避免视图里调用 mygo.Theme（无窗口环境下会阻塞）
@@ -165,6 +173,17 @@ func New(ws *workspace.Workspace) *App {
 	a.history = hs.All()
 	if w := hs.Warning(); w != "" {
 		a.historyWarn = w
+		a.aboutMsg = w
+	}
+
+	// Cookie 文件同样是可选数据，损坏不阻断启动。
+	cs, err := cookies.Open(ws.Dir)
+	if err != nil {
+		a.aboutMsg = "Cookie 加载失败：" + err.Error()
+	}
+	a.cookieStore = cs
+	if w := cs.Warning(); w != "" {
+		a.cookieWarn = w
 		a.aboutMsg = w
 	}
 

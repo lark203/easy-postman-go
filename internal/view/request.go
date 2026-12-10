@@ -230,12 +230,18 @@ func (a *App) optionsFor(tab *OpenTab) httpx.Options {
 	if v, err := fmt.Sscanf(tab.TimeoutSec, "%d", &sec); err != nil || v != 1 {
 		sec = 30
 	}
-	return httpx.Options{
+	opt := httpx.Options{
 		Timeout:         time.Duration(sec) * time.Second,
 		Insecure:        !tab.VerifyTLS,
 		FollowRedirects: tab.FollowRedirects,
 		Proxy:           strings.TrimSpace(tab.Proxy),
 	}
+	// 用持久化 Jar 替换默认的内存会话：Set-Cookie 自动写盘，下次请求自动带上。
+	// 注意不要把 typed nil 赋给接口（会成为非 nil 接口，调用时 panic）。
+	if a.cookieStore != nil {
+		opt.Jar = a.cookieStore
+	}
+	return opt
 }
 
 // send 分发到 HTTP / SSE / WebSocket，前置脚本先跑。

@@ -39,6 +39,21 @@ func DialWS(ctx context.Context, req *model.Request, scope map[string]string, op
 		}
 	}
 
+	// CookieJar 按 http(s) 语义工作，ws/wss 等价映射回去；
+	// 握手请求带上匹配的 Cookie，握手响应的 Set-Cookie 也写回同一个 Jar。
+	jarURL := strings.Replace(strings.Replace(target, "wss://", "https://", 1), "ws://", "http://", 1)
+	if opt.Jar != nil {
+		if u, perr := url.Parse(jarURL); perr == nil {
+			parts := make([]string, 0)
+			for _, ck := range opt.Jar.Cookies(u) {
+				parts = append(parts, ck.Name+"="+ck.Value)
+			}
+			if len(parts) > 0 && header.Get("Cookie") == "" {
+				header.Set("Cookie", strings.Join(parts, "; "))
+			}
+		}
+	}
+
 	timeout := opt.Timeout
 	if timeout <= 0 {
 		timeout = 10 * time.Second
@@ -54,6 +69,11 @@ func DialWS(ctx context.Context, req *model.Request, scope map[string]string, op
 	}
 
 	conn, resp, err := d.DialContext(ctx, target, header)
+	if resp != nil && opt.Jar != nil {
+		if u, perr := url.Parse(jarURL); perr == nil {
+			opt.Jar.SetCookies(u, resp.Cookies())
+		}
+	}
 	if err != nil {
 		if resp != nil {
 			return nil, fmt.Errorf("WebSocket 握手失败：HTTP %d", resp.StatusCode)

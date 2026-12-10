@@ -3,6 +3,7 @@ package view
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -276,87 +277,26 @@ func (a *App) applySettingsDraft() {
 	}
 }
 
-// cookiesDialog 参照原版：搜索 + 工具栏 + 居中空态 / Cookie 列表。
+// cookiesDialog 挂到主视图；具体实现（可编辑管理器）见 cookiedlg.go。
 func (a *App) cookiesDialog(c *ui.Context) {
-	t := c.Theme()
 	if !a.cookiesOpen {
 		return
 	}
-	cookies := a.currentCookies()
-	matched := make([]CookieView, 0, len(cookies))
-	for _, ck := range cookies {
-		q := a.cookiesQuery
-		if q == "" || strings.Contains(ck.Name, q) || strings.Contains(ck.Value, q) || strings.Contains(ck.Domain, q) {
-			matched = append(matched, ck)
-		}
-	}
-
-	ui.DialogBase(c, &a.cookiesOpen, func(back, panel ui.Element) {
-		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(720).Height(440).Background(t.Surface).Radius(10).
-			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
-			Children(func() {
-				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
-					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-					ui.Text(c, "Cookie 管理器").FontSize(13).Bold()
-					ui.Spacer(c)
-					if plainIconButton(c, iconClose, "关闭 Cookie", 24, 13) {
-						a.cookiesOpen = false
-					}
-				})
-
-				ui.Row(c).Height(44).Padding(0, 14).Gap(10).AlignItems(ui.Center).
-					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-					ui.SearchField(c, &a.cookiesQuery).Label("搜索 Cookie").
-						Placeholder("搜索 Cookie（名称/值/域名）").Width(320)
-					ui.Spacer(c)
-					if plainIconButton(c, iconRefresh, "刷新", 26, 15) {
-						a.cookiesRefresh++
-					}
-					if plainIconButton(c, iconCopy, "复制全部", 26, 15) {
-						c.WriteClipboard(a.cookiesAsHeader(cookies))
-					}
-					if plainIconButton(c, iconTrash, "清空筛选", 26, 15) {
-						a.cookiesQuery = ""
-					}
-				})
-
-				if len(matched) == 0 {
-					ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
-						ui.Icon(c, iconCookie).Size(64, 64).TextColor(t.TextMuted)
-						ui.Text(c, "暂无 Cookie").FontSize(13).Bold().TextColor(t.TextMuted)
-						ui.Text(c, "发送请求后，服务器返回的 Cookie 将自动显示在这里").
-							FontSize(11).TextColor(t.TextMuted)
-					})
-					return
-				}
-
-				ui.Scroll(c).Grow(1).Padding(10, 16).Children(func() {
-					ui.Column(c).Gap(6).Children(func() {
-						for _, ck := range matched {
-							ck := ck
-							ui.Row(c).Height(34).Padding(0, 10).Radius(6).Gap(12).
-								AlignItems(ui.Center).Background(t.Surface).Children(func() {
-								ui.Text(c, ck.Name).FontSize(12).Width(160).SingleLine()
-								ui.Text(c, ck.Value).FontSize(12).Grow(1).SingleLine()
-								ui.Text(c, ck.Domain).FontSize(11).TextColor(t.TextMuted).Width(180).SingleLine()
-							})
-						}
-					})
-				})
-			})
-	})
+	a.cookieManagerDialog(c)
 }
 
-// currentCookies 取出最近一次响应的 Cookie。
+// currentCookies 从持久化 CookieJar 读出全部未过期 Cookie（含会话 Cookie）。
 func (a *App) currentCookies() []CookieView {
-	tab := a.Cur()
-	if tab == nil || tab.Resp == nil {
+	if a.cookieStore == nil {
 		return nil
 	}
-	out := make([]CookieView, 0, len(tab.Resp.Cookies))
-	for _, ck := range tab.Resp.Cookies {
-		out = append(out, CookieView{Name: ck.Name, Value: ck.Value, Domain: ck.Domain, Path: ck.Path})
+	all := a.cookieStore.All()
+	out := make([]CookieView, 0, len(all))
+	for _, ck := range all {
+		out = append(out, CookieView{
+			Name: ck.Name, Value: ck.Value, Domain: ck.Domain, Path: ck.Path,
+			Expires: ck.Expires, Secure: ck.Secure, Session: ck.Session, HostOnly: ck.HostOnly,
+		})
 	}
 	return out
 }
@@ -370,7 +310,9 @@ func (a *App) cookiesAsHeader(cookies []CookieView) string {
 	return strings.Join(parts, "; ")
 }
 
-// CookieView 是弹窗展示用的 Cookie 视图。
+// CookieView 是弹窗展示用的 Cookie 视图，附带定位与编辑所需的完整信息。
 type CookieView struct {
 	Name, Value, Domain, Path string
+	Expires                   time.Time
+	Secure, Session, HostOnly bool
 }

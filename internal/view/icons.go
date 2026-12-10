@@ -39,8 +39,10 @@ var (
 	iconLayout   = svgIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="M14 4v10"/>`)
 	iconTerminal = svgIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/>`)
 	// iconImport 是「导入」：向下箭头落进托盘。
-	iconImport  = svgIcon(`<path d="M12 3v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/>`)
+	iconImport = svgIcon(`<path d="M12 3v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/>`)
 	// iconExport 是「导出」：向上箭头从托盘出发。
 	iconExport  = svgIcon(`<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/>`)
 	iconRefresh = svgIcon(`<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>`)
+	// iconEdit 是铅笔：Cookie 管理器里「编辑」用。
+	iconEdit = svgIcon(`<path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>`)
 )
