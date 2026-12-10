@@ -158,6 +158,20 @@ func prettyJSONString(s string) string {
 	return buf.String()
 }
 
+// plainIconButton 是无边框的图标按钮：只在悬停时出现浅底，关闭类操作用它更轻。
+func plainIconButton(c *ui.Context, ic *ui.SVG, label string, box, glyph float32) bool {
+	t := c.Theme()
+	// 用 Row 而不是 Button：Button 自带边框与底色，会多出一个方框。
+	b := ui.Row(c).Label(label).Tooltip(label).Width(box).Height(box).Center().Radius(4)
+	if b.Hovered() {
+		b.Background(selectionTint(t))
+	}
+	b.Children(func() {
+		ui.Icon(c, ic).Size(glyph, glyph).TextColor(t.TextMuted)
+	})
+	return b.Clicked()
+}
+
 // tabStrip 是自绘页签：选中项用强调色文字 + 底部 2 DIP 下划线，未选中仅次要色。
 //
 // 不用 ui.Tabs 是因为它只改变文字颜色，选中态不够明显，也没有下划线选项。

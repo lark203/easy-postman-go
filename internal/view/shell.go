@@ -175,35 +175,34 @@ func (a *App) togglePanel(panel int) {
 func (a *App) consoleView(c *ui.Context) {
 	t := c.Theme()
 
-	// 上边缘的拖拽条：6 DIP 高，悬停时高亮，光标变成上下缩放。
-	handle := ui.Row(c).Height(6).FillWidth().Cursor(ui.CursorResizeNS).
-		Label("调整控制台高度")
-	if handle.Hovered() {
-		handle.Background(selectionTint(t))
-	}
-	handle.Children(func() {
-		// 平时是一条 1px 分隔线，悬停时整条变强调色底 + 缩放光标，提示可拖动。
-		ui.Row(c).FillWidth().Height(1).Background(t.Border)
-	})
-	if _, dy, ok := handle.Dragged(); ok {
-		a.consoleH -= dy
-		if a.consoleH < 90 {
-			a.consoleH = 90
-		}
-		if a.consoleH > 420 {
-			a.consoleH = 420
-		}
-	}
-
 	ui.Column(c).Height(a.consoleH).Background(t.Surface).Label("控制台面板").
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Height(28).Padding(0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "控制台").FontSize(11).Bold().TextColor(t.TextMuted)
-			ui.Spacer(c)
-			if iconButton(c, iconClose, "隐藏控制台").Clicked() {
-				a.consoleOpen = false
+		// 拖拽条贴在面板内侧顶部：它不画线，上边界只由面板自己的 1px 边框提供，
+		// 避免出现“拖拽线 + 边框”两条线。悬停时整条高亮作为可拖提示。
+		handle := ui.Row(c).Height(5).FillWidth().Cursor(ui.CursorResizeNS).
+			Label("调整控制台高度")
+		if handle.Hovered() {
+			handle.Background(selectionTint(t))
+		}
+		if _, dy, ok := handle.Dragged(); ok {
+			a.consoleH -= dy
+			if a.consoleH < 90 {
+				a.consoleH = 90
 			}
-		})
+			if a.consoleH > 420 {
+				a.consoleH = 420
+			}
+		}
+
+		// 标题行留出上内边距，关闭按钮不再贴住上边界。
+		ui.Row(c).Height(34).Padding(4, 10, 0, 10).Gap(6).AlignItems(ui.Center).
+			Children(func() {
+				ui.Text(c, "控制台").FontSize(11).Bold().TextColor(t.TextMuted)
+				ui.Spacer(c)
+				if plainIconButton(c, iconClose, "隐藏控制台", 22, 12) {
+					a.consoleOpen = false
+				}
+			})
 		ui.Scroll(c).Grow(1).Padding(2, 10).Children(func() {
 			tab := a.Cur()
 			if tab == nil || len(tab.Log) == 0 {

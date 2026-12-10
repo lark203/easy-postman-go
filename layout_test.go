@@ -547,6 +547,15 @@ func TestConsoleInsideContentAndStatusAlign(t *testing.T) {
 	}
 
 	// 状态栏最右按钮（Cookie）右边缘应贴近窗口右缘（对齐右侧功能栏图标）。
+	// 关闭按钮与面板上边界之间要有留白，不能贴边。
+	closeBtn, ok := tt.Find("隐藏控制台")
+	if !ok {
+		t.Fatal("控制台缺少关闭按钮")
+	}
+	if gap := closeBtn.Y - panel.Y; gap < 4 {
+		t.Errorf("关闭按钮贴上边界：间距 %.1f DIP", gap)
+	}
+
 	cookie, ok := tt.Find("Cookie")
 	if !ok {
 		t.Fatal("状态栏缺少 Cookie 按钮")
