@@ -51,12 +51,17 @@ func TestGenerateExportPostmanAndSave(t *testing.T) {
 		t.Error("缺少 item")
 	}
 
-	app.saveExport()
+	// 保存到用户选择的文件位置（测试里替换系统保存对话框为固定路径）。
+	dst := filepath.Join(t.TempDir(), "export.json")
+	oldSave := saveExportFile
+	saveExportFile = func(string) (string, error) { return dst, nil }
+	defer func() { saveExportFile = oldSave }()
+
+	app.saveExportToFile()
 	if app.exportErr != "" {
 		t.Fatalf("保存失败: %s", app.exportErr)
 	}
-	path := filepath.Join(app.ws.Dir, app.exportFile)
-	disk, err := os.ReadFile(path)
+	disk, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("导出文件不存在: %v", err)
 	}
@@ -183,7 +188,7 @@ func TestExportDialogRenders(t *testing.T) {
 		r.X+r.W > 1000 || r.Y+r.H > 640 {
 		t.Errorf("导出内容框越界或过小: %+v", r)
 	}
-	if !tt.HasText("已生成，可复制或保存到工作区") {
+	if !tt.HasText("已生成，可复制或保存到文件") {
 		t.Error("缺少生成成功提示")
 	}
 }

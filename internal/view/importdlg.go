@@ -1,9 +1,11 @@
 package view
 
 import (
+	"os"
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/importer"
@@ -32,8 +34,13 @@ func (a *App) importDialog(c *ui.Context) {
 				})
 
 				ui.Column(c).Grow(1).Padding(14, 16).Gap(10).Children(func() {
-					ui.Text(c, "把下面任意一种内容粘贴进来：").
-						FontSize(11).TextColor(t.TextMuted)
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "把下面任意一种内容粘贴进来，或直接选择文件：").
+							FontSize(11).TextColor(t.TextMuted).Grow(1)
+						if ui.Button(c, "选择文件…").FontSize(11).Clicked() {
+							a.pickImportFile()
+						}
+					})
 					ui.Column(c).Gap(2).Children(func() {
 						for _, line := range []string{
 							"· EasyPostman 导出的集合（顶层是数组，元素含 type/id/children）",
@@ -165,3 +172,52 @@ func newIDForImport(existing map[string]bool) string {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// openImportDialog 从设置里打开导入弹窗（设置随即收起）。
+func (a *App) openImportDialog() {
+	a.importErr, a.importMsg = "", ""
+	a.importOpen = true
+	a.settingsOpen = false
+	a.settingsDraftInited = false
+}
+
+// openImportFile 用系统文件对话框选一个文件。
+// 写成变量是为了在测试里替换成固定路径，不弹真实对话框。
+var openImportFile = func() (string, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Title: "导入集合 / 环境",
+		Filters: []mygo.FileFilter{
+			{Name: "集合 / 环境 / HAR", Extensions: []string{"json", "har"}},
+			{Name: "cURL 文本", Extensions: []string{"txt", "sh"}},
+			{Name: "所有文件", Extensions: []string{"*"}},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(paths) == 0 {
+		return "", nil // 用户取消
+	}
+	return paths[0], nil
+}
+
+// pickImportFile 选文件 → 读入 → 直接尝试导入。
+// 失败时内容仍留在文本框里，便于检查或手工修正。
+func (a *App) pickImportFile() {
+	path, err := openImportFile()
+	if err != nil {
+		a.importErr = "选择文件失败：" + err.Error()
+		return
+	}
+	if path == "" {
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		a.importErr = "读取文件失败：" + err.Error()
+		return
+	}
+	a.importErr, a.importMsg = "", ""
+	a.importText = string(data)
+	a.doImport()
+}

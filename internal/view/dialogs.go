@@ -191,6 +191,18 @@ func (a *App) settingsBody(c *ui.Context) {
 					ui.Text(c, fmt.Sprintf("%d 个集合 · %d 个请求 · %d 个环境",
 						len(a.ws.Collections), countRequestsIn(a.ws.Collections), len(a.ws.Environments))).
 						FontSize(11).TextColor(t.TextMuted)
+					ui.Divider(c)
+					ui.Text(c, "导入 / 导出").FontSize(10).TextColor(t.TextMuted)
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						if ui.Button(c, "导入集合 / 环境…").FontSize(12).Clicked() {
+							a.openImportDialog()
+						}
+						if ui.Button(c, "导出…").FontSize(12).Clicked() {
+							a.openExportDialog()
+						}
+					})
+					ui.Text(c, "导入支持 EasyPostman / Postman 集合与环境、HAR、cURL，可直接选文件；导出可选任意保存位置。").
+						FontSize(10).TextColor(t.TextMuted)
 				})
 			case "历史记录":
 				ui.Text(c, "历史记录").FontSize(13).Bold()

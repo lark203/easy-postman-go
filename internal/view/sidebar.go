@@ -24,16 +24,11 @@ func (a *App) collectionsPage(c *ui.Context) {
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Surface).Children(func() {
+		// 头部只留「新建集合」+ 搜索框：导入导出不是高频操作，统一收进设置里，
+		// 否则两个图标会把搜索框挤窄。
 		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, iconPlus, "新建集合").Clicked() {
 				a.newGroup()
-			}
-			if iconButton(c, iconImport, "导入集合").Clicked() {
-				a.importOpen = true
-			}
-			if iconButton(c, iconExport, "导出").Clicked() {
-				a.exportOpen = true
-				a.generateExport()
 			}
 			ui.SearchField(c, &a.query).Label("搜索框").Grow(1).Placeholder("搜索")
 		})

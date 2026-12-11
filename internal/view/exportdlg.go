@@ -2,9 +2,9 @@ package view
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/exporter"
@@ -16,7 +16,7 @@ var (
 	exportFormats = []string{"Postman v2.1", "EasyPostman 原生", "cURL"}
 )
 
-// exportDialog 是「导出」弹窗：选目标与格式 → 生成文本 → 复制或保存到工作区。
+// exportDialog 是「导出」弹窗：选目标与格式 → 生成文本 → 复制到剪贴板或保存到文件。
 func (a *App) exportDialog(c *ui.Context) {
 	t := c.Theme()
 	if !a.exportOpen {
@@ -38,7 +38,7 @@ func (a *App) exportDialog(c *ui.Context) {
 				})
 
 				ui.Column(c).Grow(1).Padding(14, 16).Gap(10).Children(func() {
-					ui.Text(c, "选择要导出的内容与格式，点「生成」后可复制或写入工作区目录。").
+					ui.Text(c, "选择要导出的内容与格式，点「生成」后可复制到剪贴板或保存到文件。").
 						FontSize(11).TextColor(t.TextMuted)
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, "目标").FontSize(11).TextColor(t.TextMuted)
@@ -78,8 +78,8 @@ func (a *App) exportDialog(c *ui.Context) {
 								a.exportMsg = "已复制到剪贴板"
 							}
 						}
-						if ui.Button(c, "保存到工作区").FontSize(12).Clicked() {
-							a.saveExport()
+						if ui.PrimaryButton(c, "保存到文件…").FontSize(12).Clicked() {
+							a.saveExportToFile()
 						}
 						if ui.Button(c, "关闭").FontSize(12).Clicked() {
 							a.exportOpen = false
@@ -177,11 +177,32 @@ func (a *App) generateExport() {
 		return
 	}
 	a.exportText = string(buf)
-	a.exportMsg = "已生成，可复制或保存到工作区"
+	a.exportMsg = "已生成，可复制或保存到文件"
 }
 
-// saveExport 把生成结果写到工作区目录（工作区本身就是可写目录，无需文件对话框）。
-func (a *App) saveExport() {
+// openExportDialog 从设置里打开导出弹窗，并按当前选择预生成内容。
+func (a *App) openExportDialog() {
+	a.exportErr, a.exportMsg = "", ""
+	a.exportOpen = true
+	a.generateExport()
+	a.settingsOpen = false
+	a.settingsDraftInited = false
+}
+
+// saveExportFile 用系统保存对话框选路径。
+// 写成变量是为了在测试里替换成固定路径，不弹真实对话框。
+var saveExportFile = func(defaultName string) (string, error) {
+	return mygo.Dialog.Save(mygo.SaveDialogOptions{
+		Title:       "导出到文件",
+		DefaultPath: defaultName,
+		Filters: []mygo.FileFilter{
+			{Name: "所有文件", Extensions: []string{"*"}},
+		},
+	})
+}
+
+// saveExportToFile 让用户选择保存位置后写入生成结果。
+func (a *App) saveExportToFile() {
 	if strings.TrimSpace(a.exportText) == "" {
 		a.exportErr = "请先点「生成」"
 		return
@@ -190,7 +211,14 @@ func (a *App) saveExport() {
 	if name == "" {
 		name = "export.txt"
 	}
-	path := filepath.Join(a.ws.Dir, name)
+	path, err := saveExportFile(name)
+	if err != nil {
+		a.exportErr = "打开保存对话框失败：" + err.Error()
+		return
+	}
+	if path == "" {
+		return // 用户取消
+	}
 	if err := os.WriteFile(path, []byte(a.exportText), 0o644); err != nil {
 		a.exportErr = "写盘失败：" + err.Error()
 		return
