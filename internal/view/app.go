@@ -358,6 +358,7 @@ func (a *App) deletePending() {
 
 	a.CancelRename()
 	a.dirty = true
+	a.persistStructure()
 }
 
 // removeNode 从树里摘掉节点，返回新切片与是否命中。
@@ -392,6 +393,7 @@ func (a *App) CommitRename() {
 			n.Name = name
 		}
 		a.dirty = true
+		a.persistStructure()
 	}
 	a.CancelRename()
 }
@@ -489,6 +491,18 @@ func (a *App) Save() error {
 	}
 	a.aboutMsg = fmt.Sprintf("已保存到 %s", a.ws.Dir)
 	return nil
+}
+
+// persistStructure 把结构变更（新增/删除/重命名集合与请求、新建环境）立即落盘。
+//
+// 只写工作区模型，不 writeBack 标签：请求内容的编辑仍由「保存」按钮与标签圆点管理，
+// 结构操作不该顺手把用户尚未保存的编辑一起固化。
+func (a *App) persistStructure() {
+	if err := a.ws.Save(); err != nil {
+		a.aboutMsg = "保存失败：" + err.Error()
+		return
+	}
+	a.aboutMsg = "已保存到 " + a.ws.Dir
 }
 
 // activeVariables 按「全局 < 环境 < 集合 < 本次发送临时」合并变量表。

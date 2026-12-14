@@ -46,18 +46,24 @@ func (a *App) envList(c *ui.Context) {
 		ui.Divider(c)
 		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c, "新建环境").FontSize(11).Clicked() {
-				a.ws.Environments = append(a.ws.Environments, model.Environment{
-					ID: fmt.Sprintf("env-%d", len(a.ws.Environments)+1), Name: "新环境",
-				})
-				a.envNames = append(a.envNames, "新环境")
-				a.envSel = len(a.ws.Environments) - 1
-				a.dirty = true
+				a.newEnvironment()
 			}
 			if ui.Button(c, "保存").FontSize(11).Clicked() {
 				_ = a.Save()
 			}
 		})
 	})
+}
+
+// newEnvironment 新建一个空环境；变量值编辑仍走手动保存。
+func (a *App) newEnvironment() {
+	a.ws.Environments = append(a.ws.Environments, model.Environment{
+		ID: fmt.Sprintf("env-%d", len(a.ws.Environments)+1), Name: "新环境",
+	})
+	a.envNames = append(a.envNames, "新环境")
+	a.envSel = len(a.ws.Environments) - 1
+	a.dirty = true
+	a.persistStructure()
 }
 
 // envDetail 上半是当前环境变量，下半是全局变量（T5.1）。

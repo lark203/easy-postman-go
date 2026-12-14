@@ -227,14 +227,21 @@ func TestNewRequestUsesSelectedGroup(t *testing.T) {
 	if app.SelectedGroup() == nil {
 		t.Fatalf("点击集合后未选中，texts=%q", tt.Texts())
 	}
+	// 记录新建前的请求 ID：工作区里可能已有同名「新建请求」（用户自己建的），
+	// 按名字找会抓错，必须按「新增的 ID」定位。
+	before := map[string]bool{}
+	ws.Walk(func(n *model.Node) {
+		if n.IsRequest() {
+			before[n.Data.ID] = true
+		}
+	})
 	if err := tt.Click("新建请求"); err != nil {
 		t.Fatalf("点击新建请求失败: %v", err)
 	}
 	t.Logf("点击后 selectedGroup=%v tabs=%d", app.SelectedGroup().Name, app.TabCount())
-	// 标签栏新建不进入重命名：直接以默认名字落库。
 	var created *model.Request
 	ws.Walk(func(n *model.Node) {
-		if n.IsRequest() && n.Data.Name == "新建请求" {
+		if n.IsRequest() && !before[n.Data.ID] {
 			created = n.Data
 		}
 	})

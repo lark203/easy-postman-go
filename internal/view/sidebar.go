@@ -367,6 +367,7 @@ func (a *App) newRequestIn(group *model.Node, startRename bool) {
 		a.open[group.ID] = true
 	}
 	a.dirty = true
+	a.persistStructure()
 	a.OpenRequest(req)
 	if startRename {
 		a.StartRename(node, req.Name)
@@ -381,6 +382,7 @@ func (a *App) newGroupIn(parent *model.Node) {
 		a.open[parent.ID] = true
 	}
 	a.dirty = true
+	a.persistStructure()
 	a.StartRename(g, g.Name)
 }
 
@@ -390,5 +392,6 @@ func (a *App) newGroup() *model.Node {
 	a.ws.Collections = append(a.ws.Collections, g)
 	a.open[g.ID] = true
 	a.dirty = true
+	a.persistStructure()
 	return g
 }
