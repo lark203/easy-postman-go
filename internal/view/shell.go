@@ -240,6 +240,8 @@ func (a *App) applyEnvironment() {
 		a.ws.Environments[i].Active = a.ws.Environments[i].Name == a.envName
 	}
 	a.dirty = true
+	// active 标记属于环境文件，切换后立即落盘，重启才能停在同一个环境。
+	a.persistEnvVars()
 }
 
 // confirmDialog 是删除前的确认框；Esc 或「取消」都不执行删除。

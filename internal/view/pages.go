@@ -23,7 +23,14 @@ func (a *App) environmentsPage(c *ui.Context) {
 func (a *App) envList(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Padding(10, 8).Children(func() { ui.Text(c, "环境").FontSize(12).Bold() })
+		// 标题行最右放「新建环境」加号：新建即落盘，不再需要单独的新建/保存按钮行。
+		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "环境").FontSize(12).Bold()
+			ui.Spacer(c)
+			if iconButton(c, iconPlus, "新建环境").Clicked() {
+				a.newEnvironment()
+			}
+		})
 		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
 			for i, env := range a.ws.Environments {
 				i := i
@@ -41,15 +48,6 @@ func (a *App) envList(c *ui.Context) {
 				if row.Clicked() {
 					a.envSel = i
 				}
-			}
-		})
-		ui.Divider(c)
-		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "新建环境").FontSize(11).Clicked() {
-				a.newEnvironment()
-			}
-			if ui.Button(c, "保存").FontSize(11).Clicked() {
-				_ = a.Save()
 			}
 		})
 	})
