@@ -32,17 +32,45 @@ func (a *App) envList(c *ui.Context) {
 			}
 		})
 		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
-			for i, env := range a.ws.Environments {
+			for i := range a.ws.Environments {
 				i := i
-				row := ui.Row(c).Height(26).Padding(4, 8).Radius(4).AlignItems(ui.Center).Gap(6)
+				env := &a.ws.Environments[i]
+				row := ui.Row(c).Height(26).Padding(4, 8).Radius(4).AlignItems(ui.Center).Gap(6).
+					Label("环境:" + env.Name)
 				if i == a.envSel {
 					row.Background(t.SurfacePressed)
 				}
+
+				// 右键「重命名」进入行内编辑：回车或失焦提交，与集合列表一致。
+				if a.envRenameID == env.ID {
+					var input ui.Element
+					row.Children(func() {
+						input = ui.TextInput(c, &a.envRenameText).Label("环境重命名输入").
+							FontSize(12).Grow(1).AutoFocus()
+					})
+					if input.Focused() {
+						a.envRenameSeen = true
+					}
+					if input.Submitted() || (a.envRenameSeen && !input.FocusWithin()) {
+						a.CommitEnvRename()
+					}
+					continue
+				}
+
 				row.Children(func() {
 					ui.Icon(c, iconGlobe).Size(13, 13).TextColor(t.TextMuted)
 					ui.Text(c, env.Name).FontSize(12)
 					if env.Active {
 						ui.Badge(c, "当前").FontSize(9)
+					}
+				})
+				row.ContextMenu(func(m *ui.Menu) {
+					if m.Item("重命名").Chosen() {
+						a.StartEnvRename(env)
+					}
+					m.Separator()
+					if m.Item("删除").Chosen() {
+						a.RequestDeleteEnv(env)
 					}
 				})
 				if row.Clicked() {
@@ -98,11 +126,7 @@ func (a *App) envVarsSection(c *ui.Context) {
 	env := &a.ws.Environments[a.envSel]
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			// 环境名直接可编辑：改名即时写回 environments.json，并同步「当前环境」下拉。
-			if ui.TextInput(c, &env.Name).Label("环境名称").FontSize(14).Width(220).
-				Changed() {
-				a.envRenamed(env)
-			}
+			ui.Text(c, env.Name).FontSize(14).Bold()
 			if ui.Button(c, "设为当前").FontSize(11).Clicked() {
 				a.envName = env.Name
 				a.applyEnvironment()

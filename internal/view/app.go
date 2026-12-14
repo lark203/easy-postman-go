@@ -39,6 +39,11 @@ type App struct {
 
 	envNames []string
 	envName  string
+	// 环境列表的行内重命名态与待确认删除的环境（与集合列表同一套交互）。
+	envRenameID   string
+	envRenameText string
+	envRenameSeen bool
+	pendingEnv    *model.Environment
 	wsName   string
 
 	dirty    bool
@@ -521,6 +526,78 @@ func (a *App) persistEnvVars() {
 		}
 	}
 	a.aboutMsg = "已保存到 " + a.ws.Dir
+}
+
+// envByID 按 ID 找环境（ID 才是稳定身份，名字可改、可能重名）。
+func (a *App) envByID(id string) *model.Environment {
+	for i := range a.ws.Environments {
+		if a.ws.Environments[i].ID == id {
+			return &a.ws.Environments[i]
+		}
+	}
+	return nil
+}
+
+// StartEnvRename 让环境行进入重命名态（右键菜单触发）。
+func (a *App) StartEnvRename(env *model.Environment) {
+	a.envRenameID = env.ID
+	a.envRenameText = env.Name
+	a.envRenameSeen = false
+}
+
+// CancelEnvRename 退出环境重命名态。
+func (a *App) CancelEnvRename() {
+	a.envRenameID, a.envRenameText, a.envRenameSeen = "", "", false
+}
+
+// CommitEnvRename 提交环境改名：同步当前环境 / 下拉并立即落盘。
+func (a *App) CommitEnvRename() {
+	env := a.envByID(a.envRenameID)
+	name := strings.TrimSpace(a.envRenameText)
+	if env != nil && name != "" && name != env.Name {
+		env.Name = name
+		a.envRenamed(env)
+	}
+	a.CancelEnvRename()
+}
+
+// RequestDeleteEnv 打开环境删除确认。
+func (a *App) RequestDeleteEnv(env *model.Environment) {
+	a.pendingEnv = env
+	a.confirmOpen = true
+}
+
+// deletePendingEnv 执行环境删除：移除、修当前选择、同步下拉并落盘。
+func (a *App) deletePendingEnv() {
+	env := a.pendingEnv
+	a.pendingEnv = nil
+	if env == nil {
+		return
+	}
+	idx := -1
+	for i := range a.ws.Environments {
+		if a.ws.Environments[i].ID == env.ID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	wasCurrent := a.ws.Environments[idx].Name == a.envName || a.ws.Environments[idx].Active
+	a.ws.Environments = append(a.ws.Environments[:idx], a.ws.Environments[idx+1:]...)
+	if wasCurrent {
+		a.envName = "无环境"
+	}
+	if a.envSel >= len(a.ws.Environments) {
+		a.envSel = len(a.ws.Environments) - 1
+	}
+	if a.envSel < 0 {
+		a.envSel = 0
+	}
+	a.refreshEnvNames()
+	a.dirty = true
+	a.persistEnvVars()
 }
 
 // refreshEnvNames 按当前环境列表重建下拉选项（「无环境」始终在首位）。

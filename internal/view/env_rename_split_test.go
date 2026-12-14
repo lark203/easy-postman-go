@@ -52,10 +52,6 @@ func TestEnvDetailHasResizableSplit(t *testing.T) {
 	app.envSel = 0
 	tt := ui.NewTester(app.View, 1000, 640)
 
-	if _, ok := tt.Find("环境名称"); !ok {
-		t.Errorf("缺少环境名称输入框, texts=%q", tt.Texts())
-	}
-
 	split, ok := tt.Find("环境变量分割")
 	if !ok {
 		t.Fatalf("找不到环境变量/全局变量分割线, texts=%q", tt.Texts())
@@ -72,5 +68,85 @@ func TestEnvDetailHasResizableSplit(t *testing.T) {
 
 	if app.envSplit == before {
 		t.Errorf("拖动分割线后高度未变化: %.1f", app.envSplit)
+	}
+}
+
+// 环境行的右键菜单要有「重命名」与「删除」，与集合列表一致。
+func TestEnvContextMenuHasRenameAndDelete(t *testing.T) {
+	app := New(tempWS(t))
+	app.ws.Environments = []model.Environment{{ID: "e1", Name: "Dev", Active: true}}
+	app.page = PageEnvironments
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.RightClick("环境:Dev"); err != nil {
+		t.Fatalf("右键环境失败: %v", err)
+	}
+	if menu := tt.Menu(); !menuHas(menu, "重命名") || !menuHas(menu, "删除") {
+		t.Errorf("环境右键菜单缺少重命名/删除: %v", menu)
+	}
+}
+
+// 右键「重命名」进入行内编辑，提交后改名并落盘。
+func TestEnvRenameViaContextMenu(t *testing.T) {
+	app := New(tempWS(t))
+	app.ws.Environments = []model.Environment{{ID: "e1", Name: "Dev", Active: true}}
+	app.page = PageEnvironments
+	app.envSel = 0
+	app.envName = "Dev"
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.RightClick("环境:Dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("重命名"); err != nil {
+		t.Fatalf("选择重命名失败: %v", err)
+	}
+	if app.envRenameID != "e1" {
+		t.Fatalf("未进入环境重命名态: %q", app.envRenameID)
+	}
+	app.envRenameText = "Prod"
+	app.CommitEnvRename()
+
+	ws := reopenWS(t, app)
+	if len(ws.Environments) != 1 || ws.Environments[0].Name != "Prod" {
+		t.Fatalf("右键改名未落盘: %+v", ws.Environments)
+	}
+	if app.envName != "Prod" {
+		t.Errorf("当前环境名未同步: %q", app.envName)
+	}
+}
+
+// 右键「删除」→ 确认后移除环境、同步下拉、重置当前环境并落盘。
+func TestEnvDeleteViaContextMenu(t *testing.T) {
+	app := New(tempWS(t))
+	app.ws.Environments = []model.Environment{
+		{ID: "e1", Name: "Dev", Active: true},
+		{ID: "e2", Name: "Prod", Active: false},
+	}
+	app.page = PageEnvironments
+	app.envSel = 0
+	app.envName = "Dev"
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if err := tt.RightClick("环境:Dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("删除"); err != nil {
+		t.Fatalf("选择删除失败: %v", err)
+	}
+	if app.pendingEnv == nil {
+		t.Fatal("删除环境应先进入确认")
+	}
+	app.deletePendingEnv()
+
+	ws := reopenWS(t, app)
+	if len(ws.Environments) != 1 || ws.Environments[0].Name != "Prod" {
+		t.Fatalf("删除环境未落盘: %+v", ws.Environments)
+	}
+	if app.envName != "无环境" {
+		t.Errorf("删除当前环境后应回到「无环境」: %q", app.envName)
+	}
+	if len(app.envNames) != 2 || app.envNames[1] != "Prod" {
+		t.Errorf("环境下拉未同步: %v", app.envNames)
 	}
 }

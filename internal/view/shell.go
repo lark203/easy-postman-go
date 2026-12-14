@@ -246,6 +246,22 @@ func (a *App) applyEnvironment() {
 
 // confirmDialog 是删除前的确认框；Esc 或「取消」都不执行删除。
 func (a *App) confirmDialog(c *ui.Context) {
+	// 环境删除：与集合同一套确认框，只是待删对象不同。
+	if a.pendingEnv != nil {
+		env := a.pendingEnv
+		title := fmt.Sprintf("删除环境「%s」？", env.Name)
+		msg := "环境变量会一并移除，删除后无法撤销。"
+		switch ui.AlertDialog(c, &a.confirmOpen, title, msg, "取消", "删除") {
+		case 1:
+			a.deletePendingEnv()
+		case ui.AlertDismissed:
+			a.pendingEnv = nil
+		}
+		if !a.confirmOpen {
+			a.pendingEnv = nil
+		}
+		return
+	}
 	if a.pendingDelete == nil {
 		return
 	}
