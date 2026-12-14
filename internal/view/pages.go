@@ -53,38 +53,56 @@ func (a *App) envList(c *ui.Context) {
 	})
 }
 
-// newEnvironment 新建一个空环境；变量值编辑仍走手动保存。
+// newEnvironment 新建一个空环境并立即落盘。
+// ID 用 newID("env")（时间戳），删掉再建也不会撞同一个 ID。
 func (a *App) newEnvironment() {
 	a.ws.Environments = append(a.ws.Environments, model.Environment{
-		ID: fmt.Sprintf("env-%d", len(a.ws.Environments)+1), Name: "新环境",
+		ID: newID("env"), Name: "新环境",
 	})
-	a.envNames = append(a.envNames, "新环境")
+	a.refreshEnvNames()
 	a.envSel = len(a.ws.Environments) - 1
 	a.dirty = true
 	a.persistStructure()
 }
 
+// envRenamed 环境改名后：同步当前环境名与下拉列表，并立即落盘。
+func (a *App) envRenamed(env *model.Environment) {
+	if env.Active {
+		a.envName = env.Name
+	}
+	a.refreshEnvNames()
+	a.persistEnvVars()
+}
+
 // envDetail 上半是当前环境变量，下半是全局变量（T5.1）。
 // 全局变量不依赖选中的环境，切换环境时始终可见、不受影响。
 func (a *App) envDetail(c *ui.Context) {
-	ui.Scroll(c).Grow(1).Justify(ui.Start).Children(func() {
-		ui.Column(c).FillWidth().Gap(12).Padding(12).Children(func() {
+	// 环境变量与全局变量上下分栏，分割线可拖动调整各自高度。
+	ui.SplitVertical(c, &a.envSplit, func() {
+		ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(12).Children(func() {
 			if a.envSel >= 0 && a.envSel < len(a.ws.Environments) {
 				a.envVarsSection(c)
 			} else {
 				ui.Text(c, "选择一个环境查看 / 编辑其变量").FontSize(12).TextColor(c.Theme().TextMuted)
 			}
-			ui.Divider(c)
+		})
+	}, func() {
+		ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(12).Children(func() {
 			a.globalsSection(c)
 		})
-	})
+	}).SplitLimits(ui.SplitLimits{FirstMin: 120, FirstMax: 560}).
+		Label("环境变量分割").Grow(1).MinHeight(0)
 }
 
 func (a *App) envVarsSection(c *ui.Context) {
 	env := &a.ws.Environments[a.envSel]
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, env.Name).FontSize(14).Bold()
+			// 环境名直接可编辑：改名即时写回 environments.json，并同步「当前环境」下拉。
+			if ui.TextInput(c, &env.Name).Label("环境名称").FontSize(14).Width(220).
+				Changed() {
+				a.envRenamed(env)
+			}
 			if ui.Button(c, "设为当前").FontSize(11).Clicked() {
 				a.envName = env.Name
 				a.applyEnvironment()

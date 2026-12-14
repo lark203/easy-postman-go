@@ -63,6 +63,8 @@ type App struct {
 
 	// 环境页
 	envSel int
+	// envSplit 是环境变量 / 全局变量上下分栏的分割线高度（像素）。
+	envSplit float32
 
 	// 树的重命名态：目标节点键、编辑中的文本、是否已获得过焦点
 	renameKey  string
@@ -167,6 +169,7 @@ func New(ws *workspace.Workspace) *App {
 		consoleH:        170,
 		reqPercent:      50,
 		envSel:          0,
+		envSplit:        280,
 		exportTarget:    "选中集合",
 		exportFormat:    "Postman v2.1",
 		historyMethod:   "全部方法",
@@ -215,10 +218,9 @@ func New(ws *workspace.Workspace) *App {
 		}
 	})
 
-	a.envNames = []string{"无环境"}
+	a.refreshEnvNames()
 	a.envName = "无环境"
 	for _, env := range ws.Environments {
-		a.envNames = append(a.envNames, env.Name)
 		if env.Active {
 			a.envName = env.Name
 		}
@@ -519,6 +521,14 @@ func (a *App) persistEnvVars() {
 		}
 	}
 	a.aboutMsg = "已保存到 " + a.ws.Dir
+}
+
+// refreshEnvNames 按当前环境列表重建下拉选项（「无环境」始终在首位）。
+func (a *App) refreshEnvNames() {
+	a.envNames = []string{"无环境"}
+	for _, env := range a.ws.Environments {
+		a.envNames = append(a.envNames, env.Name)
+	}
 }
 
 // activeVariables 按「全局 < 环境 < 集合 < 本次发送临时」合并变量表。
