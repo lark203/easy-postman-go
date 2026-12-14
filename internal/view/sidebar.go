@@ -18,7 +18,7 @@ func (a *App) collectionsPage(c *ui.Context) {
 		return
 	}
 	ui.Split(c, &a.sideW, func() { a.sidebar(c) }, func() { a.workspaceArea(c) }).
-		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Label("主分割").Fill()
+		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Label("主分割").Fill().MinHeight(0)
 }
 
 func (a *App) sidebar(c *ui.Context) {
@@ -32,7 +32,9 @@ func (a *App) sidebar(c *ui.Context) {
 			}
 			ui.SearchField(c, &a.query).Label("搜索框").Grow(1).Placeholder("搜索")
 		})
-		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
+		// MinHeight(0) 是 flex 滚动容器的必需项：否则集合变多时 Scroll 的最小内容高度
+		// 会把整个主分割撑高，进而把底部控制台压缩（实测 170 → 34）。
+		ui.Scroll(c).Grow(1).MinHeight(0).Padding(4).Children(func() {
 			rows := a.flattenNodes()
 			if len(rows) == 0 {
 				ui.Text(c, "没有匹配的集合").FontSize(11).TextColor(t.TextMuted).Padding(10, 8)

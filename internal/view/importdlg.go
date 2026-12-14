@@ -35,7 +35,7 @@ func (a *App) importDialog(c *ui.Context) {
 
 				ui.Column(c).Grow(1).Padding(14, 16).Gap(10).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "把下面任意一种内容粘贴进来，或直接选择文件：").
+						ui.Text(c, "把下面任意一种内容粘贴进来，或直接选择文件（重复内容会自动跳过）：").
 							FontSize(11).TextColor(t.TextMuted).Grow(1)
 						if ui.Button(c, "选择文件…").FontSize(11).Clicked() {
 							a.pickImportFile()
@@ -70,8 +70,10 @@ func (a *App) importDialog(c *ui.Context) {
 				})
 
 				ui.Row(c).Height(56).Padding(0, 14).Gap(10).AlignItems(ui.Center).
-					Justify(ui.End).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).
+					BorderWidth(1, 0, 0, 0).BorderColor(t.Border).
 					Children(func() {
+						ui.Checkbox(c, &a.allowDupImport, "允许重复导入（创建副本）")
+						ui.Spacer(c)
 						if ui.Button(c, "取消").FontSize(12).Clicked() {
 							a.importOpen = false
 						}
@@ -84,6 +86,9 @@ func (a *App) importDialog(c *ui.Context) {
 }
 
 // doImport 解析输入并合并进工作区。
+//
+// 默认按「ID 或内容指纹」判重并跳过，避免同一份文件反复导入产生副本；
+// 勾选「允许重复导入」时恢复建副本行为（仍会换新 ID 防止撞车）。
 func (a *App) doImport() {
 	a.importErr, a.importMsg = "", ""
 	if strings.TrimSpace(a.importText) == "" {
@@ -96,42 +101,97 @@ func (a *App) doImport() {
 		return
 	}
 
-	addedNodes, addedEnvs := 0, 0
-	existing := map[string]bool{}
-	var collect func([]*model.Node)
-	collect = func(ns []*model.Node) {
-		for _, n := range ns {
-			existing[n.ID] = true
-			collect(n.Children)
+	// 已有集合：全树 ID（防撞车）+ 顶层集合内容指纹（判重）。
+	existingIDs := map[string]bool{}
+	a.ws.Walk(func(n *model.Node) {
+		if n != nil {
+			existingIDs[n.ID] = true
+		}
+	})
+	existingFPs := map[string]bool{}
+	for _, n := range a.ws.Collections {
+		if fp := importer.FingerprintNode(n); fp != "" {
+			existingFPs[fp] = true
 		}
 	}
-	collect(a.ws.Collections)
 
+	addedNodes, skippedNodes, changedNodes := 0, 0, 0
+	var skippedColls []string
 	for _, n := range res.Collections {
-		if existing[n.ID] {
-			// 顶层同名/同 ID：换一个 ID 后追加，避免覆盖原集合
-			n.ID = newIDForImport(existing)
+		fp := importer.FingerprintNode(n)
+		if !a.allowDupImport {
+			if existingIDs[n.ID] || (fp != "" && existingFPs[fp]) {
+				skippedNodes++
+				skippedColls = append(skippedColls, nodeDisplayName(n))
+				if fp != "" && !existingFPs[fp] {
+					changedNodes++ // 同 ID 但内容变了
+				}
+				continue
+			}
 		}
-		existing[n.ID] = true
+		if existingIDs[n.ID] {
+			n.ID = newIDForImport(existingIDs)
+		}
+		existingIDs[n.ID] = true
+		if fp != "" {
+			existingFPs[fp] = true
+		}
 		a.ws.Collections = append(a.ws.Collections, n)
 		addedNodes++
 	}
 
+	// 已有环境：ID + 「名称 → 指纹」。
+	existingEnvIDs := map[string]bool{}
+	envFPByName := map[string]string{}
 	envNames := map[string]bool{}
 	for _, e := range a.ws.Environments {
+		existingEnvIDs[e.ID] = true
+		envFPByName[e.Name] = importer.FingerprintEnvironment(e)
 		envNames[e.Name] = true
 	}
+
+	addedEnvs, skippedEnvs, conflictEnvs := 0, 0, 0
 	for _, e := range res.Environments {
-		if envNames[e.Name] {
-			e.Name = e.Name + "（导入）"
+		fp := importer.FingerprintEnvironment(e)
+		if !a.allowDupImport {
+			if existingEnvIDs[e.ID] {
+				skippedEnvs++
+				continue
+			}
+			if oldFP, ok := envFPByName[e.Name]; ok {
+				skippedEnvs++
+				if oldFP != fp {
+					conflictEnvs++ // 同名但变量不同
+				}
+				continue
+			}
 		}
-		envNames[e.Name] = true
+		if existingEnvIDs[e.ID] || envNames[e.Name] {
+			e.Name = uniqueEnvName(e.Name, envNames)
+		}
 		e.Active = false // 不抢占当前环境
+		existingEnvIDs[e.ID] = true
+		envNames[e.Name] = true
+		envFPByName[e.Name] = fp
 		a.ws.Environments = append(a.ws.Environments, e)
 		addedEnvs++
 	}
 
 	if addedNodes == 0 && addedEnvs == 0 {
+		if skippedNodes > 0 || skippedEnvs > 0 {
+			// 全部重复不算导入失败：保留弹窗，让用户看到跳过明细。
+			a.importMsg = "没有新内容：已跳过重复 " + skipSummary(skippedNodes, skippedEnvs)
+			if s := namesPreview(skippedColls); s != "" {
+				a.importMsg += "（" + s + "）"
+			}
+			if changedNodes > 0 {
+				a.importMsg += "；其中 " + itoa(changedNodes) + " 个集合内容有变化，如需更新请先删除原集合"
+			}
+			if conflictEnvs > 0 {
+				a.importMsg += "；其中 " + itoa(conflictEnvs) + " 个环境同名但内容不同，如需更新请先删除原环境"
+			}
+			return
+		}
 		a.importErr = "没有可导入的集合或环境"
 		return
 	}
@@ -148,6 +208,18 @@ func (a *App) doImport() {
 	if addedEnvs > 0 {
 		msg += " · 环境 " + itoa(addedEnvs)
 	}
+	if skippedNodes > 0 {
+		msg += " · 跳过重复集合 " + itoa(skippedNodes)
+	}
+	if skippedEnvs > 0 {
+		msg += " · 跳过重复环境 " + itoa(skippedEnvs)
+	}
+	if changedNodes > 0 {
+		msg += "（" + itoa(changedNodes) + " 个集合内容有变化，如需更新请先删除原集合）"
+	}
+	if conflictEnvs > 0 {
+		msg += "（" + itoa(conflictEnvs) + " 个环境同名但内容不同，如需更新请先删除原环境）"
+	}
 	if len(res.Warnings) > 0 {
 		msg += "（" + itoa(len(res.Warnings)) + " 条提示）"
 		if tab := a.Cur(); tab != nil {
@@ -159,6 +231,58 @@ func (a *App) doImport() {
 	a.importMsg = msg + "，已写入工作区"
 	a.importText = ""
 	a.importOpen = false
+}
+
+// nodeDisplayName 取节点显示名（集合用 Name，请求用 Data.Name）。
+func nodeDisplayName(n *model.Node) string {
+	if n == nil {
+		return ""
+	}
+	if n.IsRequest() && n.Data != nil && n.Data.Name != "" {
+		return n.Data.Name
+	}
+	return n.Name
+}
+
+// uniqueEnvName 在已有名称集合里找一个不冲突的环境名。
+func uniqueEnvName(name string, used map[string]bool) string {
+	if !used[name] {
+		return name
+	}
+	base := name + "（导入）"
+	if !used[base] {
+		return base
+	}
+	for i := 2; ; i++ {
+		candidate := base + "·" + itoa(i)
+		if !used[candidate] {
+			return candidate
+		}
+	}
+}
+
+func skipSummary(nodes, envs int) string {
+	var parts []string
+	if nodes > 0 {
+		parts = append(parts, "集合 "+itoa(nodes))
+	}
+	if envs > 0 {
+		parts = append(parts, "环境 "+itoa(envs))
+	}
+	return strings.Join(parts, "、")
+}
+
+// namesPreview 最多列 3 个名称，超出用「等」。
+func namesPreview(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	const max = 3
+	out := strings.Join(names[:min(len(names), max)], "、")
+	if len(names) > max {
+		out += " 等"
+	}
+	return out
 }
 
 // newIDForImport 生成一个不与 existing 冲突的 ID

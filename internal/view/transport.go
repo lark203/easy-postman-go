@@ -72,12 +72,14 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 	go func() {
 		res, err := httpx.Send(context.Background(), req, vars, opts)
 		a.uiUpdate(func() {
-			tab.Sending = false
 			if err != nil {
 				tab.RespErr = err.Error()
 				tab.Log = append(tab.Log, fmt.Sprintf("失败 %s %s · %s", req.Method, req.URL, err.Error()))
 				// 失败也要留痕：status=0 + 错误摘要，否则历史会「报喜不报忧」。
 				a.recordHistory(started, req, 0, time.Since(started), 0, err.Error(), "")
+				// 结束标志放在状态写完之后：测试与界面看到 Sending=false 时，
+				// Resp / Log / Tests / 历史必然已经完整（否则会读到半成品）。
+				tab.Sending = false
 				return
 			}
 			tab.Resp = res
@@ -85,6 +87,7 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 			tab.Log = append(tab.Log, fmt.Sprintf("%s %s → %d · %s", req.Method, req.URL, res.Status, res.Duration.Round(time.Millisecond)))
 			a.runPostScript(tab, req.Postscript, vars, res)
 			a.recordHistory(started, req, res.Status, res.Duration, len(res.Body), "", res.Headers.Get("Content-Type"))
+			tab.Sending = false
 		})
 	}()
 }
@@ -110,10 +113,10 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 			})
 		})
 		a.uiUpdate(func() {
-			tab.Sending = false
 			if err != nil && !strings.Contains(err.Error(), "context deadline exceeded") && err != context.Canceled {
 				tab.RespErr = err.Error()
 				a.recordHistory(started, req, 0, time.Since(started), sb.Len(), err.Error(), "text/event-stream")
+				tab.Sending = false
 				return
 			}
 			if sb.Len() > 0 {
@@ -122,6 +125,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 			}
 			// SSE 正常结束（含首包）记一条 200；超时视为正常收流结束，不记为失败。
 			a.recordHistory(started, req, 200, time.Since(started), sb.Len(), "", "text/event-stream")
+			tab.Sending = false
 		})
 	}()
 }
@@ -138,10 +142,10 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 		conn, err := httpx.DialWS(ctx, req, vars, opts)
 		if err != nil {
 			a.uiUpdate(func() {
-				tab.Sending = false
 				tab.RespErr = err.Error()
 				tab.Log = append(tab.Log, "WebSocket 连接失败："+err.Error())
 				a.recordHistory(started, req, 0, time.Since(started), 0, err.Error(), "")
+				tab.Sending = false
 			})
 			return
 		}
@@ -162,9 +166,9 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 			msg, err := conn.Read(ctx)
 			if err != nil {
 				a.uiUpdate(func() {
-					tab.Sending = false
 					tab.Log = append(tab.Log, "WebSocket 已断开："+err.Error())
 					a.recordHistory(started, req, 101, time.Since(started), 0, "", "")
+					tab.Sending = false
 				})
 				return
 			}

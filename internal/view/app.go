@@ -95,6 +95,8 @@ type App struct {
 	importText string
 	importMsg  string
 	importErr  string
+	// allowDupImport 勾选后跳过「重复校验」，按原行为创建副本。
+	allowDupImport bool
 	// 导出弹窗：目标 / 格式 / 生成结果 / 落盘文件名 / 提示
 	exportOpen   bool
 	exportTarget string
