@@ -14,11 +14,21 @@ import (
 )
 
 func TestServeHandshakeAndTools(t *testing.T) {
+	// 演示工作区已从仓库移除，这里用临时目录 + 内置 fixture。
+	dir := t.TempDir()
+	fixture := `[{"type":"group","id":"demo","name":"示例集合","children":[
+		{"type":"request","data":{"id":"demo-get","name":"GET 查询参数","method":"GET","url":"https://x.test/get"}}]}]`
+	if err := os.WriteFile(filepath.Join(dir, "collections.json"), []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "environments.json"), []byte("[]"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	input := strings.Join([]string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_requests","arguments":{"workspace":"../../testdata/demo-workspace"}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_requests","arguments":{"workspace":` + strconv.Quote(dir) + `}}}`,
 	}, "\n")
 
 	var out strings.Builder

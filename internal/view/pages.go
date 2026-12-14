@@ -98,11 +98,13 @@ func (a *App) envVarsSection(c *ui.Context) {
 			if ui.Button(c, "添加一行").FontSize(11).Label("环境变量添加一行").Clicked() {
 				env.Variables = append(env.Variables, model.KV{Enabled: true})
 				a.dirty = true
+				a.persistEnvVars()
 			}
 		})
-		if del := a.kvTable(c, &env.Variables, 220); del >= 0 {
+		if del := a.kvTable(c, &env.Variables, 220, a.persistEnvVars); del >= 0 {
 			env.Variables = append(env.Variables[:del], env.Variables[del+1:]...)
 			a.dirty = true
+			a.persistEnvVars()
 		}
 	})
 }
@@ -117,14 +119,16 @@ func (a *App) globalsSection(c *ui.Context) {
 			if ui.Button(c, "添加一行").FontSize(11).Label("全局变量添加一行").Clicked() {
 				a.gvars = append(a.gvars, model.KV{Enabled: true})
 				a.dirty = true
+				a.persistEnvVars()
 			}
 		})
 		if a.gWarn != "" {
 			ui.Text(c, a.gWarn).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
-		if del := a.kvTable(c, &a.gvars, 220); del >= 0 {
+		if del := a.kvTable(c, &a.gvars, 220, a.persistEnvVars); del >= 0 {
 			a.gvars = append(a.gvars[:del], a.gvars[del+1:]...)
 			a.dirty = true
+			a.persistEnvVars()
 		}
 	})
 }

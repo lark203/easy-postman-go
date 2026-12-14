@@ -2,8 +2,8 @@
 //
 // 两种运行方式：
 //
-//	go run . -workspace testdata/demo-workspace        # 图形界面
-//	go run . -workspace testdata/demo-workspace -send https://httpbingo.org/get
+//	go run .                                     # 图形界面（默认用户数据目录）
+//	go run . -send https://httpbingo.org/get     # 无界面冒烟
 //
 // 后者用于无界面冒烟：不建窗口，直接跑一次请求并打印结果，便于 CI 与本地验证。
 package main

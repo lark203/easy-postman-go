@@ -64,12 +64,12 @@
 git clone https://github.com/lark203/easy-postman-go.git
 cd easy-postman-go
 
-# 直接运行（自带演示工作区）
-go run . -workspace testdata/demo-workspace
+# 直接运行（首次自动创建用户数据目录下的工作区）
+go run .
 
 # 编译成单文件（当前平台）
 go build -o easypostman .
-./easypostman -workspace testdata/demo-workspace
+./easypostman
 ```
 
 打包（生成可执行文件与 Windows 安装包）：
@@ -82,13 +82,13 @@ go tool mygo build
 
 ```bash
 # 按工作区里保存的请求执行（完整变量作用域 + 集合继承 + 前后置脚本）
-go run . -workspace testdata/demo-workspace -run demo-get
+go run . -workspace ./my-workspace -run <请求ID>
 
 # 直接发一个 URL
-go run . -workspace testdata/demo-workspace -send https://httpbingo.org/get
+go run . -send https://httpbingo.org/get
 
 # 以 MCP stdio 服务运行
-go run . -workspace testdata/demo-workspace -mcp
+go run . -mcp
 ```
 
 ### 工作区
@@ -108,7 +108,7 @@ my-workspace/
 
 不带 `-workspace` 时默认使用用户数据目录（Windows `%APPDATA%\EasyPostman\workspace`，
 macOS `~/Library/Application Support/EasyPostman/workspace`，Linux `~/.config/EasyPostman/workspace`），
-首次启动自动创建；从源码运行时会把 `testdata/demo-workspace` 的数据复制一份过去。
+首次启动自动创建空工作区（仓库不再附带演示数据）。
 旧版本留在工作区根目录的 history / cookies / globals 会在首次打开时自动迁移到 `.easypostman/`。
 
 也可以直接指向原版 EasyPostman 的工作区（字段一一对应）。集合 / 文件夹节点支持 `headers` 公共请求头、`variables` 集合变量与 `prescript` / `postscript`，子请求发送时自动继承。
@@ -164,7 +164,6 @@ internal/view           MyGo 原生界面
   ├─ rightbar.go        右侧功能栏（代码片段 / 请求概览）
   ├─ dialogs.go         设置与 Cookie 弹窗
   └─ widgets.go         通用控件（表格、编辑器、按钮、变量高亮）
-testdata/demo-workspace 演示工作区
 docs/                   可行性分析、迭代变更文档、界面截图
 ```
 

@@ -505,6 +505,22 @@ func (a *App) persistStructure() {
 	a.aboutMsg = "已保存到 " + a.ws.Dir
 }
 
+// persistEnvVars 环境变量 / 全局变量编辑后立即落盘。
+// 只写 environments.json 与 globals.json，不重写 collections.json。
+func (a *App) persistEnvVars() {
+	if err := a.ws.SaveEnvironments(); err != nil {
+		a.aboutMsg = "环境保存失败：" + err.Error()
+		return
+	}
+	if a.gstore != nil {
+		if err := a.gstore.Replace(a.gvars); err != nil {
+			a.aboutMsg = "全局变量保存失败：" + err.Error()
+			return
+		}
+	}
+	a.aboutMsg = "已保存到 " + a.ws.Dir
+}
+
 // activeVariables 按「全局 < 环境 < 集合 < 本次发送临时」合并变量表。
 //
 // 临时变量由前置脚本在 send 里写进返回的 map，天然处于最高优先级；

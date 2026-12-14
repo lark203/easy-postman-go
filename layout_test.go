@@ -311,18 +311,81 @@ func TestDeleteRequestNeedsConfirm(t *testing.T) {
 	}
 }
 
-// tempWorkspace 把 testdata 的工作区复制到临时目录再打开。
-// 测试会创建/改名/删除节点，绝不能直接写在仓库的 fixture 上。
+// demoCollectionsJSON / demoEnvironmentsJSON 是演示工作区的内置副本。
+// 原先放在 testdata/demo-workspace，该目录已从仓库移除；测试改为自带 fixture，
+// 不再依赖仓库目录（也避免测试写脏仓库）。
+const demoCollectionsJSON = `[
+    {
+        "type": "group",
+        "id": "demo-collection",
+        "name": "示例集合",
+        "description": "演示工作区，格式与 EasyPostman 完全一致。",
+        "children": [
+            {
+                "type": "group",
+                "id": "demo-basic",
+                "name": "基础请求",
+                "children": [
+                    {
+                        "type": "request",
+                        "data": {
+                            "id": "demo-get",
+                            "name": "GET 查询参数",
+                            "method": "GET",
+                            "url": "{{baseUrl}}/get",
+                            "headersList": [
+                                {"enabled": true, "key": "Accept", "value": "application/json"}
+                            ],
+                            "paramsList": [
+                                {"enabled": true, "key": "source", "value": "easy-postman-go"}
+                            ],
+                            "bodyType": "none",
+                            "postscript": "pm.test('status is 200', function () { pm.response.to.have.status(200); });"
+                        }
+                    },
+                    {
+                        "type": "request",
+                        "data": {
+                            "id": "demo-post",
+                            "name": "POST JSON",
+                            "method": "POST",
+                            "url": "{{baseUrl}}/post",
+                            "headersList": [
+                                {"enabled": true, "key": "Content-Type", "value": "application/json"}
+                            ],
+                            "bodyType": "raw",
+                            "body": "{\n    \"hello\": \"world\"\n}"
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+]`
+
+const demoEnvironmentsJSON = `[
+    {
+        "id": "demo-env",
+        "name": "演示环境",
+        "active": true,
+        "variableList": [
+            {"enabled": true, "key": "baseUrl", "value": "https://httpbingo.org"},
+            {"enabled": true, "key": "token", "value": ""}
+        ]
+    }
+]`
+
+// tempWorkspace 用内置 fixture 造一个临时工作区。
+// 测试会创建/改名/删除节点，绝不能直接写在仓库里。
 func tempWorkspace(t *testing.T) *workspace.Workspace {
 	t.Helper()
 	dst := t.TempDir()
-	for _, name := range []string{"collections.json", "environments.json"} {
-		src := filepath.Join("testdata", "demo-workspace", name)
-		buf, err := os.ReadFile(src)
-		if err != nil {
-			t.Fatalf("读取 %s 失败: %v", src, err)
-		}
-		if err := os.WriteFile(filepath.Join(dst, name), buf, 0o644); err != nil {
+	files := map[string]string{
+		"collections.json":  demoCollectionsJSON,
+		"environments.json": demoEnvironmentsJSON,
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dst, name), []byte(body), 0o644); err != nil {
 			t.Fatalf("写入临时工作区失败: %v", err)
 		}
 	}

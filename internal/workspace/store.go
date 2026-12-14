@@ -83,6 +83,16 @@ func (w *Workspace) Save() error {
 	return writeJSON(filepath.Join(w.Dir, environmentsFile), w.Environments)
 }
 
+// SaveEnvironments 只写 environments.json。
+// 环境变量编辑是按键级高频操作，不能每次都重写可能很大的 collections.json。
+func (w *Workspace) SaveEnvironments() error {
+	if len(w.Environments) == 0 {
+		return nil
+	}
+	model.NormalizeForSave(nil, w.Environments)
+	return writeJSON(filepath.Join(w.Dir, environmentsFile), w.Environments)
+}
+
 func writeJSON(path string, v any) error {
 	buf, err := json.MarshalIndent(v, "", "    ")
 	if err != nil {

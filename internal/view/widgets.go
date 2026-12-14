@@ -56,8 +56,16 @@ func sectionTitle(c *ui.Context, text string) {
 // kvTable 渲染「键 / 值 / 说明」三列表格，返回被请求删除的行号（-1 表示没有）。
 //
 // 删除必须延后到表格构建完成之后：构建过程中改切片会让后续行越界。
-func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
+// onChange 为可选回调：任一单元格编辑后触发，供环境/全局变量即时落盘。
+func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32, onChange ...func()) int {
 	pending := -1
+	changed := func() {
+		for _, fn := range onChange {
+			if fn != nil {
+				fn()
+			}
+		}
+	}
 	cols := []ui.TableColumn{
 		{Title: " ", Width: 30},
 		{Title: "键", Width: 200},
@@ -71,20 +79,30 @@ func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32) int {
 		key := fmt.Sprintf("kv-%d-%d", row, col)
 		switch col {
 		case 0:
-			ui.Checkbox(c.Key(key+"-cb"), &kv.Enabled, "")
+			if ui.Checkbox(c.Key(key+"-cb"), &kv.Enabled, "").Changed() {
+				changed()
+			}
 		case 1:
 			ui.Row(c.Key(key + "-kbox")).FillWidth().Children(func() {
-				ui.TextInput(c.Key(key+"-k"), &kv.Key).FontSize(12).Fill()
+				if ui.TextInput(c.Key(key+"-k"), &kv.Key).FontSize(12).Fill().Changed() {
+					changed()
+				}
 			})
 		case 2:
 			ui.Row(c.Key(key + "-vbox")).FillWidth().Label("单元格值").Children(func() {
 				v := ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12).Fill()
+				if v.Changed() {
+					changed()
+				}
 				v.TextRanges(varRanges(kv.Value, varColor(a.darkMode))...)
 			})
 		case 3:
 			ui.Row(c.Key(key + "-dbox")).FillWidth().Children(func() {
 				d := ui.TextInput(c.Key(key+"-d"), &kv.Description).FontSize(12).
 					TextColor(c.Theme().TextMuted).Fill()
+				if d.Changed() {
+					changed()
+				}
 				d.TextRanges(varRanges(kv.Description, varColor(a.darkMode))...)
 			})
 		case 4:
