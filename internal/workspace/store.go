@@ -54,6 +54,22 @@ func Open(dir string) (*Workspace, error) {
 	return ws, nil
 }
 
+// Ensure 保证目录存在且含 collections.json；缺失时创建空工作区。
+// 返回 created=true 表示这是新建的工作区（供首次启动决定是否复制演示数据）。
+func Ensure(dir string) (created bool, err error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false, err
+	}
+	p := filepath.Join(dir, collectionsFile)
+	if _, statErr := os.Stat(p); statErr == nil {
+		return false, nil
+	}
+	if err := os.WriteFile(p, []byte("[]\n"), 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // Save 原子写回 collections.json 与 environments.json（4 空格缩进，UTF-8）。
 func (w *Workspace) Save() error {
 	// 与原版保持 1:1：固定列表字段不能写成 null。

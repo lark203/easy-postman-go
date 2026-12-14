@@ -17,7 +17,21 @@ import (
 
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/storefile"
 )
+
+// writeStoreFile 把内容写到运行时文件的新位置（.easypostman/ 下），自动建目录。
+func writeStoreFile(t *testing.T, dir, name string, data []byte) string {
+	t.Helper()
+	path := storefile.Path(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func mustURL(t *testing.T, raw string) *url.URL {
 	t.Helper()
@@ -78,7 +92,7 @@ func TestSetCookiesPersistsAndReload(t *testing.T) {
 		t.Errorf("应按 path 长度降序，实际首位 %q", list)
 	}
 
-	raw, err := os.ReadFile(filepath.Join(dir, FileName))
+	raw, err := os.ReadFile(storefile.Path(dir, FileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +117,7 @@ func TestSetCookiesPersistsAndReload(t *testing.T) {
 	if got := strings.Join(names(t, re, u), ","); !strings.Contains(got, "sid") {
 		t.Errorf("重启后未恢复 Cookie: %q", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, FileName+".tmp")); !os.IsNotExist(err) {
+	if _, err := os.Stat(storefile.Path(dir, FileName+".tmp")); !os.IsNotExist(err) {
 		t.Error("写盘后残留 .tmp 文件")
 	}
 }
@@ -116,7 +130,7 @@ func TestSessionCookieNotPersisted(t *testing.T) {
 	if s.Len() != 2 {
 		t.Errorf("内存中应有 2 条，实际 %d", s.Len())
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, FileName))
+	raw, err := os.ReadFile(storefile.Path(dir, FileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,9 +261,7 @@ func TestManualAddDeleteClear(t *testing.T) {
 // 文件损坏时回退空列表并另存现场，不阻断启动。
 func TestCorruptFileFallback(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(`[ 坏掉`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeStoreFile(t, dir, FileName, []byte(`[ 坏掉`))
 	s, err := Open(dir)
 	if err != nil {
 		t.Fatalf("损坏文件不应导致启动失败: %v", err)
@@ -257,7 +269,7 @@ func TestCorruptFileFallback(t *testing.T) {
 	if s.Len() != 0 || s.Warning() == "" {
 		t.Errorf("应回退空列表并给出提示: len=%d warn=%q", s.Len(), s.Warning())
 	}
-	if _, err := os.Stat(filepath.Join(dir, FileName+".corrupt")); err != nil {
+	if _, err := os.Stat(storefile.Path(dir, FileName+".corrupt")); err != nil {
 		t.Error("原损坏文件未另存")
 	}
 }

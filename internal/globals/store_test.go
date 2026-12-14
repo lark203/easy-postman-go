@@ -7,7 +7,21 @@ import (
 	"testing"
 
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/storefile"
 )
+
+// writeStoreFile 把内容写到运行时文件的新位置（.easypostman/ 下），自动建目录。
+func writeStoreFile(t *testing.T, dir, name string, data []byte) string {
+	t.Helper()
+	path := storefile.Path(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func TestOpenMissingFile(t *testing.T) {
 	s, err := Open(t.TempDir())
@@ -29,7 +43,7 @@ func TestReplaceAndReopen(t *testing.T) {
 	if err := s.Replace(want); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, globalsFile+".tmp")); !os.IsNotExist(err) {
+	if _, err := os.Stat(storefile.Path(dir, globalsFile+".tmp")); !os.IsNotExist(err) {
 		t.Error("原子写后不应残留 .tmp")
 	}
 
@@ -52,10 +66,8 @@ func TestReplaceAndReopen(t *testing.T) {
 // 兼容 {"variables":[...]} 写法（有些工具会这么导出）。
 func TestOpenObjectShape(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, globalsFile)
-	if err := os.WriteFile(path, []byte(`{"variables":[{"enabled":true,"key":"g","value":"v","description":""}]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeStoreFile(t, dir, globalsFile,
+		[]byte(`{"variables":[{"enabled":true,"key":"g","value":"v","description":""}]}`))
 	s, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -67,10 +79,7 @@ func TestOpenObjectShape(t *testing.T) {
 
 func TestOpenCorruptFallsBack(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, globalsFile)
-	if err := os.WriteFile(path, []byte(`{not json`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	path := writeStoreFile(t, dir, globalsFile, []byte(`{not json`))
 	s, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)

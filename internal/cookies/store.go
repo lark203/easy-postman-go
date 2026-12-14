@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"easy-postman-go/internal/storefile"
 )
 
 // FileName 是工作区里的 Cookie 文件名。
@@ -46,7 +48,7 @@ type Store struct {
 
 // Open 加载 cookies.json。缺失或损坏都不阻断启动，损坏时另存现场。
 func Open(dir string) (*Store, error) {
-	s := &Store{path: filepath.Join(dir, FileName)}
+	s := &Store{path: storefile.Ensure(dir, FileName)}
 	raw, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil

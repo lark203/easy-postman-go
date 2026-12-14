@@ -10,3 +10,10 @@ mygo_windows_*.syso
 /.shot*.png
 /.crop*.png
 /.verify-app.exe
+
+# 工作区运行时文件（history / cookies / globals）统一收在 .easypostman/ 下
+.easypostman/
+# 旧版本遗留在工作区根目录的运行时文件
+testdata/demo-workspace/history.json
+testdata/demo-workspace/cookies.json
+testdata/demo-workspace/globals.json

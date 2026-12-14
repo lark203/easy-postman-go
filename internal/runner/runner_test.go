@@ -9,6 +9,7 @@ import (
 
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/storefile"
 	"easy-postman-go/internal/workspace"
 )
 
@@ -19,7 +20,11 @@ func fixture(t *testing.T) (*workspace.Workspace, *model.Request, *model.Node) {
 	globalsJSON := `[{"enabled":true,"key":"shared","value":"global"},` +
 		`{"enabled":true,"key":"gOnly","value":"G"},` +
 		`{"enabled":false,"key":"off","value":"no"}]`
-	if err := os.WriteFile(filepath.Join(dir, "globals.json"), []byte(globalsJSON), 0o644); err != nil {
+	globalsPath := storefile.Path(dir, "globals.json")
+	if err := os.MkdirAll(filepath.Dir(globalsPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(globalsPath, []byte(globalsJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	req := &model.Request{ID: "r1", Name: "子请求", Method: "GET",
@@ -77,7 +82,11 @@ func TestScopePriority(t *testing.T) {
 
 func TestScopeCorruptGlobals(t *testing.T) {
 	ws, req, _ := fixture(t)
-	if err := os.WriteFile(filepath.Join(ws.Dir, "globals.json"), []byte("{broken"), 0o644); err != nil {
+	brokenPath := storefile.Path(ws.Dir, "globals.json")
+	if err := os.MkdirAll(filepath.Dir(brokenPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(brokenPath, []byte("{broken"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	scope, logs := Scope(ws, req.ID)
@@ -87,7 +96,7 @@ func TestScopeCorruptGlobals(t *testing.T) {
 	if len(logs) == 0 || !strings.Contains(strings.Join(logs, "\n"), "损坏") {
 		t.Errorf("损坏应给出警告: %v", logs)
 	}
-	if _, err := os.Stat(filepath.Join(ws.Dir, "globals.json.corrupt")); err != nil {
+	if _, err := os.Stat(brokenPath + ".corrupt"); err != nil {
 		t.Error("损坏文件应另存 .corrupt")
 	}
 }

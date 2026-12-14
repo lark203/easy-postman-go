@@ -93,18 +93,25 @@ go run . -workspace testdata/demo-workspace -mcp
 
 ### 工作区
 
-工作区就是一个目录，`collections.json` 必需，其余文件可选或自动生成：
+工作区就是一个目录，`collections.json` 必需，其余可选。运行时文件收在 `.easypostman/` 子目录，
+工作区根保持与原版一致：
 
 ```
 my-workspace/
-├── collections.json    # 集合与请求（与原版 EasyPostman 兼容）
-├── environments.json   # 环境与变量
-├── globals.json        # 全局变量（对所有环境生效）
-├── history.json        # 请求历史（自动落盘）
-└── cookies.json        # 持久化 Cookie（自动落盘）
+├── collections.json          # 集合与请求（与原版 EasyPostman 兼容）
+├── environments.json         # 环境与变量
+└── .easypostman/             # 运行时数据（Go 版新增，可整体 gitignore）
+    ├── globals.json          # 全局变量
+    ├── history.json          # 请求历史
+    └── cookies.json          # 持久化 Cookie
 ```
 
-工作区目录必须已存在 `collections.json`；也可以直接指向原版 EasyPostman 的工作区（字段一一对应）。集合 / 文件夹节点支持 `headers` 公共请求头、`variables` 集合变量与 `prescript` / `postscript`，子请求发送时自动继承。
+不带 `-workspace` 时默认使用用户数据目录（Windows `%APPDATA%\EasyPostman\workspace`，
+macOS `~/Library/Application Support/EasyPostman/workspace`，Linux `~/.config/EasyPostman/workspace`），
+首次启动自动创建；从源码运行时会把 `testdata/demo-workspace` 的数据复制一份过去。
+旧版本留在工作区根目录的 history / cookies / globals 会在首次打开时自动迁移到 `.easypostman/`。
+
+也可以直接指向原版 EasyPostman 的工作区（字段一一对应）。集合 / 文件夹节点支持 `headers` 公共请求头、`variables` 集合变量与 `prescript` / `postscript`，子请求发送时自动继承。
 
 ## 交互速查
 

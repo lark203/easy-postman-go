@@ -8,7 +8,22 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"easy-postman-go/internal/storefile"
 )
+
+// writeStoreFile 把内容写到运行时文件的新位置（.easypostman/ 下），自动建目录。
+func writeStoreFile(t *testing.T, dir, name string, data []byte) string {
+	t.Helper()
+	path := storefile.Path(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func openTest(t *testing.T, cap int) *Store {
 	t.Helper()
@@ -57,11 +72,11 @@ func TestAppendPersistsAcrossReopen(t *testing.T) {
 	}
 
 	// 原子写不应留下临时文件。
-	if _, err := os.Stat(filepath.Join(dir, FileName+".tmp")); !os.IsNotExist(err) {
+	if _, err := os.Stat(storefile.Path(dir, FileName+".tmp")); !os.IsNotExist(err) {
 		t.Error("写盘后残留 .tmp 文件")
 	}
-	// 落盘结构带 cap 与 entries。
-	raw, _ := os.ReadFile(filepath.Join(dir, FileName))
+	// 落盘结构带 cap 与 entries（运行时文件在 .easypostman/ 下）。
+	raw, _ := os.ReadFile(storefile.Path(dir, FileName))
 	var f file
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatalf("落盘不是合法 JSON: %v", err)
@@ -156,10 +171,7 @@ func TestSetCapTakesEffectImmediately(t *testing.T) {
 // 文件损坏不影响启动：回退空列表、给出提示、原文件另存、随后可正常写入。
 func TestCorruptFileFallback(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, FileName)
-	if err := os.WriteFile(path, []byte(`{"entries": [ 坏掉了`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	path := writeStoreFile(t, dir, FileName, []byte(`{"entries": [ 坏掉了`))
 	s, err := Open(dir, DefaultCap)
 	if err != nil {
 		t.Fatalf("损坏文件不应导致启动失败: %v", err)
@@ -186,9 +198,7 @@ func TestCorruptFileFallback(t *testing.T) {
 func TestOpenAcceptsPlainArray(t *testing.T) {
 	dir := t.TempDir()
 	raw := `[{"id":"a","time":"2026-01-01T00:00:00Z","method":"GET","url":"https://x.test","status":200}]`
-	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(raw), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeStoreFile(t, dir, FileName, []byte(raw))
 	s, err := Open(dir, DefaultCap)
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +231,8 @@ func TestDeleteAndClear(t *testing.T) {
 	if s.Len() != 0 {
 		t.Errorf("清空后条数 = %d", s.Len())
 	}
-	re, _ := Open(filepath.Dir(s.Path()), DefaultCap)
+	// s.Path() 是 <工作区>/.easypostman/history.json，向上两级才是工作区根。
+	re, _ := Open(filepath.Dir(filepath.Dir(s.Path())), DefaultCap)
 	if re.Len() != 0 {
 		t.Error("清空未落盘")
 	}

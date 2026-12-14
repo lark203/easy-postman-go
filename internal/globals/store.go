@@ -9,10 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/storefile"
 )
 
 const globalsFile = "globals.json"
@@ -27,7 +27,7 @@ type Store struct {
 
 // Open 加载 globals.json。兼容纯数组与 {"variables":[...]} 两种写法。
 func Open(dir string) (*Store, error) {
-	s := &Store{path: filepath.Join(dir, globalsFile)}
+	s := &Store{path: storefile.Ensure(dir, globalsFile)}
 	raw, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil

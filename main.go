@@ -16,6 +16,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -35,7 +36,7 @@ var appIconPNG []byte
 
 func main() {
 	var (
-		dir     = flag.String("workspace", "testdata/demo-workspace", "工作区目录（含 collections.json）")
+		dir     = flag.String("workspace", "", "工作区目录（默认用户数据目录；开发时可传 testdata/demo-workspace）")
 		sendTo  = flag.String("send", "", "无界面模式：发送该 URL 并打印结果")
 		method  = flag.String("method", "GET", "无界面模式的 HTTP 方法")
 		body    = flag.String("body", "", "无界面模式的请求体")
@@ -44,7 +45,21 @@ func main() {
 	)
 	flag.Parse()
 
-	ws, err := workspace.Open(*dir)
+	// 不带 -workspace 时用用户数据目录，避免把运行数据写进仓库的 testdata。
+	wsDir := *dir
+	if wsDir == "" {
+		wsDir = defaultWorkspaceDir()
+	}
+	created, err := workspace.Ensure(wsDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "准备工作区失败:", err)
+		os.Exit(1)
+	}
+	if created {
+		seedDemoWorkspace(wsDir)
+	}
+
+	ws, err := workspace.Open(wsDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "打开工作区失败:", err)
 		os.Exit(1)
@@ -52,7 +67,7 @@ func main() {
 
 	// MCP 模式：标准输入输出上跑 JSON-RPC，不建窗口。
 	if *mcpMode {
-		srv := &mcp.Server{DefaultWorkspace: *dir}
+		srv := &mcp.Server{DefaultWorkspace: wsDir}
 		if err := srv.Serve(os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "MCP 服务退出:", err)
 			os.Exit(1)
@@ -131,6 +146,36 @@ func main() {
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// defaultWorkspaceDir 返回不带 -workspace 时的默认工作区目录。
+// 放在用户数据目录下，避免运行时数据写进源码仓库（尤其是 testdata/）。
+func defaultWorkspaceDir() string {
+	if base, err := os.UserConfigDir(); err == nil && base != "" {
+		return filepath.Join(base, "EasyPostman", "workspace")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return "easypostman-workspace"
+	}
+	return filepath.Join(home, ".easypostman", "workspace")
+}
+
+// seedDemoWorkspace 首次启动时若仓库里带演示工作区，复制一份到用户目录，
+// 让从源码运行的人一打开就有数据；发布版没有 testdata，直接跳过。
+// 只复制 collections / environments，运行时文件（history 等）不搬。
+func seedDemoWorkspace(dst string) {
+	src := filepath.Join("testdata", "demo-workspace")
+	for _, name := range []string{"collections.json", "environments.json"} {
+		data, err := os.ReadFile(filepath.Join(src, name))
+		if err != nil {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dst, name), data, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "复制演示工作区失败:", err)
+			return
+		}
 	}
 }
 

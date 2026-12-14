@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"easy-postman-go/internal/storefile"
 )
 
 // FileName 是工作区里的历史文件名。
@@ -68,7 +70,7 @@ func Open(dir string, defaultCap int) (*Store, error) {
 	if defaultCap <= 0 {
 		defaultCap = DefaultCap
 	}
-	s := &Store{path: filepath.Join(dir, FileName), cap: defaultCap}
+	s := &Store{path: storefile.Ensure(dir, FileName), cap: defaultCap}
 
 	raw, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
