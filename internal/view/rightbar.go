@@ -123,6 +123,7 @@ func (a *App) infoPanel(c *ui.Context) {
 		{"请求头", fmt.Sprintf("%d 条", len(tab.Headers))},
 		{"查询参数", fmt.Sprintf("%d 条", len(tab.Params))},
 		{"请求体", fmt.Sprintf("%d 字节", len(tab.bodyText()))},
+		{"Cookie Jar", boolText(tab.CookieJar)},
 		{"超时", fmt.Sprintf("%d 秒", timeoutSec)},
 		{"跟随重定向", boolText(follow)},
 		{"校验 TLS", boolText(verify)},

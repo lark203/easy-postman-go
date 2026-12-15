@@ -499,6 +499,11 @@ func (a *App) settingsPane(c *ui.Context, tab *OpenTab) {
 			})
 			ui.Text(c, "这些设置只影响本次请求，不写入工作区；取消勾选「使用全局请求设置」后可单独覆盖。").
 				FontSize(11).TextColor(t.TextMuted)
+			if ui.Checkbox(c, &tab.CookieJar, "启用 Cookie Jar").Changed() {
+				a.dirty = true
+			}
+			ui.Text(c, "开启后：响应 Set-Cookie 自动写入 Cookie 管理器，同域名请求自动携带；关闭后不读取也不回写，仍可手写 Cookie 请求头。").
+				FontSize(10).TextColor(t.TextMuted)
 		})
 	})
 }
@@ -546,8 +551,9 @@ func (a *App) optionsFor(tab *OpenTab) httpx.Options {
 		Proxy:           proxy,
 	}
 	// 用持久化 Jar 替换默认的内存会话：Set-Cookie 自动写盘，下次请求自动带上。
+	// 单个请求可在「设置」页签关闭 Cookie Jar（cookieJarEnabled=false）。
 	// 注意不要把 typed nil 赋给接口（会成为非 nil 接口，调用时 panic）。
-	if a.cookieStore != nil {
+	if a.cookieStore != nil && (tab == nil || tab.CookieJar) {
 		opt.Jar = a.cookieStore
 	}
 	return opt

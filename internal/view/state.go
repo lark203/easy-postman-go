@@ -102,6 +102,8 @@ type OpenTab struct {
 	Proxy           string
 	// reqCustom 为 true 时使用本标签自己的上述请求设置；false（默认）跟随设置中的全局请求设置。
 	reqCustom bool
+	// CookieJar 控制本请求是否使用持久化 Cookie Jar（默认开启，对应 Java 版 cookieJarEnabled）。
+	CookieJar bool
 
 	// 响应
 	Sending bool
@@ -162,8 +164,13 @@ func newTab(r *model.Request) *OpenTab {
 		FollowRedirects: true,
 		VerifyTLS:       true,
 		TimeoutSec:      "30",
+		CookieJar:       true,
 		RespTab:         0,
 		RespLang:        "JSON",
+	}
+	// Java 版 cookieJarEnabled 缺省视为开启；显式 false 才关闭。
+	if r.CookieJarEnabled != nil {
+		t.CookieJar = *r.CookieJarEnabled
 	}
 	if t.Title == "" {
 		t.Title = "未命名请求"
@@ -226,6 +233,7 @@ func (t *OpenTab) markSaved() { t.savedJSON = snapshotOf(t.modelRequest()) }
 
 // model 把编辑状态收回领域模型，用于保存到工作区。
 func (t *OpenTab) modelRequest() *model.Request {
+	jar := t.CookieJar
 	return &model.Request{
 		ID:            t.Req.ID,
 		Name:          t.Title,
@@ -249,9 +257,9 @@ func (t *OpenTab) modelRequest() *model.Request {
 		AuthKeyPlace:  t.AuthKeyPlace,
 		Prescript:     t.preScriptText(),
 		Postscript:    t.postScriptText(),
-		// 编辑保存时不要把原版附带的响应快照 / Cookie 开关丢掉。
+		// 编辑保存时不要把原版附带的响应快照丢掉；Cookie 开关按当前编辑值写回。
 		Response:         t.Req.Response,
-		CookieJarEnabled: t.Req.CookieJarEnabled,
+		CookieJarEnabled: &jar,
 	}
 }
 
