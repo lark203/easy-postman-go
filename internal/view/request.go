@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
@@ -37,7 +38,7 @@ func (a *App) requestPane(c *ui.Context) {
 				a.send(tab)
 			}
 			if iconButton(c, iconSave, "保存").Clicked() {
-				_ = a.Save()
+				_ = a.SaveCurrentTab()
 			}
 		})
 		ui.ScrollHorizontal(c).Padding(0, 10).Height(30).Children(func() {
@@ -100,12 +101,53 @@ func (a *App) requestTabBody(c *ui.Context, tab *OpenTab) {
 	}
 }
 
+// docPane：接口文档（请求的 description 字段，Markdown）。
+// 支持分屏（编辑 + 渲染预览）、仅编辑、仅预览三种模式，内容仍保存到 description，
+// 与原版/导出/导入完全兼容。
 func (a *App) docPane(c *ui.Context, tab *OpenTab) {
 	ui.Column(c).Fill().Gap(6).AlignItems(ui.Stretch).Children(func() {
-		sectionTitle(c, "描述")
-		// 用代码编辑器而不是 TextArea：高度变小时能自己滚动，并带 Markdown 高亮。
-		a.codeView(c, &tab.DocState, tab.Doc, "a.md", false, true).
-			Grow(1).FillWidth().Label("文档编辑器")
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			sectionTitle(c, "接口文档")
+			ui.Spacer(c)
+			ui.Segmented(c, &a.docMode, "分屏", "编辑", "预览")
+		})
+		switch a.docMode {
+		case 1:
+			a.docEditor(c, tab)
+		case 2:
+			a.docPreview(c, tab)
+		default:
+			ui.SplitPercent(c, &a.docPct,
+				func() { a.docEditor(c, tab) },
+				func() { a.docPreview(c, tab) },
+			).Grow(1)
+		}
+	})
+}
+
+// docEditor 是 Markdown 源码编辑区（带 Markdown 语法高亮）。
+func (a *App) docEditor(c *ui.Context, tab *OpenTab) {
+	a.codeView(c, &tab.DocState, tab.Doc, "a.md", false, true).
+		Grow(1).FillWidth().Label("文档编辑器")
+}
+
+// docPreview 把当前文档内容按 Markdown 渲染展示，随编辑实时更新。
+func (a *App) docPreview(c *ui.Context, tab *OpenTab) {
+	t := c.Theme()
+	src := tab.docText()
+	if strings.TrimSpace(src) == "" {
+		ui.Column(c).Fill().Center().Background(t.Background).
+			BorderWidth(1).BorderColor(t.Border).Radius(6).Label("文档预览").Children(func() {
+			ui.Text(c, "暂无接口文档，可在编辑区用 Markdown 编写描述").FontSize(11).TextColor(t.TextMuted)
+		})
+		return
+	}
+	ui.Scroll(c).Grow(1).FillWidth().Background(t.Background).
+		BorderWidth(1).BorderColor(t.Border).Radius(6).Padding(6, 10).
+		Label("文档预览").Children(func() {
+		ui.Column(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+			markdown.View(c, src, &a.mdOpts).Grow(1)
+		})
 	})
 }
 
@@ -457,6 +499,7 @@ func (a *App) send(tab *OpenTab) {
 	tab.Sending = true
 	tab.RespErr = ""
 	tab.Resp = nil
+	tab.RespLang = "JSON"
 
 	switch tab.Protocol {
 	case "SSE":

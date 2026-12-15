@@ -11,6 +11,39 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// detectResponseLanguage 根据响应 Content-Type 与内容自动判断展示语言：
+// 明确声明 JSON / HTML / XML 时直接采用；其余（含 text/plain 或缺失类型）
+// 再嗅探内容——合法 JSON 对象/数组/字符串按 JSON，HTML/XML 标签按对应类型，否则 Text。
+func detectResponseLanguage(contentType string, body []byte) string {
+	l := strings.ToLower(contentType)
+	switch {
+	case strings.Contains(l, "json"):
+		return "JSON"
+	case strings.Contains(l, "html"):
+		return "HTML"
+	case strings.Contains(l, "xml"):
+		return "XML"
+	}
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) > 0 {
+		if (trimmed[0] == '{' || trimmed[0] == '[' || trimmed[0] == '"') && json.Valid(trimmed) {
+			return "JSON"
+		}
+		head := trimmed
+		if len(head) > 512 {
+			head = head[:512]
+		}
+		lower := strings.ToLower(string(head))
+		if strings.HasPrefix(lower, "<!doctype html") || strings.Contains(lower, "<html") {
+			return "HTML"
+		}
+		if strings.HasPrefix(lower, "<") {
+			return "XML"
+		}
+	}
+	return "Text"
+}
+
 // responseBodyText 返回响应体的显示文本：JSON 语言且内容是合法 JSON 时缩进美化，
 // 否则原样。复制按钮仍使用原始 tab.Resp.Body，不改变响应内容。
 func (a *App) responseBodyText(tab *OpenTab) string {

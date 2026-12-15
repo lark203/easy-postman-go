@@ -111,6 +111,7 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 				return
 			}
 			tab.Resp = res
+			tab.RespLang = detectResponseLanguage(res.Headers.Get("Content-Type"), res.Body)
 			tab.invalidateResponseEditor()
 			a.log(tab, fmt.Sprintf("%s %s → %d · %s", req.Method, target, res.Status, res.Duration.Round(time.Millisecond)))
 			a.runPostScript(tab, req.Postscript, vars, res)
@@ -150,6 +151,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 			}
 			if sb.Len() > 0 {
 				tab.Resp = &httpx.Result{Status: 200, Body: []byte(sb.String()), Duration: time.Since(started)}
+				tab.RespLang = detectResponseLanguage("text/event-stream", tab.Resp.Body)
 				tab.invalidateResponseEditor()
 			}
 			// SSE 正常结束（含首包）记一条 200；超时视为正常收流结束，不记为失败。

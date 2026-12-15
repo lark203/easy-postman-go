@@ -148,11 +148,11 @@ func (a *App) formDataTable(c *ui.Context, rows *[]model.KV, height float32) int
 	pending := -1
 	cols := []ui.TableColumn{
 		{Title: " ", Width: 30},
-		{Title: "键", Width: 170},
-		{Title: "类型", Width: 76},
-		{Title: "值", MinWidth: 180},
-		{Title: "说明", Width: 140},
-		{Title: "", Width: 36},
+		{Title: "键", Width: 150},
+		{Title: "类型", Width: 92},
+		{Title: "值", MinWidth: 120},
+		{Title: "说明", Width: 130},
+		{Title: "", Width: 44},
 	}
 	ui.Table(c, nil, cols, len(*rows), func(row, col int) {
 		kv := &(*rows)[row]
@@ -170,13 +170,15 @@ func (a *App) formDataTable(c *ui.Context, rows *[]model.KV, height float32) int
 				typ = "File"
 			}
 			ui.Row(c.Key(key + "-tbox")).FillWidth().Children(func() {
-				if ui.Select(c.Key(key+"-type"), &typ, []string{"Text", "File"}).Width(68).Changed() {
+				if ui.Select(c.Key(key+"-type"), &typ, []string{"Text", "File"}).
+					Width(76).Label(fmt.Sprintf("表单类型:%d", row)).Changed() {
 					kv.Type = typ
 				}
 			})
 		case 3:
 			file := strings.EqualFold(strings.TrimSpace(kv.Type), "File")
-			ui.Row(c.Key(key + "-vbox")).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key(key + "-vbox")).FillWidth().Gap(4).AlignItems(ui.Center).
+				Label(fmt.Sprintf("表单值:%d", row)).Children(func() {
 				v := ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12).Fill()
 				if file {
 					v.Placeholder("文件路径")
@@ -206,7 +208,7 @@ func (a *App) formDataTable(c *ui.Context, rows *[]model.KV, height float32) int
 				}
 			})
 		}
-	}).Height(height).FillWidth()
+	}).Height(height).FillWidth().Label("表单字段表")
 	return pending
 }
 

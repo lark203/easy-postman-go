@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"easy-postman-go/internal/cookies"
 	"easy-postman-go/internal/globals"
@@ -54,7 +55,7 @@ type App struct {
 	// tabSeen 记录上一帧的 active：active 变化时把选中标签自动滚入可视区。
 	tabSeen          int
 	tabScrollPending bool
-	wsName   string
+	wsName           string
 
 	dirty    bool
 	aboutMsg string
@@ -179,6 +180,11 @@ type App struct {
 	editorFont string
 	editorSize float32
 
+	// 文档页（接口描述）：0 分屏 / 1 编辑 / 2 预览；mdOpts 供 Markdown 渲染复用。
+	docMode int
+	docPct  float32
+	mdOpts  markdown.Options
+
 	// 标签页恢复：restoreTabs 对应设置项（默认开）；tabsPath 是 tabs.json，
 	// tabsSavedJSON 是上次写入内容（避免无变化时重复写盘）。
 	restoreTabs   bool
@@ -203,6 +209,7 @@ func New(ws *workspace.Workspace) *App {
 		railW:           72,
 		sideW:           200,
 		editorPct:       46,
+		docPct:          50,
 		perfMode:        "固定线程数",
 		perfConcurrency: "20",
 		perfDuration:    "10",
@@ -273,6 +280,8 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.editorFont = ""
 	a.editorSize = 0
 	a.restoreTabs = true
+	a.docPct = 50
+	a.docMode = 0
 
 	// 历史文件是可选数据：缺失不报错，损坏回退空列表并给出提示。
 	hs, err := history.Open(ws.Dir, history.DefaultCap)
@@ -762,6 +771,48 @@ func (a *App) Save() error {
 			a.attachTempRequest(t)
 		}
 	}
+	if err := a.persistWorkspace(); err != nil {
+		return err
+	}
+	a.dirty = false
+	for _, t := range a.tabs {
+		t.markSaved()
+	}
+	a.aboutMsg = fmt.Sprintf("已保存到 %s", a.ws.Dir)
+	return nil
+}
+
+// SaveCurrentTab 只保存当前激活的请求标签：写回该请求并落盘，
+// 不改动其他标签的未保存编辑（它们的未保存圆点保留）。
+func (a *App) SaveCurrentTab() error {
+	tab := a.Cur()
+	if tab == nil {
+		return nil
+	}
+	tab.writeBack()
+	if tab.Req != nil && a.ws.FindRequest(tab.Req.ID) == nil {
+		a.attachTempRequest(tab)
+	}
+	if err := a.persistWorkspace(); err != nil {
+		return err
+	}
+	tab.markSaved()
+	anyDirty := false
+	for _, t := range a.tabs {
+		if t.isDirty() {
+			anyDirty = true
+			break
+		}
+	}
+	if !anyDirty {
+		a.dirty = false
+	}
+	a.aboutMsg = fmt.Sprintf("已保存到 %s", a.ws.Dir)
+	return nil
+}
+
+// persistWorkspace 把工作区模型与全局变量写盘（不触碰标签编辑态）。
+func (a *App) persistWorkspace() error {
 	if err := a.ws.Save(); err != nil {
 		a.aboutMsg = "保存失败：" + err.Error()
 		return err
@@ -772,11 +823,6 @@ func (a *App) Save() error {
 			return err
 		}
 	}
-	a.dirty = false
-	for _, t := range a.tabs {
-		t.markSaved()
-	}
-	a.aboutMsg = fmt.Sprintf("已保存到 %s", a.ws.Dir)
 	return nil
 }
 

@@ -78,25 +78,10 @@ func (a *App) replayHistory(e history.Entry) {
 			Body:     []byte(rec.Body),
 			Duration: time.Duration(e.DurationMs) * time.Millisecond,
 		}
-		tab.RespLang = respLangForContentType(ct)
+		tab.RespLang = detectResponseLanguage(ct, []byte(rec.Body))
 		tab.invalidateResponseEditor()
 	}
 	a.page = PageCollections
-}
-
-// respLangForContentType 按响应 Content-Type 推断展示语言（JSON / HTML / XML / Text）。
-func respLangForContentType(ct string) string {
-	l := strings.ToLower(ct)
-	switch {
-	case strings.Contains(l, "json"):
-		return "JSON"
-	case strings.Contains(l, "html"):
-		return "HTML"
-	case strings.Contains(l, "xml"):
-		return "XML"
-	default:
-		return "Text"
-	}
 }
 
 // askHistoryConfirm 打开删除 / 清空的二次确认。
