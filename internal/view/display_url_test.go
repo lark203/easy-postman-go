@@ -40,6 +40,12 @@ func TestInfoPanelURLResolved(t *testing.T) {
 func TestPerformanceTargetURLResolved(t *testing.T) {
 	app := envURLApp(t)
 	app.page = PagePerformance
+	// 性能测试页把请求保存为副本；把当前请求复制进用户组并选中它。
+	g := &app.perfPlan.Groups[0]
+	if len(g.Requests) == 0 {
+		app.addPerfCurrentToGroup(g.ID)
+	}
+	app.perfSel = "req:" + g.Requests[0].ID
 	tt := ui.NewTester(app.View, 1000, 640)
 	if !tt.HasText("压测目标：GET https://api.test/users") {
 		t.Errorf("压测目标应为替换后地址, texts=%q", tt.Texts())

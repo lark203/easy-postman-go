@@ -14,10 +14,15 @@ import (
 
 // 结果页配色：请求状态徽标与分区强调色，统一在一处便于调整。
 var (
-	colorPass   = ui.Hex("#22c55e")
-	colorFail   = ui.Hex("#ef4444")
-	colorNoTest = ui.Hex("#9ca3af")
+	colorPass = ui.Hex("#22c55e")
+	colorFail = ui.Hex("#ef4444")
 )
+
+// funcRequestPassed 是结果页「请求是否成功」的统一判断：没有断言脚本的 2xx/3xx
+// 请求也算成功；断言失败、HTTP >= 400、网络错误都算失败。
+func funcRequestPassed(r funcRequestResult) bool {
+	return r.Assertion != funcAssertFail && r.Error == "" && r.Status > 0 && r.Status < 400
+}
 
 // funcResultsPane 对齐 Java 版「执行结果」：左侧执行历史树（根节点 / 迭代 / 请求），
 // 右侧按选中节点显示执行概览、迭代详情或请求详情五页签。
@@ -124,9 +129,7 @@ func (a *App) flattenFuncHistory() []funcHistRow {
 			out = append(out, funcHistRow{
 				key: fmt.Sprintf("req:%d:%d", ii, ri), kind: 2, depth: 2,
 				label: r.Status2Name(), status: r.Status,
-				// 列表徽标看「这次请求是否通」：没有断言脚本的成功请求也应显示绿色对号；
-				// 断言失败、HTTP >= 400、网络错误都保留红色叉号。
-				requestOK: r.Assertion != funcAssertFail && r.Error == "" && r.Status > 0 && r.Status < 400,
+				requestOK: funcRequestPassed(r),
 			})
 		}
 	}
@@ -344,13 +347,10 @@ func (a *App) funcOverview(c *ui.Context) {
 			case 4:
 				ui.Text(c, r.Cost.Round(time.Millisecond).String()).FontSize(11)
 			case 5:
-				switch r.Assertion {
-				case funcAssertPass:
+				if funcRequestPassed(r) {
 					ui.Text(c, "✓").FontSize(12).Bold().TextColor(colorPass)
-				case funcAssertFail:
+				} else {
 					ui.Text(c, "✕").FontSize(12).Bold().TextColor(colorFail)
-				default:
-					ui.Text(c, "○").FontSize(12).TextColor(colorNoTest)
 				}
 			}
 		}).Grow(1).MinHeight(0).FillWidth().KeepScrollbars(true).Label("执行概览表")

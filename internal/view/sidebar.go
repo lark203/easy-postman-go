@@ -3,6 +3,7 @@ package view
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -420,8 +421,13 @@ func (a *App) emptyState(c *ui.Context) {
 }
 
 // newID 生成稳定唯一的节点 ID（毫秒级时间戳足够，避免按数量计数重复）。
+var idSeq atomic.Uint64
+
 func newID(prefix string) string {
-	return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
+	// Windows 上的时钟粒度可能较粗，同一毫秒连点添加多个请求 / 用户组时会拿到
+	// 相同时间戳。加进程内序号保证 ID 唯一，否则场景树按 ID 选中会把多个节点
+	// 同时高亮（选择 A 变成选中 A、B）。
+	return fmt.Sprintf("%s-%d-%d", prefix, time.Now().UnixNano(), idSeq.Add(1))
 }
 
 // newRequest 在第一个集合里新建请求（没有集合就先建一个）。

@@ -98,6 +98,36 @@ func TestFuncHistoryNoAssertionSuccessShowsCheck(t *testing.T) {
 	}
 }
 
+// 执行结果概览表的「结果」列也要使用与左侧列表一致的成功/失败图标，
+// 不能成功请求还是空心圆。
+func TestFuncOverviewResultColumnUsesSuccessCheck(t *testing.T) {
+	app := funcTestWS(t)
+	now := time.Now()
+	app.funcHistory = &funcRunHistory{
+		Start: now.Add(-20 * time.Millisecond), End: now,
+		Iterations: []funcIteration{{
+			Index: 0, Start: now.Add(-20 * time.Millisecond), End: now,
+			Results: []funcRequestResult{{
+				ID: "r1", Name: "无断言成功", Method: "GET", URL: "http://api.test/ok",
+				Status: 200, Assertion: funcAssertNone,
+			}},
+		}},
+	}
+	app.funcTab = 1
+	app.funcResultSel = "root"
+	app.page = PageFunctional
+	tt := ui.NewTester(app.View, 1200, 720)
+	checks := 0
+	for _, s := range tt.Texts() {
+		if s == "✓" {
+			checks++
+		}
+	}
+	if checks < 2 {
+		t.Errorf("左侧列表和结果表应各显示一个对号，实际 %d 个, texts=%q", checks, tt.Texts())
+	}
+}
+
 // 5) 三层节点都要有图标：根=概览、迭代=时钟、请求=状态徽标。
 func TestFuncHistoryAllLevelsHaveIcons(t *testing.T) {
 	app := visualHistoryApp(t)

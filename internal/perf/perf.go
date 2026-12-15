@@ -25,6 +25,7 @@ type Config struct {
 	Timeout     time.Duration // 单请求超时
 	// RunPlan 使用的扩展配置；Run / RunFor 忽略以下字段。
 	Duration    time.Duration // 压测持续时间（与 Total 同时设置时先到者结束）
+	Loops       int           // 循环次数（RunScenario 使用：每个虚拟用户执行多少轮）
 	Mode        string        // fixed / ramp / step / spike
 	Steps       int           // step 模式的阶梯数
 	Baseline    int           // spike 模式的基准并发
@@ -44,17 +45,41 @@ type Stats struct {
 	P99         time.Duration
 	StatusCodes map[int]int
 	// 更细的延迟与吞吐指标（RunPlan 填充；Run / RunFor 保留原有字段兼容）。
-	P90            time.Duration
-	Min            time.Duration
-	Avg            time.Duration
-	Max            time.Duration
-	AvgTTFB        time.Duration
-	Bytes          int
-	Throughput     float64 // 响应体字节 / 秒
-	ErrorKinds     map[string]int
-	Samples        []Sample
-	Stopped        bool
-	MaxConcurrency int
+	P90             time.Duration
+	Min             time.Duration
+	Avg             time.Duration
+	Max             time.Duration
+	AvgTTFB         time.Duration
+	Bytes           int
+	Throughput      float64 // 响应体字节 / 秒
+	ErrorKinds      map[string]int
+	Samples         []Sample
+	Stopped         bool
+	MaxConcurrency  int
+	PerRequest      []RequestStats
+	Assertions      int
+	AssertionFailed int
+}
+
+// RequestStats 是单个请求副本在整次压测中的汇总，用于按 API 汇总表展示。
+type RequestStats struct {
+	ID              string
+	Name            string
+	Total           int
+	OK              int
+	Failed          int
+	Assertions      int
+	AssertionFailed int
+	RPS             float64
+	Min             time.Duration
+	Avg             time.Duration
+	Max             time.Duration
+	P50             time.Duration
+	P90             time.Duration
+	P95             time.Duration
+	P99             time.Duration
+	StatusCodes     map[int]int
+	ErrorKinds      map[string]int
 }
 
 // Run 执行压测。

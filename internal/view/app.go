@@ -64,30 +64,36 @@ type App struct {
 	aboutMsg string
 
 	// 性能测试页
-	perfTab         int
-	perfMode        string
-	perfConcurrency string
-	perfDuration    string
-	perfSteps       string
-	perfBaseline    string
-	perfTimeout     string
-	perfThinkMS     string
-	perfStatus      string
-	perfStats       *perf.Stats
-	perfSamples     []perf.Sample
-	perfLive        perf.Progress
-	perfRunning     bool
-	perfCancel      func()
-	perfGen         int
-	perfRunErr      string
-	perfPlanMsg     string
-	perfRunSummary  string
-	perfStart       time.Time
-	perfFinished    time.Time
-	perfTopPct      float32
-	perfShowRPS     bool
-	perfShowErr     bool
-	perfShowLatency bool
+	perfTab          int
+	perfPlan         perfplan.Plan
+	perfSel          string
+	perfSideW        float32
+	perfOpenTabs     map[string]*OpenTab
+	perfPickOpen     bool
+	perfPickSel      map[string]bool
+	perfPickGroupID  string
+	perfAssertOpen   bool
+	perfAssertReqID  string
+	perfAssertText   string
+	perfSavedJSON    string
+	perfCheckedAt    time.Time
+	perfStatus       string
+	perfStats        *perf.Stats
+	perfSamples      []perf.Sample
+	perfLive         perf.Progress
+	perfRunning      bool
+	perfCancel       func()
+	perfGen          int
+	perfRunErr       string
+	perfPlanMsg      string
+	perfRunSummary   string
+	perfStart        time.Time
+	perfFinished     time.Time
+	perfTopPct       float32
+	perfShowRPS      bool
+	perfShowErr      bool
+	perfShowLatency  bool
+	perfShowResource bool
 
 	// 功能测试页
 	funcTab         int
@@ -269,40 +275,37 @@ type App struct {
 // New 创建工作区对应的界面状态。
 func New(ws *workspace.Workspace) *App {
 	a := &App{
-		open:            make(map[string]bool),
-		funcPickSel:     make(map[string]bool),
-		funcRows:        nil,
-		funcResultSel:   "root",
-		funcSelRow:      -1,
-		funcTreeOpen:    make(map[string]bool),
-		railW:           72,
-		sideW:           200,
-		editorPct:       46,
-		docPct:          50,
-		docMode:         2,
-		perfMode:        "固定线程数",
-		perfConcurrency: "20",
-		perfDuration:    "10",
-		perfSteps:       "5",
-		perfBaseline:    "5",
-		perfTimeout:     "30",
-		perfThinkMS:     "0",
-		perfStatus:      "就绪",
-		perfTopPct:      42,
-		perfShowRPS:     true,
-		perfShowErr:     true,
-		perfShowLatency: true,
-		railLabels:      true,
-		consoleH:        170,
-		reqPercent:      50,
-		envSel:          0,
-		envSplit:        280,
-		tabSeen:         -1,
-		exportTarget:    "选中集合",
-		exportFormat:    "Postman v2.1",
-		historyMethod:   "全部方法",
-		historyStatus:   "全部状态",
-		restoreTabs:     true,
+		open:             make(map[string]bool),
+		funcPickSel:      make(map[string]bool),
+		funcRows:         nil,
+		funcResultSel:    "root",
+		funcSelRow:       -1,
+		funcTreeOpen:     make(map[string]bool),
+		railW:            72,
+		sideW:            200,
+		editorPct:        46,
+		docPct:           50,
+		docMode:          2,
+		perfStatus:       "就绪",
+		perfTopPct:       60,
+		perfSideW:        300,
+		perfOpenTabs:     make(map[string]*OpenTab),
+		perfPickSel:      make(map[string]bool),
+		perfShowRPS:      true,
+		perfShowErr:      true,
+		perfShowLatency:  true,
+		perfShowResource: true,
+		railLabels:       true,
+		consoleH:         170,
+		reqPercent:       50,
+		envSel:           0,
+		envSplit:         280,
+		tabSeen:          -1,
+		exportTarget:     "选中集合",
+		exportFormat:     "Postman v2.1",
+		historyMethod:    "全部方法",
+		historyStatus:    "全部状态",
+		restoreTabs:      true,
 	}
 	a.loadWorkspace(ws)
 	return a
@@ -381,21 +384,33 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.perfStart = time.Time{}
 	a.perfFinished = time.Time{}
 	a.perfTab = 0
-	a.perfMode = "固定线程数"
-	a.perfConcurrency = "20"
-	a.perfDuration = "10"
-	a.perfSteps = "5"
-	a.perfBaseline = "5"
-	a.perfTimeout = "30"
-	a.perfThinkMS = "0"
+	a.perfSel = "root"
+	a.perfSideW = 300
+	a.perfOpenTabs = make(map[string]*OpenTab)
+	a.perfPickOpen = false
+	a.perfPickSel = make(map[string]bool)
+	a.perfPickGroupID = ""
+	a.perfAssertOpen = false
+	a.perfAssertReqID, a.perfAssertText = "", ""
 	a.perfStatus = "就绪"
-	a.perfTopPct = 42
+	a.perfTopPct = 60
 	a.perfShowRPS = true
 	a.perfShowErr = true
 	a.perfShowLatency = true
+	a.perfShowResource = true
+	perfPlanFromDisk := false
 	if plan, ok, err := perfplan.Load(ws.Dir); err == nil && ok {
-		a.applyPerfPlan(plan)
+		a.perfPlan = plan
+		perfPlanFromDisk = true
+	} else {
+		a.perfPlan = a.defaultPerfPlan()
+		a.perfPlanMsg = "已创建默认测试计划，点击用户组里的「添加请求」开始压测"
 	}
+	if len(a.perfPlan.Groups) > 0 {
+		a.perfSel = "group:" + a.perfPlan.Groups[0].ID
+	}
+	a.perfSavedJSON = a.perfPlanSnapshotJSON()
+	a.perfCheckedAt = time.Time{}
 	// 全局请求设置默认值：跟随重定向、校验 TLS、超时 30 秒、无代理。
 	a.reqFollowRedirects = true
 	a.reqVerifyTLS = true
@@ -485,6 +500,13 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.syncSelectedGroupToActive()
 	// 功能测试配置按工作区恢复；集合里已删除的请求会被跳过。
 	a.loadFuncRows()
+	// 首次打开（本工作区还没有保存过性能测试场景）时，把当前请求同步为副本，
+	// 让性能测试页一打开就能直接运行；之后由场景树管理，不再自动追加。
+	if !perfPlanFromDisk && a.Cur() != nil && a.Cur().Req != nil && len(a.perfPlan.Groups) > 0 && len(a.perfPlan.Groups[0].Requests) == 0 {
+		src := a.Cur().modelRequest()
+		a.perfAppendRequestCopy(&a.perfPlan.Groups[0], src, a.Cur().Req.ID)
+		a.perfPlanMsg = ""
+	}
 }
 
 // Attach 绑定窗口，供异步任务回写状态。

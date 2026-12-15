@@ -41,6 +41,8 @@ func (a *App) View(c *ui.Context) {
 		a.settingsDialog(c)
 		a.cookiesDialog(c)
 		a.funcPickDialog(c)
+		a.perfPickDialog(c)
+		a.perfAssertDialog(c)
 		a.confirmDialog(c)
 		a.historyConfirmDialog(c)
 		a.cookieConfirmDialog(c)
@@ -50,6 +52,8 @@ func (a *App) View(c *ui.Context) {
 	a.syncLayoutSizes()
 	// 标签页快照（含未保存草稿）：每 300ms 检查一次，有变化才写 tabs.json。
 	a.syncTabsPersist()
+	// 压测场景（用户组 / 请求副本 / 负载配置）修改后防抖自动保存。
+	a.syncPerfPersist()
 }
 
 // rail：左侧图标导航栏。

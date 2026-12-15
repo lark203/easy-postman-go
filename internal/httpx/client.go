@@ -34,6 +34,9 @@ type Options struct {
 	FollowRedirects bool           // false 时把 3xx 原样返回
 	Proxy           string         // http://host:port
 	Jar             http.CookieJar // 复用同一会话的 cookie
+	// Transport 可选的共享连接池。为空时 Send 会为本次请求新建 Transport 并在
+	// 结束后关闭空闲连接；压测等高频调用方应传入同一个 Transport 复用长连接。
+	Transport http.RoundTripper
 }
 
 // Timing 是请求各阶段耗时。
@@ -137,16 +140,25 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 		}
 	}
 
-	transport := &http.Transport{}
-	if opt.Insecure {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
-	}
-	if opt.Proxy != "" {
-		if pu, err := url.Parse(opt.Proxy); err == nil {
-			transport.Proxy = http.ProxyURL(pu)
+	var base http.RoundTripper
+	if opt.Transport != nil {
+		base = opt.Transport
+	} else {
+		transport := &http.Transport{}
+		if opt.Insecure {
+			transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
 		}
+		if opt.Proxy != "" {
+			if pu, err := url.Parse(opt.Proxy); err == nil {
+				transport.Proxy = http.ProxyURL(pu)
+			}
+		}
+		// 单次请求自建的 Transport 用完即关闭空闲连接，避免长期运行 / 压测时
+		// 残留大量 idle connection，耗尽本地临时端口。
+		defer transport.CloseIdleConnections()
+		base = transport
 	}
-	client.Transport = withDigest(transport, req, scope)
+	client.Transport = withDigest(base, req, scope)
 
 	start := time.Now()
 	resp, err := client.Do(httpReq)
