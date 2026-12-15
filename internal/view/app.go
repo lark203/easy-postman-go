@@ -270,6 +270,19 @@ type App struct {
 	wsRenameText string
 	wsRenameSeen bool
 	pendingWS    *workspaces.Workspace
+
+	// Git 远程工作区：新增/关联弹窗、后台克隆与同步状态。
+	gitDialogOpen bool
+	gitDialogMode string // clone / link
+	gitName       string
+	gitRemote     string
+	gitBranch     string
+	gitErr        string
+	gitBusy       bool
+	gitLinkID     string
+	wsGitID       string
+	wsGitMsg      string
+	wsGitErr      bool
 }
 
 // New 创建工作区对应的界面状态。
@@ -348,6 +361,7 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.tabsCheckedAt = time.Time{}
 	a.wsRenameID, a.wsRenameText, a.wsRenameSeen = "", "", false
 	a.pendingWS = nil
+	a.wsGitID, a.wsGitMsg, a.wsGitErr = "", "", false
 	a.tabMenuOpen = false
 	a.historyQuery, a.historyMethod, a.historyStatus = "", "全部方法", "全部状态"
 

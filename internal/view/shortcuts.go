@@ -128,40 +128,56 @@ func (a *App) runShortcut(id string) {
 // shortcutSettingsSection 渲染 设置 → 快捷键：动作清单 + 当前键位 + 修改/录制/恢复默认。
 func (a *App) shortcutSettingsSection(c *ui.Context) {
 	t := c.Theme()
-	ui.Text(c, "快捷键").FontSize(13).Bold()
-	ui.Text(c, "全局快捷键在任何页面都生效（文本框获得焦点时除外）。点「修改」后按下新的组合键，Esc 取消。").
-		FontSize(11).TextColor(t.TextMuted)
-	ui.Column(c).Gap(6).Children(func() {
-		for _, act := range shortcut.Actions {
-			act := act
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Height(28).Children(func() {
-				ui.Text(c, act.Label).FontSize(12).Grow(1)
-				ui.Text(c, a.shortcutLabel(act.ID)).FontSize(11).TextColor(t.TextMuted).Width(110)
-				if a.shortcutCapture == act.ID {
-					a.shortcutCaptureRow(c)
-					return
+	settingsPageHeader(c, "快捷键", "全局快捷键在任何页面都生效（文本框获得焦点时除外）。点「修改」后按下新的组合键，Esc 取消。")
+	settingsCard(c, "动作绑定", "", func() {
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			for _, act := range shortcut.Actions {
+				act := act
+				recording := a.shortcutCapture == act.ID
+				row := ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Height(34).
+					Padding(0, 8).Radius(6).Label("快捷键项:" + act.Label)
+				if recording {
+					row.Background(selectionTint(t))
 				}
-				if ui.Button(c, "修改").FontSize(11).Clicked() {
-					a.shortcutCapture = act.ID
+				if row.Hovered() && !recording {
+					row.Background(t.SurfaceHover)
+				}
+				row.Children(func() {
+					ui.Text(c, act.Label).FontSize(12).Grow(1).SingleLine()
+					if recording {
+						a.shortcutCaptureRow(c)
+						return
+					}
+					// 键位做成小键帽样式，与动作名拉开层级。
+					ui.Row(c).Width(96).Height(24).Center().Radius(5).
+						Background(t.Surface).BorderWidth(1).BorderColor(t.Border).Children(func() {
+						ui.Text(c, a.shortcutLabel(act.ID)).FontSize(11).
+							TextColor(t.TextMuted).SingleLine()
+					})
+					if ui.Button(c, "修改").FontSize(11).Clicked() {
+						a.shortcutCapture = act.ID
+						a.shortcutMsg = ""
+					}
+				})
+			}
+		})
+		ui.Divider(c)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
+			if ui.Button(c, "恢复默认").FontSize(11).Clicked() {
+				a.resetShortcuts()
+			}
+			ui.Spacer(c)
+			if a.shortcutCapture != "" {
+				if ui.Button(c, "取消录制").FontSize(11).Clicked() {
+					a.shortcutCapture = ""
 					a.shortcutMsg = ""
 				}
-			})
-		}
-	})
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "恢复默认").FontSize(11).Clicked() {
-			a.resetShortcuts()
-		}
-		if a.shortcutCapture != "" {
-			if ui.Button(c, "取消录制").FontSize(11).Clicked() {
-				a.shortcutCapture = ""
-				a.shortcutMsg = ""
 			}
+		})
+		if a.shortcutMsg != "" {
+			ui.Text(c, a.shortcutMsg).FontSize(10).TextColor(t.TextMuted)
 		}
 	})
-	if a.shortcutMsg != "" {
-		ui.Text(c, a.shortcutMsg).FontSize(10).TextColor(t.TextMuted)
-	}
 }
 
 // shortcutCaptureRow 是录制态控件：获得焦点后吃掉按键事件。

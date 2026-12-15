@@ -14,6 +14,8 @@ var (
 	iconGauge  = svgIcon(`<path d="M3.5 12a8.5 8.5 0 1 1 17 0"/><path d="M12 12l4.2-3.6"/><path d="M4 16h2M18 16h2"/>`)
 	iconClock  = svgIcon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>`)
 	iconFolder = svgIcon(`<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/>`)
+	// iconGit 是分支图：Git 远程工作区入口与列表标识。
+	iconGit    = svgIcon(`<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M6 11c0-2 2-4 4-4h6"/>`)
 	iconSearch = svgIcon(`<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.4-4.4"/>`)
 	iconPlus   = svgIcon(`<path d="M12 5v14"/><path d="M5 12h14"/>`)
 	iconSave   = svgIcon(`<path d="M5 4h10.5L20 8.5V20H5z"/><path d="M8.5 4v6h7V4"/><path d="M8.5 20v-5h7v5"/>`)

@@ -36,7 +36,7 @@
 - 响应体（JSON 高亮、一键格式化）、响应头、测试结果、网络日志、**时间线**（DNS / TCP / TLS / 首包，`httptrace`）
 - 历史记录落盘（`history.json`）：筛选、重放、删除、清空、上限设置；成功 / 失败 / SSE / WS 全链路留痕
 - 持久化 Cookie Jar（`cookies.json`）+ 可编辑 Cookie 管理器
-- 底部控制台可拖动上边缘**调整高度**，显示请求日志与脚本 `console` 输出
+- 底部控制台采用浮层卡片样式，可拖动上边缘**调整高度**，显示请求日志与脚本 `console` 输出
 - 右侧功能栏：代码片段（一键插入后置脚本）、请求概览、请求变量
 
 **脚本与测试**
@@ -61,7 +61,7 @@
 
 - 历史记录、环境管理、功能测试面板
 - **MCP stdio 服务**：把工作区暴露给 AI 客户端（`list_requests` / `run_request` / `list_environments`），执行时自动应用完整变量作用域、集合继承与前后置脚本
-- Git 工作区集成（系统 git：init / status / commit / log）
+- Git 远程工作区：克隆 / 关联 / 同步 GitHub、Gitee 或其它 Git 仓库（系统 git）
 - 明暗主题切换、系统托盘、自定义标题栏
 
 ## 快速开始
@@ -122,6 +122,16 @@ macOS `~/Library/Application Support/EasyPostman/workspace`，Linux `~/.config/E
 旧版本留在工作区根目录的 history / cookies / globals 会在首次打开时自动迁移到 `.easypostman/`。
 
 也可以直接指向原版 EasyPostman 的工作区（字段一一对应）。集合 / 文件夹节点支持 `headers` 公共请求头、`variables` 集合变量与 `prescript` / `postscript`，子请求发送时自动继承。
+
+### Git 远程工作区
+
+工作区页右上角的 Git 图标可以**克隆远程工作区**（GitHub / Gitee / 其它 Git 仓库）；本地工作区详情里可以**关联到 Git 远程仓库**并推送当前数据；Git 工作区详情里提供「立即同步」。
+
+- 同步范围：`collections.json`、`environments.json`
+- `.easypostman/` 下的 Cookie、历史、设置、标签页等运行时数据会写入 `.git/info/exclude`，只保留在本机，不会上传
+- 同步会自动提交本机改动，再 `pull --rebase` 并 `push`；发生合并冲突时需要在本机 git 中解决后重试
+- 新建仓库即使自带 README 也可以关联；如果远端分支已有 `collections.json`，应改用克隆，避免覆盖已有工作区
+- 私有仓库使用系统 git 的 HTTPS 凭据或 SSH Key；使用该功能需要本机已安装 `git`
 
 ## 交互速查
 

@@ -38,6 +38,7 @@ func (a *App) View(c *ui.Context) {
 		a.statusBar(c)
 		a.importDialog(c)
 		a.exportDialog(c)
+		a.gitWorkspaceDialog(c)
 		a.settingsDialog(c)
 		a.cookiesDialog(c)
 		a.funcPickDialog(c)
@@ -226,15 +227,25 @@ func (a *App) togglePanel(panel int) {
 func (a *App) consoleView(c *ui.Context) {
 	t := c.Theme()
 
-	// 与响应体面板保持同一种「白色面板」底色（主题 Background），而不是 Surface。
-	ui.Column(c).Height(a.consoleH).Background(t.Background).Label("控制台面板").
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		// 拖拽条贴在面板内侧顶部：它不画线，上边界只由面板自己的 1px 边框提供，
-		// 避免出现“拖拽线 + 边框”两条线。悬停时整条高亮作为可拖提示。
-		handle := ui.Row(c).Height(5).FillWidth().Cursor(ui.CursorResizeNS).
-			Label("调整控制台高度")
+	// 控制台做成「浮在主内容上方」的卡片：用 Surface + 圆角 + 顶部阴影，和白色
+	// 内容面板 / 右侧面板拉开层次；浅色主题下单独留出边距，避免与响应体连成一片。
+	shadow := ui.RGBA(0, 0, 0, 0.18)
+	if a.darkMode {
+		shadow = ui.RGBA(0, 0, 0, 0.55)
+	}
+	ui.Column(c).Height(a.consoleH).Margin(8, 0, 0, 0).Background(t.Surface).Label("控制台面板").
+		BorderWidth(1).BorderColor(t.Border).Radius(10).
+		Shadow(0, -6, 18, 0, shadow).Children(func() {
+		// 顶部是一枚短横线抓手：悬停时整条加亮并让短横线变成强调色。
+		handle := ui.Row(c).Height(8).FillWidth().Justify(ui.Center).AlignItems(ui.Center).
+			Cursor(ui.CursorResizeNS).Label("调整控制台高度")
+		var grip ui.Element
+		handle.Children(func() {
+			grip = ui.Row(c).Width(36).Height(3).Radius(2).Background(t.Border)
+		})
 		if handle.Hovered() {
 			handle.Background(selectionTint(t))
+			grip.Background(t.Accent)
 		}
 		if _, dy, ok := handle.Dragged(); ok {
 			a.consoleH -= dy
@@ -246,20 +257,25 @@ func (a *App) consoleView(c *ui.Context) {
 			}
 		}
 
-		// 标题行留出上内边距，关闭按钮不再贴住上边界。
-		ui.Row(c).Height(34).Padding(4, 10, 0, 10).Gap(6).AlignItems(ui.Center).
+		// 标题行：左侧强调色竖条 + 终端图标 + 标题，和内容面板的标题语言一致。
+		ui.Row(c).Height(30).Padding(0, 10).Gap(6).AlignItems(ui.Center).
 			Children(func() {
-				ui.Text(c, "控制台").FontSize(11).Bold().TextColor(t.TextMuted)
+				ui.Row(c).Width(3).Height(12).Radius(2).Background(t.Accent)
+				ui.Icon(c, iconTerminal).Size(14, 14).TextColor(t.TextMuted)
+				ui.Text(c, "控制台").FontSize(11).Bold().TextColor(t.Text)
+				ui.Text(c, "当前请求日志").FontSize(10).TextColor(t.TextMuted)
 				ui.Spacer(c)
 				if plainIconButton(c, iconClose, "隐藏控制台", 22, 12) {
 					a.consoleOpen = false
 					a.saveSettings()
 				}
 			})
-		ui.Scroll(c).Grow(1).Padding(2, 10).Children(func() {
+		ui.Divider(c)
+		ui.Scroll(c).Grow(1).MinHeight(0).Padding(2, 10, 8, 12).Children(func() {
 			tab := a.Cur()
 			if tab == nil || len(tab.Log) == 0 {
 				ui.Text(c, "暂无输出").FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, "发送请求后，脚本日志与断言信息会显示在这里。").FontSize(10).TextColor(t.TextMuted)
 				return
 			}
 			for _, line := range tab.Log {

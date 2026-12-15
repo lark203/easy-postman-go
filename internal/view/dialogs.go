@@ -1,14 +1,12 @@
 package view
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"easy-postman-go/internal/appmeta"
 	"easy-postman-go/internal/history"
 )
 
@@ -75,7 +73,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 	// 也没法给面板单独描边提升与主窗口的区分度。
 	ui.DialogBase(c, &a.settingsOpen, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(760).Height(520).Background(t.Surface).Radius(10).
+		panel.Width(820).Height(580).Background(t.Surface).Radius(10).
 			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
 			Children(func() {
 				// 标题栏
@@ -146,21 +144,26 @@ func (a *App) settingsNav(c *ui.Context) {
 					if shown == 0 {
 						continue
 					}
-					ui.Text(c, g.title).FontSize(10).TextColor(t.TextMuted).Padding(6, 8)
+					ui.Text(c, g.title).FontSize(10).Bold().TextColor(t.TextMuted).Padding(8, 8)
 					for _, item := range g.items {
 						item := item
 						if a.settingsQuery != "" && !strings.Contains(item, a.settingsQuery) {
 							continue
 						}
-						row := ui.Row(c).Height(32).Padding(0, 10).Radius(6).
+						selected := a.settingsSection == item
+						row := ui.Row(c).Height(34).Padding(0, 10).Radius(6).
 							AlignItems(ui.Center).Label("设置项:" + item)
-						if a.settingsSection == item {
-							row.Background(selectionTint(t))
+						if selected {
+							// 选中项：强调色底 + 左侧强调条 + 强调色粗体文字，暗色下也足够醒目。
+							row.Background(selectionTint(t)).BorderWidth(0, 0, 0, 2).BorderColor(t.Accent)
 						}
 						row.Children(func() {
-							ui.Text(c, item).FontSize(12)
+							text := ui.Text(c, item).FontSize(12)
+							if selected {
+								text.Bold().TextColor(t.Accent)
+							}
 						})
-						if row.Hovered() && a.settingsSection != item {
+						if row.Hovered() && !selected {
 							row.Background(t.SurfaceHover)
 						}
 						if row.Clicked() {
@@ -177,139 +180,26 @@ func (a *App) settingsNav(c *ui.Context) {
 	})
 }
 
-// settingsBody 是右侧内容区，按左侧选中的分类渲染。
+// settingsBody 是右侧内容区，按左侧选中的分类渲染具体页面。
 func (a *App) settingsBody(c *ui.Context) {
-	t := c.Theme()
 	// Scroll 负责滚动；Justify(Start) 抵消它默认把短内容垂直居中的行为，标题才会贴顶。
-	ui.Scroll(c).Grow(1).FillHeight().Justify(ui.Start).Padding(18, 20).
+	ui.Scroll(c).Grow(1).FillHeight().Justify(ui.Start).Padding(12, 16).
 		Label("设置正文").Children(func() {
-		ui.Column(c).Justify(ui.Start).AlignItems(ui.Stretch).Gap(18).
+		ui.Column(c).Justify(ui.Start).AlignItems(ui.Stretch).Gap(10).
 			Label("设置内容").Children(func() {
 			switch a.settingsSection {
 			case "请求设置":
-				ui.Text(c, "请求设置").FontSize(13).Bold()
-				ui.Text(c, "全局生效：单个请求标签没有单独设置（默认跟随全局）时使用这里的配置。").
-					FontSize(11).TextColor(t.TextMuted)
-				ui.Column(c).Gap(12).Children(func() {
-					ui.Checkbox(c, &a.draft.reqFollowRedirects, "跟随重定向")
-					ui.Checkbox(c, &a.draft.reqVerifyTLS, "校验 TLS 证书")
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "超时（秒）").FontSize(12).Width(160)
-						ui.TextInput(c.Key("set-req-timeout"), &a.draft.reqTimeoutSec).
-							Width(120).FontSize(12).Label("全局请求超时")
-					})
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "代理").FontSize(12).Width(160)
-						ui.TextInput(c.Key("set-req-proxy"), &a.draft.reqProxy).
-							FontSize(12).Grow(1).Placeholder("http://127.0.0.1:7890")
-					})
-					ui.Text(c, "在请求标签的「设置」页签里，取消勾选「使用全局请求设置」后可为单个请求单独覆盖；超过 600 秒按 600 秒处理。").
-						FontSize(10).TextColor(t.TextMuted)
-				})
+				a.settingsRequestPage(c)
 			case "快捷键":
 				a.shortcutSettingsSection(c)
 			case "工作区":
-				ui.Text(c, "工作区").FontSize(13).Bold()
-				ui.Column(c).Gap(8).Children(func() {
-					ui.Text(c, "路径").FontSize(10).TextColor(t.TextMuted)
-					ui.Text(c, a.ws.Dir).FontSize(12).SingleLine()
-					ui.Text(c, fmt.Sprintf("%d 个集合 · %d 个请求 · %d 个环境",
-						len(a.ws.Collections), countRequestsIn(a.ws.Collections), len(a.ws.Environments))).
-						FontSize(11).TextColor(t.TextMuted)
-					ui.Divider(c)
-					ui.Text(c, "导入 / 导出").FontSize(10).TextColor(t.TextMuted)
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						if ui.Button(c, "导入集合 / 环境…").FontSize(12).Clicked() {
-							a.openImportDialog()
-						}
-						if ui.Button(c, "导出…").FontSize(12).Clicked() {
-							a.openExportDialog()
-						}
-					})
-					ui.Text(c, "导入支持 EasyPostman / Postman 集合与环境、HAR、cURL，可直接选文件；导出可选任意保存位置。").
-						FontSize(10).TextColor(t.TextMuted)
-				})
+				a.settingsWorkspacePage(c)
 			case "历史记录":
-				ui.Text(c, "历史记录").FontSize(13).Bold()
-				ui.Text(c, "每次发送请求都会记入历史，可在左侧「历史」里查看与重放。").
-					FontSize(11).TextColor(t.TextMuted)
-				ui.Column(c).Gap(8).Children(func() {
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "历史记录上限").FontSize(12).Width(160)
-						if ui.Select(c.Key("set-history-cap"), &a.draft.historyCap, historyCapOptions).
-							Label("历史上限").Width(240).Changed() {
-							// 立即生效：下一次 Append 就按新上限裁剪。
-							a.applyHistoryCap()
-						}
-					})
-					ui.Text(c, "超出上限时按时间裁剪最旧记录；修改后立即生效，并随 history.json 保存。").
-						FontSize(10).TextColor(t.TextMuted)
-					if a.hstore != nil {
-						ui.Text(c, fmt.Sprintf("%s · 当前 %d 条",
-							a.hstore.Path(), a.hstore.Len())).
-							FontSize(10).TextColor(t.TextMuted).SingleLine()
-					}
-				})
+				a.settingsHistoryPage(c)
 			case "版本信息":
-				ui.Text(c, "版本信息").FontSize(13).Bold()
-				ui.Column(c).Gap(10).Children(func() {
-					rows := [][2]string{
-						{"版本", appmeta.BuildVersion()},
-						{"作者", appmeta.Author},
-						{"邮箱", appmeta.Email},
-						{"项目地址", appmeta.GitHub},
-						{"原版项目", appmeta.OriginalProject},
-						{"赞助支持", appmeta.Sponsor},
-						{"开源协议", appmeta.License},
-						{"运行时", "Go + mygo 原生界面"},
-						{"工作区格式", "与原版 EasyPostman 1:1 兼容"},
-					}
-					for _, kv := range rows {
-						kv := kv
-						ui.Column(c).Gap(2).Children(func() {
-							ui.Text(c, kv[0]).FontSize(10).TextColor(t.TextMuted)
-							ui.Text(c, kv[1]).FontSize(12).Selectable().SingleLine()
-						})
-					}
-					ui.Divider(c)
-					a.updateSection(c)
-				})
+				a.settingsVersionPage(c)
 			default:
-				ui.Text(c, "通用设置").FontSize(13).Bold().Label("分区标题")
-				ui.Column(c).Gap(12).Children(func() {
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "主题").FontSize(12).Width(160)
-						theme := "浅色"
-						if a.draft.dark {
-							theme = "深色"
-						}
-						if ui.Select(c.Key("set-theme"), &theme, []string{"浅色", "深色"}).Width(240).Changed() {
-							a.draft.dark = theme == "深色"
-						}
-					})
-					a.fontSettings(c)
-					ui.Checkbox(c, &a.draft.railLabels, "显示左侧导航文字")
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "请求/响应排列").FontSize(12).Width(160)
-						layout := "上下"
-						if a.draft.layoutSide {
-							layout = "左右"
-						}
-						if ui.Select(c.Key("set-layout"), &layout, []string{"上下", "左右"}).Width(240).Changed() {
-							a.draft.layoutSide = layout == "左右"
-						}
-					})
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "默认环境").FontSize(12).Width(160)
-						if ui.Select(c.Key("set-env"), &a.envName, a.envNames).Width(240).Changed() {
-							a.applyEnvironment()
-						}
-					})
-					ui.Checkbox(c, &a.consoleOpen, "启动后显示控制台")
-					ui.Checkbox(c, &a.draft.restoreTabs, "启动时恢复上次打开的标签")
-					ui.Text(c, "这些设置立即作用于界面并自动保存（.easypostman/settings.json），重启后保留。").
-						FontSize(10).TextColor(t.TextMuted)
-				})
+				a.settingsGeneralPage(c)
 			}
 		})
 	})

@@ -31,6 +31,9 @@ func (a *App) workspaceList(c *ui.Context) {
 			if iconButton(c, iconPlus, "新建工作区").Clicked() {
 				a.newWorkspace()
 			}
+			if iconButton(c, iconGit, "新建 Git 工作区").Clicked() {
+				a.openGitCloneDialog()
+			}
 		})
 		ui.Scroll(c).Grow(1).MinHeight(0).Padding(4).Children(func() {
 			if a.wsreg == nil {
@@ -65,8 +68,15 @@ func (a *App) workspaceList(c *ui.Context) {
 				hovered := row.Hovered()
 				quickDel := false
 				row.Children(func() {
-					ui.Icon(c, iconFolder).Size(13, 13).TextColor(t.TextMuted)
+					if w.Type == workspaces.TypeGit {
+						ui.Icon(c, iconGit).Size(13, 13).TextColor(t.Accent)
+					} else {
+						ui.Icon(c, iconFolder).Size(13, 13).TextColor(t.TextMuted)
+					}
 					ui.Text(c, w.Name).FontSize(12)
+					if w.Type == workspaces.TypeGit {
+						ui.Badge(c, "Git").FontSize(9)
+					}
 					if isCurrent {
 						ui.Badge(c, "当前").FontSize(9)
 					}
@@ -97,7 +107,7 @@ func (a *App) workspaceList(c *ui.Context) {
 	})
 }
 
-// workspaceDetail：右侧「基本信息」+「切换到此工作区」按钮（当前工作区只展示状态）。
+// workspaceDetail：右侧基本信息、Git 同步入口与切换按钮。
 func (a *App) workspaceDetail(c *ui.Context) {
 	t := c.Theme()
 	w, ok := a.selectedWorkspace()
@@ -112,38 +122,144 @@ func (a *App) workspaceDetail(c *ui.Context) {
 		curID = w.ID
 	}
 	isCurrent := w.ID == curID
+	isGit := w.Type == workspaces.TypeGit
 
-	wsType := "本地工作区"
-	if w.Type != "" && w.Type != workspaces.TypeLocal {
-		wsType = w.Type
-	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(12).Children(func() {
-		ui.Column(c).Gap(12).Children(func() {
-			ui.Text(c, "基本信息").FontSize(12).Bold()
-			for _, kv := range [][2]string{
-				{"名称", w.Name},
-				{"类型", wsType},
-				{"路径", w.Path},
-				{"描述", w.Description},
-				{"创建时间", w.CreatedAt.Format("2006-01-02 15:04:05")},
-			} {
-				kv := kv
+	ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(14).Children(func() {
+		ui.Column(c).Gap(14).Children(func() {
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				icon := iconFolder
+				if isGit {
+					icon = iconGit
+				}
+				ui.Column(c).Width(30).Height(30).Center().Radius(8).
+					Background(ui.RGBA(t.Accent.R, t.Accent.G, t.Accent.B, 0.12)).
+					Children(func() { ui.Icon(c, icon).Size(16, 16).TextColor(t.Accent) })
 				ui.Column(c).Gap(2).Children(func() {
-					ui.Text(c, kv[0]).FontSize(10).TextColor(t.TextMuted)
-					ui.Text(c, kv[1]).FontSize(12).SingleLine()
+					ui.Text(c, w.Name).FontSize(14).Bold().SingleLine()
+					ui.Text(c, workspaceTypeLabel(w)).FontSize(11).TextColor(t.TextMuted)
+				})
+				ui.Spacer(c)
+				if isCurrent {
+					ui.Badge(c, "当前工作区").FontSize(9)
+				}
+			})
+
+			workspaceCard(c, "基本信息", func() {
+				for _, kv := range [][2]string{
+					{"名称", w.Name},
+					{"类型", workspaceTypeLabel(w)},
+					{"路径", w.Path},
+					{"描述", w.Description},
+					{"创建时间", w.CreatedAt.Format("2006-01-02 15:04:05")},
+				} {
+					kv := kv
+					workspaceField(c, kv[0], kv[1])
+				}
+			})
+
+			if a.wsreg != nil {
+				workspaceCard(c, "Git 远程同步", func() {
+					if isGit {
+						remote := w.Remote
+						if remote == "" {
+							remote = "未设置"
+						}
+						branch := w.Branch
+						if branch == "" {
+							branch = "未设置"
+						}
+						lastSync := "尚未同步"
+						if !w.LastSync.IsZero() {
+							lastSync = w.LastSync.Local().Format("2006-01-02 15:04:05")
+						}
+						workspaceField(c, "远程仓库", remote)
+						workspaceField(c, "分支", branch)
+						workspaceField(c, "最近同步", lastSync)
+						if a.wsGitID == w.ID && a.wsGitMsg != "" {
+							color := t.Accent
+							if a.wsGitErr {
+								color = t.Danger
+							}
+							ui.Text(c, a.wsGitMsg).FontSize(11).TextColor(color)
+						}
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							if ui.PrimaryButton(c, "立即同步").FontSize(11).Clicked() {
+								a.syncGitWorkspace(w)
+							}
+							ui.Text(c, "自动提交本机改动 → 拉取远程 → 推送").FontSize(10).TextColor(t.TextMuted)
+						})
+						ui.Text(c, "同步 collections.json 与 environments.json；.easypostman/ 内的 Cookie、历史、设置与标签页只留在本机，不会提交到仓库。").
+							FontSize(10).TextColor(t.TextMuted)
+					} else {
+						ui.Text(c, "把当前本地工作区绑定到 GitHub、Gitee 或其它 Git 仓库，即可在其它设备克隆并同步集合与环境。").
+							FontSize(11).TextColor(t.TextMuted)
+						if ui.Button(c, "关联到 Git 远程仓库").FontSize(11).Clicked() {
+							a.openGitLinkDialog(w)
+						}
+						ui.Text(c, "可推送到空仓库或远端尚未存在的新分支；远端已有工作区数据时，请点列表右上角的 Git 图标克隆远程工作区。").
+							FontSize(10).TextColor(t.TextMuted)
+					}
 				})
 			}
+
 			if isCurrent {
 				ui.Text(c, "当前工作区").FontSize(11).TextColor(t.TextMuted)
-				return
+			} else {
+				if ui.PrimaryButton(c, "切换到此工作区").FontSize(11).Clicked() {
+					a.switchWorkspace(w)
+				}
+				ui.Text(c, "切换后集合、环境、全局变量、历史、Cookie、设置与打开的标签都会随工作区切换。").
+					FontSize(10).TextColor(t.TextMuted)
 			}
-			if ui.PrimaryButton(c, "切换到此工作区").FontSize(11).Clicked() {
-				a.switchWorkspace(w)
-			}
-			ui.Text(c, "切换后集合、环境、全局变量、历史、Cookie、设置与打开的标签都会随工作区切换。").
-				FontSize(10).TextColor(t.TextMuted)
 		})
 	})
+}
+
+// workspaceCard 是工作区详情里的统一分组卡片。
+func workspaceCard(c *ui.Context, title string, build func()) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Gap(8).Padding(12).Background(t.Surface).
+		BorderWidth(1).BorderColor(t.Border).Radius(8).Children(func() {
+		ui.Text(c, title).FontSize(12).Bold().TextColor(t.Text)
+		build()
+	})
+}
+
+func workspaceField(c *ui.Context, label, value string) {
+	t := c.Theme()
+	if value == "" {
+		value = "—"
+	}
+	ui.Column(c).Gap(2).Children(func() {
+		ui.Text(c, label).FontSize(10).TextColor(t.TextMuted)
+		ui.Text(c, value).FontSize(12).SingleLine().Tooltip(value)
+	})
+}
+
+func workspaceTypeLabel(w workspaces.Workspace) string {
+	if w.Type == workspaces.TypeGit {
+		if p := gitProviderLabel(w.Remote); p != "" {
+			return "Git 远程工作区 · " + p
+		}
+		return "Git 远程工作区"
+	}
+	return "本地工作区"
+}
+
+func gitProviderLabel(remote string) string {
+	lower := strings.ToLower(remote)
+	switch {
+	case strings.Contains(lower, "github.com"):
+		return "GitHub"
+	case strings.Contains(lower, "gitee.com"):
+		return "Gitee"
+	case strings.Contains(lower, "gitlab.com"):
+		return "GitLab"
+	case strings.TrimSpace(remote) != "":
+		return "其它 Git"
+	default:
+		return ""
+	}
 }
 
 // selectedWorkspace 返回详情面板要展示的工作区：优先 wsSel，找不到用当前工作区。
