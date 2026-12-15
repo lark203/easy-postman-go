@@ -118,6 +118,9 @@ func (a *App) restoreTabsFromDisk() bool {
 			// 草稿与树内版本比较：已保存快照按同一套归一化规则（如 BodyLang 默认 JSON）
 			// 从树数据生成，草稿有改动时仍保留未保存圆点，未改动的不误标脏。
 			t.savedJSON = snapshotOf(newTab(tree).modelRequest())
+			// 关键：标签的 Req 必须指向集合树里的同一节点。
+			// 否则保存当前标签时 writeBack 只写进 tabs.json 的快照副本，集合树与磁盘不会更新。
+			t.Req = tree
 		} else {
 			// 临时标签（重放）：没有已保存版本，始终视为未保存。
 			t.savedJSON = ""

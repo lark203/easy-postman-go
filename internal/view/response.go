@@ -107,7 +107,10 @@ func (a *App) responseMeta(c *ui.Context, tab *OpenTab) {
 		return
 	}
 	if tab.RespErr != "" {
-		ui.Text(c, "失败："+tab.RespErr).FontSize(11).TextColor(ui.Hex("#d0453b")).SingleLine()
+		msg := "失败：" + tab.RespErr
+		// 错误信息可能很长：限制最大宽度并单行省略，悬停看全文；避免挤占左侧响应页签空间。
+		ui.Text(c, msg).FontSize(11).TextColor(ui.Hex("#d0453b")).
+			SingleLine().MaxWidth(260).Tooltip(msg)
 		return
 	}
 	if tab.Resp == nil {
