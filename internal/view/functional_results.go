@@ -12,12 +12,19 @@ import (
 	"easy-postman-go/internal/model"
 )
 
+// 结果页配色：请求状态徽标与分区强调色，统一在一处便于调整。
+var (
+	colorPass   = ui.Hex("#22c55e")
+	colorFail   = ui.Hex("#ef4444")
+	colorNoTest = ui.Hex("#9ca3af")
+)
+
 // funcResultsPane 对齐 Java 版「执行结果」：左侧执行历史树（根节点 / 迭代 / 请求），
 // 右侧按选中节点显示执行概览、迭代详情或请求详情五页签。
 func (a *App) funcResultsPane(c *ui.Context) {
 	t := c.Theme()
 	if a.funcHistory == nil || len(a.funcHistory.Iterations) == 0 {
-		ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Icon(c, iconFlask).Size(44, 44).TextColor(t.TextMuted)
 			ui.Text(c, "还没有运行记录").FontSize(13).Bold().TextColor(t.TextMuted)
 			ui.Text(c, "在「请求配置」里勾选请求后，点工具栏的运行按钮").
@@ -25,34 +32,39 @@ func (a *App) funcResultsPane(c *ui.Context) {
 		})
 		return
 	}
+	// 左侧默认 300 宽、可拉到 460；SplitGap 让左右两栏之间有呼吸感。
+	if a.funcResultSplit <= 0 {
+		a.funcResultSplit = 300
+	}
 	ui.Split(c, &a.funcResultSplit, func() {
 		a.funcHistoryTree(c)
 	}, func() {
 		a.funcResultDetail(c)
-	}).SplitLimits(ui.SplitLimits{FirstMin: 170, FirstMax: 300}).Grow(1).MinHeight(0)
+	}).SplitLimits(ui.SplitLimits{FirstMin: 250, FirstMax: 460}).SplitGap(14).
+		Grow(1).MinHeight(0)
 }
 
-// funcHistoryTree 左侧执行历史树：根节点为汇总，迭代节点下挂每条请求。
+// funcHistoryTree 左侧执行历史树。整体与内容区同底色、去掉硬边框，
+// 只用一条细分隔线区分标题，避免与右侧内容割裂。
 func (a *App) funcHistoryTree(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Height(34).Padding(0, 10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "执行历史").FontSize(12).Bold()
+	ui.Column(c).Fill().Background(t.Background).Label("执行历史面板").Children(func() {
+		ui.Row(c).Height(34).Padding(0, 8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconFlask).Size(14, 14).TextColor(t.Accent)
+			ui.Text(c, "执行历史").FontSize(12).Bold().MarginStart(6)
 			ui.Spacer(c)
 			if iconButton(c, iconRefresh, "刷新结果").Clicked() {
 				a.funcResultSel = "root"
 			}
 		})
-		ui.Scroll(c).Grow(1).MinHeight(0).Padding(4).Children(func() {
+		ui.Row(c).Height(1).FillWidth().Background(t.Border)
+		ui.Scroll(c).Grow(1).MinHeight(0).Padding(6, 4).Children(func() {
 			ui.Tree(c, func() {
-				rootOpen := true
-				if v, ok := a.funcTreeOpen["root"]; ok {
-					rootOpen = v
-				}
+				rootOpen := a.funcTreeExpanded("root")
 				label := fmt.Sprintf("%d 轮迭代，总耗时 %s",
 					len(a.funcHistory.Iterations),
 					a.funcHistory.End.Sub(a.funcHistory.Start).Round(time.Millisecond))
-				root := ui.TreeItem(c, label, &rootOpen, func() {
+				root := a.funcTreeItem(c, "root", label, &rootOpen, func() {
 					for ii := range a.funcHistory.Iterations {
 						a.funcIterNode(c, ii)
 					}
@@ -66,6 +78,24 @@ func (a *App) funcHistoryTree(c *ui.Context) {
 	})
 }
 
+// funcTreeExpanded 读取节点展开状态；缺省展开（与旧版行为一致）。
+func (a *App) funcTreeExpanded(key string) bool {
+	if v, ok := a.funcTreeOpen[key]; ok {
+		return v
+	}
+	return true
+}
+
+// funcTreeItem 给历史树节点加选中高亮：选中行用强调色淡底 + 左侧强调条。
+func (a *App) funcTreeItem(c *ui.Context, key, label string, open *bool, children func()) ui.Element {
+	t := c.Theme()
+	item := ui.TreeItem(c, label, open, children)
+	if a.funcResultSel == key {
+		item.Background(selectionTint(t)).Label("结果行选中:" + key)
+	}
+	return item
+}
+
 // funcIterNode 渲染一轮迭代及其请求结果。
 func (a *App) funcIterNode(c *ui.Context, ii int) {
 	it := a.funcHistory.Iterations[ii]
@@ -76,30 +106,49 @@ func (a *App) funcIterNode(c *ui.Context, ii int) {
 		}
 	}
 	key := fmt.Sprintf("iter:%d", ii)
-	open := true
-	if v, ok := a.funcTreeOpen[key]; ok {
-		open = v
-	}
+	open := a.funcTreeExpanded(key)
 	label := fmt.Sprintf("第 %d 轮 (%d/%d 通过, %s)", ii+1, pass, len(it.Results),
 		it.End.Sub(it.Start).Round(time.Millisecond))
-	node := ui.TreeItem(c, label, &open, func() {
+	node := a.funcTreeItem(c, key, label, &open, func() {
 		for ri := range it.Results {
 			r := it.Results[ri]
-			mark := "○"
-			switch r.Assertion {
-			case funcAssertPass, funcAssertFail:
-				mark = "●"
-			}
-			child := ui.TreeItem(c, fmt.Sprintf("%s %s | %d", mark, r.Name, r.Status), nil, nil)
-			if child.Clicked() {
-				a.funcResultSel = fmt.Sprintf("req:%d:%d", ii, ri)
-				a.funcDetailTab = 0
-			}
+			rkey := fmt.Sprintf("req:%d:%d", ii, ri)
+			// 徽标与文字分行绘制，徽标用颜色区分通过/失败/无断言。
+			a.funcReqHistoryNode(c, rkey, r)
 		}
 	})
 	a.funcTreeOpen[key] = open
 	if node.Clicked() {
-		a.funcResultSel = fmt.Sprintf("iter:%d", ii)
+		a.funcResultSel = key
+	}
+}
+
+// funcReqHistoryNode 请求历史节点：彩色状态徽标 + 名称 + 状态码。
+func (a *App) funcReqHistoryNode(c *ui.Context, key string, r funcRequestResult) {
+	t := c.Theme()
+	row := ui.Row(c).Height(26).Gap(6).AlignItems(ui.Center)
+	if a.funcResultSel == key {
+		row.Background(selectionTint(t)).Label("结果行选中:" + key)
+	}
+	row.Children(func() {
+		badge := ui.Row(c).Width(13).Height(13).Radius(7).AlignItems(ui.Center).Justify(ui.Center)
+		switch r.Assertion {
+		case funcAssertPass:
+			badge.Background(colorPass)
+			badge.Children(func() { ui.Text(c, "✓").FontSize(9).Bold().TextColor(ui.Hex("#ffffff")) })
+		case funcAssertFail:
+			badge.Background(colorFail)
+			badge.Children(func() { ui.Text(c, "✕").FontSize(9).Bold().TextColor(ui.Hex("#ffffff")) })
+		default:
+			badge.BorderWidth(1).BorderColor(colorNoTest)
+			badge.Children(func() { ui.Text(c, "○").FontSize(7).TextColor(colorNoTest) })
+		}
+		ui.Text(c, r.Name).FontSize(11).SingleLine().Tooltip(r.Name)
+		ui.Text(c, fmt.Sprint(r.Status)).FontSize(10).TextColor(statusColor(r.Status, t))
+	})
+	if row.Clicked() {
+		a.funcResultSel = key
+		a.funcDetailTab = 0
 	}
 }
 
@@ -131,6 +180,18 @@ func (a *App) funcResultDetail(c *ui.Context) {
 	default:
 		a.funcOverview(c)
 	}
+}
+
+// funcDetailSection 把详情页内容分区渲染成带强调色标题的卡片，颜色区分各段。
+func funcDetailSection(c *ui.Context, title string, accent ui.Color, build func()) {
+	ui.Column(c).FillWidth().Gap(5).Padding(8, 10).Background(c.Theme().Surface).
+		Radius(6).Label("详情分区:" + title).Children(func() {
+		ui.Row(c).Height(16).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Row(c).Width(3).Height(14).Radius(2).Background(accent)
+			ui.Text(c, title).FontSize(11).Bold().TextColor(accent)
+		})
+		build()
+	})
 }
 
 // funcOverview Java 版「执行概览」：8 张统计卡 + 汇总表。
@@ -169,29 +230,34 @@ func (a *App) funcOverview(c *ui.Context) {
 		end = start
 	}
 
-	ui.Column(c).Fill().Gap(10).Padding(0, 0, 0, 10).Children(func() {
+	ui.Column(c).Fill().Gap(10).Padding(0, 0, 0, 2).Children(func() {
 		ui.Text(c, "执行概览").FontSize(13).Bold()
 		// 统计卡：4 列 × 2 行，与 Java 版一致。
-		card := func(value, label string, accent bool) {
+		card := func(value, label string, accent ui.Color) {
 			ui.Column(c).Grow(1).Gap(3).Padding(8, 10).Background(t.Surface).Radius(6).Children(func() {
-				v := ui.Text(c, value).FontSize(16).Bold()
-				if accent {
-					v.TextColor(statusColor(pass*100, t))
-				}
+				ui.Text(c, value).FontSize(16).Bold().TextColor(accent)
 				ui.Text(c, label).FontSize(10).TextColor(t.TextMuted)
 			})
 		}
+		rateColor := colorPass
+		if rate < 60 {
+			rateColor = colorFail
+		}
 		ui.Row(c).Gap(8).Children(func() {
-			card(strconv.Itoa(totalIter), "总迭代次数", false)
-			card(strconv.Itoa(totalReq), "总请求数量", false)
-			card(fmt.Sprintf("%.1f%%", rate), "成功率", true)
-			card(totalCost.Round(time.Millisecond).String(), "总耗时", false)
+			card(strconv.Itoa(totalIter), "总迭代次数", t.Accent)
+			card(strconv.Itoa(totalReq), "总请求数量", t.Accent)
+			card(fmt.Sprintf("%.1f%%", rate), "成功率", rateColor)
+			card(totalCost.Round(time.Millisecond).String(), "总耗时", t.Accent)
 		})
 		ui.Row(c).Gap(8).Children(func() {
-			card(start.Format("15:04:05"), "开始时间", false)
-			card(end.Format("15:04:05"), "结束时间", false)
-			card(avg.Round(time.Millisecond).String(), "平均耗时", false)
-			card("已完成", "状态", true)
+			card(start.Format("15:04:05"), "开始时间", t.Text)
+			card(end.Format("15:04:05"), "结束时间", t.Text)
+			card(avg.Round(time.Millisecond).String(), "平均耗时", t.Text)
+			statusText, statusCol := "已完成", colorPass
+			if fail > 0 {
+				statusText, statusCol = "有失败", colorFail
+			}
+			card(statusText, "状态", statusCol)
 		})
 
 		cols := []ui.TableColumn{
@@ -217,16 +283,17 @@ func (a *App) funcOverview(c *ui.Context) {
 			case 4:
 				ui.Text(c, r.Cost.Round(time.Millisecond).String()).FontSize(11)
 			case 5:
-				mark := "💨"
-				if r.Assertion == funcAssertPass {
-					mark = "✅"
-				} else if r.Assertion == funcAssertFail {
-					mark = "❌"
+				switch r.Assertion {
+				case funcAssertPass:
+					ui.Text(c, "✓").FontSize(12).Bold().TextColor(colorPass)
+				case funcAssertFail:
+					ui.Text(c, "✕").FontSize(12).Bold().TextColor(colorFail)
+				default:
+					ui.Text(c, "○").FontSize(12).TextColor(colorNoTest)
 				}
-				ui.Text(c, mark).FontSize(12)
 			}
 		}).Grow(1).MinHeight(0)
-		if table.Submitted() {
+		if table.Submitted() && a.funcSelRow >= 0 && a.funcSelRow < len(cards) {
 			a.openFuncRowByID(cards[a.funcSelRow].ID)
 		}
 	})
@@ -252,21 +319,23 @@ func (a *App) funcIterationDetail(c *ui.Context, it *funcIteration) {
 		{"执行时长", it.End.Sub(it.Start).Round(time.Millisecond).String()},
 		{"请求数量", strconv.Itoa(len(it.Results))},
 	}
-	ui.Column(c).Fill().Gap(8).Padding(12).Children(func() {
+	ui.Column(c).Fill().Gap(10).Padding(0, 2).Children(func() {
 		ui.Text(c, "迭代详情").FontSize(13).Bold()
-		for _, row := range rows {
-			ui.Row(c).Height(26).AlignItems(ui.Center).Gap(12).Children(func() {
-				ui.Text(c, row[0]+":").FontSize(11).TextColor(t.TextMuted).Width(90)
-				ui.Text(c, row[1]).FontSize(11).Bold()
-			})
-		}
+		funcDetailSection(c, "基本信息", t.Accent, func() {
+			for _, row := range rows {
+				ui.Row(c).Height(26).AlignItems(ui.Center).Gap(12).Children(func() {
+					ui.Text(c, row[0]+":").FontSize(11).TextColor(t.TextMuted).Width(90)
+					ui.Text(c, row[1]).FontSize(11).Bold()
+				})
+			}
+		})
 	})
 }
 
-// funcRequestDetail 请求详情五个页签，对齐 Java 版 RequestDetail。
+// funcRequestDetail 请求详情五个页签，各页签内容用彩色分区卡片承载。
 func (a *App) funcRequestDetail(c *ui.Context, r *funcRequestResult) {
 	tabStrip(c, &a.funcDetailTab, "请求", "响应", "时间线", "事件", "测试结果")
-	ui.Scroll(c).Grow(1).MinHeight(0).Padding(10, 12).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(0).Padding(10, 2).Children(func() {
 		switch a.funcDetailTab {
 		case 0:
 			a.funcSentRequest(c, r)
@@ -285,74 +354,73 @@ func (a *App) funcRequestDetail(c *ui.Context, r *funcRequestResult) {
 // funcSentRequest 请求页签：URL / Method / Sent Headers / Sent Body。
 func (a *App) funcSentRequest(c *ui.Context, r *funcRequestResult) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Row(c).Height(24).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "URL：").FontSize(11).TextColor(t.TextMuted).Width(70)
+	ui.Column(c).Fill().Gap(8).Children(func() {
+		funcDetailSection(c, "URL", methodColor(r.Method), func() {
 			ui.Text(c, r.URL).FontSize(11).SingleLine().Tooltip(r.URL)
 		})
-		ui.Row(c).Height(24).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Method：").FontSize(11).TextColor(t.TextMuted).Width(70)
+		funcDetailSection(c, "Method", methodColor(r.Method), func() {
 			ui.Text(c, r.Method).FontSize(11).Bold().TextColor(methodColor(r.Method))
 		})
-		ui.Text(c, "Sent Headers").FontSize(11).Bold().TextColor(t.Accent)
-		keys := make([]string, 0, len(r.ReqHeaders))
-		for k := range r.ReqHeaders {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, k+": ").FontSize(11).Bold().Width(150)
-				ui.Text(c, r.ReqHeaders[k]).FontSize(11).SingleLine().Tooltip(r.ReqHeaders[k])
-			})
-		}
-		ui.Text(c, "Sent Body").FontSize(11).Bold().TextColor(t.Accent)
-		body := r.ReqBody
-		if body == "" {
-			body = "（无）"
-		}
-		ui.Text(c, body).FontSize(11)
+		funcDetailSection(c, "Sent Headers", t.Accent, func() {
+			keys := make([]string, 0, len(r.ReqHeaders))
+			for k := range r.ReqHeaders {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, k+": ").FontSize(11).Bold().Width(150)
+					ui.Text(c, r.ReqHeaders[k]).FontSize(11).SingleLine().Tooltip(r.ReqHeaders[k])
+				})
+			}
+		})
+		funcDetailSection(c, "Sent Body", colorPass, func() {
+			body := r.ReqBody
+			if body == "" {
+				body = "（无）"
+			}
+			ui.Text(c, body).FontSize(11)
+		})
 	})
 }
 
-// funcReceivedResponse 响应页签：Status / Protocol / Headers / Body。
+// funcReceivedResponse 响应页签：Status / Headers / Body。
 func (a *App) funcReceivedResponse(c *ui.Context, r *funcRequestResult) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		for _, row := range [][2]string{
-			{"Status", fmt.Sprint(r.Status)},
-			{"Protocol", r.Protocol},
-		} {
-			ui.Row(c).Height(22).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, row[0]+": ").FontSize(11).Bold().Width(90)
-				ui.Text(c, row[1]).FontSize(11)
+	ui.Column(c).Fill().Gap(8).Children(func() {
+		funcDetailSection(c, "Status", statusColor(r.Status, t), func() {
+			ui.Row(c).Height(22).AlignItems(ui.Center).Gap(12).Children(func() {
+				ui.Text(c, fmt.Sprint(r.Status)).FontSize(12).Bold().TextColor(statusColor(r.Status, t))
+				ui.Text(c, r.Protocol).FontSize(11).TextColor(t.TextMuted)
 			})
-		}
-		if r.Error != "" {
-			ui.Text(c, "错误："+r.Error).FontSize(11).TextColor(statusColor(500, t))
-		}
-		ui.Text(c, "Headers").FontSize(11).Bold().TextColor(t.Accent)
-		keys := make([]string, 0, len(r.RespHeaders))
-		for k := range r.RespHeaders {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			val := strings.Join(r.RespHeaders[k], ", ")
-			ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, k+": ").FontSize(11).Bold().Width(150)
-				ui.Text(c, val).FontSize(11).SingleLine().Tooltip(val)
-			})
-		}
-		ui.Text(c, "Body").FontSize(11).Bold().TextColor(t.Accent)
-		body := r.RespBody
-		if strings.TrimSpace(body) != "" && (strings.HasPrefix(strings.TrimSpace(body), "{") || strings.HasPrefix(strings.TrimSpace(body), "[")) {
-			body = prettyJSON(body)
-		}
-		if body == "" {
-			body = "（无）"
-		}
-		ui.Text(c, body).FontSize(11)
+			if r.Error != "" {
+				ui.Text(c, "错误："+r.Error).FontSize(11).TextColor(colorFail)
+			}
+		})
+		funcDetailSection(c, "Headers", t.Accent, func() {
+			keys := make([]string, 0, len(r.RespHeaders))
+			for k := range r.RespHeaders {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				val := strings.Join(r.RespHeaders[k], ", ")
+				ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, k+": ").FontSize(11).Bold().Width(150)
+					ui.Text(c, val).FontSize(11).SingleLine().Tooltip(val)
+				})
+			}
+		})
+		funcDetailSection(c, "Body", colorPass, func() {
+			body := r.RespBody
+			if strings.TrimSpace(body) != "" && (strings.HasPrefix(strings.TrimSpace(body), "{") || strings.HasPrefix(strings.TrimSpace(body), "[")) {
+				body = prettyJSON(body)
+			}
+			if body == "" {
+				body = "（无）"
+			}
+			ui.Text(c, body).FontSize(11)
+		})
 	})
 }
 
@@ -377,28 +445,30 @@ func (a *App) funcRequestTimeline(c *ui.Context, r *funcRequestResult) {
 	if total <= 0 {
 		total = time.Nanosecond
 	}
-	ui.Column(c).Fill().Gap(5).Children(func() {
-		ui.Row(c).Height(22).Children(func() {
-			ui.Text(c, "Phase").FontSize(11).Bold().Width(160)
-			ui.Text(c, "Time").FontSize(11).Bold().Width(90)
-			ui.Text(c, "Bar").FontSize(11).Bold()
-		})
-		for _, row := range rows {
-			v := row.value
-			if v < 0 {
-				v = 0
-			}
-			ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, row.label).FontSize(11).Width(160)
-				ui.Text(c, v.Round(time.Microsecond).String()).FontSize(11).Width(90)
-				if v > 0 {
-					ui.Row(c).Height(6).Radius(3).Width(float32(260) * float32(v) / float32(total)).Background(t.Accent)
-				}
+	ui.Column(c).Fill().Gap(8).Children(func() {
+		funcDetailSection(c, "阶段耗时", t.Accent, func() {
+			ui.Row(c).Height(22).Children(func() {
+				ui.Text(c, "Phase").FontSize(11).Bold().Width(160)
+				ui.Text(c, "Time").FontSize(11).Bold().Width(90)
+				ui.Text(c, "Bar").FontSize(11).Bold()
 			})
-		}
-		ui.Row(c).Height(22).Children(func() {
-			ui.Text(c, "Total").FontSize(11).Bold().Width(160)
-			ui.Text(c, r.Cost.Round(time.Microsecond).String()).FontSize(11).Bold()
+			for _, row := range rows {
+				v := row.value
+				if v < 0 {
+					v = 0
+				}
+				ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, row.label).FontSize(11).Width(160)
+					ui.Text(c, v.Round(time.Microsecond).String()).FontSize(11).Width(90)
+					if v > 0 {
+						ui.Row(c).Height(6).Radius(3).Width(float32(260) * float32(v) / float32(total)).Background(t.Accent)
+					}
+				})
+			}
+			ui.Row(c).Height(22).Children(func() {
+				ui.Text(c, "Total").FontSize(11).Bold().Width(160)
+				ui.Text(c, r.Cost.Round(time.Microsecond).String()).FontSize(11).Bold()
+			})
 		})
 	})
 }
@@ -406,39 +476,41 @@ func (a *App) funcRequestTimeline(c *ui.Context, r *funcRequestResult) {
 // funcRequestEvents 事件页签：连接摘要与关键事件时间戳（由各阶段耗时推算）。
 func (a *App) funcRequestEvents(c *ui.Context, r *funcRequestResult) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Text(c, "Summary").FontSize(11).Bold().TextColor(t.Accent)
-		for _, row := range [][2]string{
-			{"Remote Address", r.URL},
-			{"Protocol", r.Protocol},
-			{"Threads", "-"},
-		} {
-			ui.Row(c).Height(20).Children(func() {
-				ui.Text(c, row[0]+": ").FontSize(11).TextColor(t.TextMuted).Width(160)
-				ui.Text(c, row[1]).FontSize(11).SingleLine().Tooltip(row[1])
-			})
-		}
-		ui.Text(c, "Event Timestamps").FontSize(11).Bold().TextColor(t.Accent)
-		base := r.Time
-		events := []struct {
-			name string
-			at   time.Duration
-		}{
-			{"QueueStart", 0},
-			{"CallStart", 0},
-			{"ConnectionAcquired", r.Timing.DNS + r.Timing.Connect},
-			{"RequestHeadersStart", r.Timing.DNS + r.Timing.Connect + r.Timing.TLS},
-			{"RequestBodyEnd", r.Timing.DNS + r.Timing.Connect + r.Timing.TLS},
-			{"ResponseHeadersStart", r.Timing.DNS + r.Timing.Connect + r.Timing.TLS + r.Timing.TTFB},
-			{"ResponseBodyEnd", r.Cost},
-			{"CallEnd", r.Cost},
-		}
-		for _, ev := range events {
-			ui.Row(c).Height(20).Children(func() {
-				ui.Text(c, ev.name).FontSize(11).Width(180)
-				ui.Text(c, base.Add(ev.at).Format("15:04:05.000")).FontSize(11)
-			})
-		}
+	ui.Column(c).Fill().Gap(8).Children(func() {
+		funcDetailSection(c, "Summary", t.Accent, func() {
+			for _, row := range [][2]string{
+				{"Remote Address", r.URL},
+				{"Protocol", r.Protocol},
+				{"Threads", "-"},
+			} {
+				ui.Row(c).Height(20).Children(func() {
+					ui.Text(c, row[0]+": ").FontSize(11).TextColor(t.TextMuted).Width(160)
+					ui.Text(c, row[1]).FontSize(11).SingleLine().Tooltip(row[1])
+				})
+			}
+		})
+		funcDetailSection(c, "Event Timestamps", colorPass, func() {
+			base := r.Time
+			events := []struct {
+				name string
+				at   time.Duration
+			}{
+				{"QueueStart", 0},
+				{"CallStart", 0},
+				{"ConnectionAcquired", r.Timing.DNS + r.Timing.Connect},
+				{"RequestHeadersStart", r.Timing.DNS + r.Timing.Connect + r.Timing.TLS},
+				{"RequestBodyEnd", r.Timing.DNS + r.Timing.Connect + r.Timing.TLS},
+				{"ResponseHeadersStart", r.Timing.DNS + r.Timing.Connect + r.Timing.TLS + r.Timing.TTFB},
+				{"ResponseBodyEnd", r.Cost},
+				{"CallEnd", r.Cost},
+			}
+			for _, ev := range events {
+				ui.Row(c).Height(20).Children(func() {
+					ui.Text(c, ev.name).FontSize(11).Width(180)
+					ui.Text(c, base.Add(ev.at).Format("15:04:05.000")).FontSize(11)
+				})
+			}
+		})
 	})
 }
 
@@ -449,26 +521,28 @@ func (a *App) funcRequestTests(c *ui.Context, r *funcRequestResult) {
 		ui.Text(c, "该请求没有断言脚本").FontSize(12).TextColor(t.TextMuted)
 		return
 	}
-	cols := []ui.TableColumn{
-		{Title: "Name", ID: "name"},
-		{Title: "Result", ID: "result", Width: 100},
-		{Title: "Message", ID: "message", Width: 220},
-	}
-	ui.Table(c, nil, cols, len(r.Tests), func(row, col int) {
-		as := r.Tests[row]
-		switch col {
-		case 0:
-			ui.Text(c, as.Name).FontSize(11).SingleLine().Tooltip(as.Name)
-		case 1:
-			mark, col := "❌", statusColor(500, t)
-			if as.Passed {
-				mark, col = "✅", statusColor(200, t)
-			}
-			ui.Text(c, mark).FontSize(12).TextColor(col)
-		case 2:
-			ui.Text(c, as.Message).FontSize(11).SingleLine().Tooltip(as.Message)
+	funcDetailSection(c, "测试结果", colorPass, func() {
+		cols := []ui.TableColumn{
+			{Title: "Name", ID: "name"},
+			{Title: "Result", ID: "result", Width: 100},
+			{Title: "Message", ID: "message", Width: 220},
 		}
-	}).Grow(1).MinHeight(0)
+		ui.Table(c, nil, cols, len(r.Tests), func(row, col int) {
+			as := r.Tests[row]
+			switch col {
+			case 0:
+				ui.Text(c, as.Name).FontSize(11).SingleLine().Tooltip(as.Name)
+			case 1:
+				mark, col := "✕", colorFail
+				if as.Passed {
+					mark, col = "✓", colorPass
+				}
+				ui.Text(c, mark).FontSize(12).Bold().TextColor(col)
+			case 2:
+				ui.Text(c, as.Message).FontSize(11).SingleLine().Tooltip(as.Message)
+			}
+		}).Grow(1).MinHeight(0)
+	})
 }
 
 // openFuncRowByID 用 ID 打开集合请求标签（概览表双击）。

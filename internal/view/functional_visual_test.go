@@ -1,0 +1,97 @@
+package view
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 造一份含一条通过、一条失败迭代的执行历史，供结果页视觉测试使用。
+func visualHistoryApp(t *testing.T) *App {
+	t.Helper()
+	app := funcTestWS(t)
+	now := time.Now()
+	app.funcHistory = &funcRunHistory{
+		Start: now.Add(-50 * time.Millisecond), End: now,
+		Iterations: []funcIteration{
+			{
+				Index: 0, Start: now.Add(-50 * time.Millisecond), End: now,
+				Results: []funcRequestResult{{
+					ID: "r1", Name: "登录", Method: "POST", URL: "http://api.test/login",
+					Status: 200, Cost: 12 * time.Millisecond, Assertion: funcAssertPass,
+					ReqHeaders: map[string]string{"Content-Type": "application/json"},
+					ReqBody:    `{"user":"admin"}`,
+					RespBody:   `{"token":"abc"}`,
+				}},
+			},
+			{
+				Index: 1, Start: now.Add(-20 * time.Millisecond), End: now,
+				Results: []funcRequestResult{{
+					ID: "r2", Name: "列表", Method: "GET", URL: "http://api.test/list",
+					Status: 500, Cost: 8 * time.Millisecond, Assertion: funcAssertFail,
+				}},
+			},
+		},
+	}
+	app.funcResults = []HistoryEntry{{Time: now, Method: "POST", URL: "http://api.test/login", Status: 200}}
+	app.funcTab = 1
+	app.page = PageFunctional
+	return app
+}
+
+// 1) 执行历史面板应有足够宽度（不再是最窄 170/300 上限）。
+func TestFuncHistoryPanelWideEnough(t *testing.T) {
+	app := visualHistoryApp(t)
+	tt := ui.NewTester(app.View, 1200, 720)
+	panel, ok := tt.Find("执行历史面板")
+	if !ok {
+		t.Fatalf("找不到执行历史面板, texts=%q", tt.Texts())
+	}
+	if panel.W < 240 {
+		t.Errorf("执行历史面板太窄: W=%.1f, 期望至少 240", panel.W)
+	}
+}
+
+// 2) 选中的执行历史节点应有高亮标记（自绘行的 Label 供测试与可读性）。
+func TestFuncHistorySelectionHighlighted(t *testing.T) {
+	app := visualHistoryApp(t)
+	app.funcResultSel = "req:0:0"
+	tt := ui.NewTester(app.View, 1200, 720)
+	if _, ok := tt.Find("结果行选中:req:0:0"); !ok {
+		t.Errorf("选中的请求节点应有高亮标记, texts=%q", tt.Texts())
+	}
+}
+
+// 3) 请求节点前用彩色状态徽标：通过=✓，失败=✕/!，无断言=○（保留可读符号）。
+func TestFuncHistoryStatusBadges(t *testing.T) {
+	app := visualHistoryApp(t)
+	app.funcTreeOpen = map[string]bool{"root": true, "iter:0": true, "iter:1": true}
+	tt := ui.NewTester(app.View, 1200, 720)
+	if !tt.HasText("✓") {
+		t.Errorf("通过的请求应显示对号徽标, texts=%q", tt.Texts())
+	}
+	if !tt.HasText("✕") {
+		t.Errorf("失败的请求应显示错误徽标, texts=%q", tt.Texts())
+	}
+}
+
+// 4) 请求/响应详情分区应带颜色标题（用 Label 标识分区，避免依赖像素取色）。
+func TestFuncDetailSectionsColored(t *testing.T) {
+	app := visualHistoryApp(t)
+	app.funcResultSel = "req:0:0"
+	app.funcDetailTab = 0
+	tt := ui.NewTester(app.View, 1200, 720)
+	for _, label := range []string{"详情分区:URL", "详情分区:Sent Headers", "详情分区:Sent Body"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("请求详情应有彩色分区 %q, texts=%q", label, tt.Texts())
+		}
+	}
+	app.funcDetailTab = 1
+	tt = ui.NewTester(app.View, 1200, 720)
+	for _, label := range []string{"详情分区:Status", "详情分区:Headers", "详情分区:Body"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("响应详情应有彩色分区 %q, texts=%q", label, tt.Texts())
+		}
+	}
+}
