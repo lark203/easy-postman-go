@@ -331,18 +331,19 @@ func TestVersionInfoAndUpdateStates(t *testing.T) {
 
 func waitUpdateIdle(t *testing.T, app *App) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for app.updateChecking || app.updateInstalling {
-		if time.Now().After(deadline) {
-			t.Fatal("更新检查超时未返回")
-		}
-		time.Sleep(5 * time.Millisecond)
+	done := app.updateDone
+	if done == nil {
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("更新检查超时未返回")
 	}
 }
 
-// 自动更新检查的间隔与持久化：启动自动检查，24 小时内不重复（重启也不重复），
-// 手动「检查更新」不受间隔限制。
-func TestAutoUpdateCheckIntervalAndPersistence(t *testing.T) {
+// 每次启动软件自动检查一次更新；同一进程内不再自动检查，只有手动「检查更新」可再次触发。
+func TestAutoUpdateChecksOncePerLaunch(t *testing.T) {
 	origEnabled, origCheck := updaterEnabled, updaterCheck
 	t.Cleanup(func() { updaterEnabled, updaterCheck = origEnabled, origCheck })
 
@@ -363,36 +364,30 @@ func TestAutoUpdateCheckIntervalAndPersistence(t *testing.T) {
 		t.Fatal("未记录检查时间")
 	}
 
-	// 24 小时内再次自动检查（进入版本信息页）不重复请求。
+	// 同一进程内再次触发自动检查（包括重复调用启动检查 / 进入版本信息页）不重复请求。
+	app.AutoCheckUpdates()
+	waitUpdateIdle(t, app)
 	app.checkForUpdates(false)
 	waitUpdateIdle(t, app)
 	if calls != 1 {
-		t.Errorf("间隔内不应重复检查，calls=%d", calls)
+		t.Errorf("同一进程内不应重复自动检查，calls=%d", calls)
 	}
 
-	// 重启后检查时间应持久化，仍受 24 小时间隔约束。
+	// 手动检查在运行期间随时可用。
+	app.checkForUpdates(true)
+	waitUpdateIdle(t, app)
+	if calls != 2 {
+		t.Errorf("手动检查应再次请求，calls=%d", calls)
+	}
+
+	// 重启（新的 App 实例）即使检查时间很新，也会在启动时再检查一次。
 	app2 := New(app.ws)
 	if app2.lastUpdateCheck.IsZero() {
 		t.Fatal("检查时间未持久化到 settings.json")
 	}
-	app2.checkForUpdates(false)
-	waitUpdateIdle(t, app2)
-	if calls != 1 {
-		t.Errorf("重启后间隔内不应重复检查，calls=%d", calls)
-	}
-
-	// 超过 24 小时后自动检查恢复。
-	app2.lastUpdateCheck = time.Now().Add(-25 * time.Hour)
-	app2.checkForUpdates(false)
-	waitUpdateIdle(t, app2)
-	if calls != 2 {
-		t.Errorf("超过间隔应自动检查，calls=%d", calls)
-	}
-
-	// 手动检查不受间隔限制。
-	app2.checkForUpdates(true)
+	app2.AutoCheckUpdates()
 	waitUpdateIdle(t, app2)
 	if calls != 3 {
-		t.Errorf("手动检查应无视间隔，calls=%d", calls)
+		t.Errorf("每次启动都应自动检查一次，calls=%d", calls)
 	}
 }

@@ -248,8 +248,11 @@ type App struct {
 	updateErr        string
 	updateInstalling bool
 	updateProgress   float64
+	updateDone       chan struct{}
 	lastUpdateCheck  time.Time
 	updateIgnored    string
+	// autoChecked 表示本次进程启动后的启动自动检查已经触发过；不持久化。
+	autoChecked bool
 
 	// 文档页（接口描述）：0 分屏 / 1 编辑 / 2 预览（默认）；mdOpts 供 Markdown 渲染复用。
 	docMode int

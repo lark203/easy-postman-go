@@ -15,27 +15,27 @@ import (
 // updateCheckTimeout 单次更新检查的等待上限（断网时不至于一直转圈）。
 const updateCheckTimeout = 15 * time.Second
 
-// updateAutoInterval 自动检查更新的最小间隔：启动时触发，24 小时内最多一次；
-// 检查时间持久化在 settings.json，重启不会重新计时。手动「检查更新」不受此限制。
-const updateAutoInterval = 24 * time.Hour
-
 // 写成变量便于测试注入：测试里替换为固定成功/失败/禁用结果，不访问网络。
 var (
 	updaterEnabled = func() bool { return mygo.Updater.Enabled() }
 	updaterCheck   = func(ctx context.Context) (*mygo.Update, error) { return mygo.Updater.Check(ctx) }
 )
 
-// AutoCheckUpdates 启动时调用：按 24 小时间隔自动检查一次更新（未到间隔直接跳过）。
+// AutoCheckUpdates 在软件启动时调用：每次启动检查一次更新；同一进程内不会再次自动检查。
 func (a *App) AutoCheckUpdates() { a.checkForUpdates(false) }
 
-// checkForUpdates 在后台检查更新：force=false 受 24 小时间隔节流（启动与进入版本信息页时自动触发），
-// force=true 由「检查更新」按钮触发。数据源、下载、验签与就地替换由 mygo 内置 Updater 负责。
+// checkForUpdates 在后台检查更新：force=false 只允许启动自动检查触发一次；force=true 由
+// 「检查更新」按钮触发，同一进程内可随时手动重查。数据源、下载、验签与就地替换由 mygo 内置
+// Updater 负责。
 func (a *App) checkForUpdates(force bool) {
 	if a.updateChecking || a.updateInstalling {
 		return
 	}
-	if !force && !a.lastUpdateCheck.IsZero() && time.Since(a.lastUpdateCheck) < updateAutoInterval {
-		return
+	if !force {
+		if a.autoChecked {
+			return
+		}
+		a.autoChecked = true
 	}
 	if force && a.updateIgnored != "" {
 		// 手动重新检查视为重新关注该版本，清掉忽略标记。
@@ -47,10 +47,13 @@ func (a *App) checkForUpdates(force bool) {
 	a.updateChecked = false
 	a.availableUpdate = nil
 	a.updateErr = ""
+	done := make(chan struct{})
+	a.updateDone = done
 
 	go func() {
 		if !updaterEnabled() {
 			a.uiUpdate(func() {
+				defer close(done)
 				a.lastUpdateCheck = time.Now()
 				a.updateDisabled = true
 				a.updateChecking = false
@@ -61,6 +64,7 @@ func (a *App) checkForUpdates(force bool) {
 		defer cancel()
 		up, err := updaterCheck(ctx)
 		a.uiUpdate(func() {
+			defer close(done)
 			a.lastUpdateCheck = time.Now()
 			a.persistUpdateCheckTime()
 			a.updateChecking = false
@@ -74,7 +78,7 @@ func (a *App) checkForUpdates(force bool) {
 	}()
 }
 
-// persistUpdateCheckTime 把自动检查时间单独落盘（跨重启节流），不影响主题等其它偏好。
+// persistUpdateCheckTime 记录最近一次检查时间，不影响主题等其它偏好。
 func (a *App) persistUpdateCheckTime() {
 	if a.settingsStore == nil || a.lastUpdateCheck.IsZero() {
 		return
@@ -188,7 +192,7 @@ func (a *App) updateSection(c *ui.Context) {
 	case a.updateChecked:
 		ui.Text(c, "已是最新版本（"+appmeta.BuildVersion()+"）").FontSize(11).TextColor(t.TextMuted)
 	default:
-		ui.Text(c, "尚未检查。启动时会自动检查（每 24 小时最多一次），也可点击「检查更新」。").
+		ui.Text(c, "尚未检查。每次启动软件会自动检查一次；运行期间可点击「检查更新」手动检查。").
 			FontSize(11).TextColor(t.TextMuted)
 	}
 }

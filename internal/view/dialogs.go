@@ -169,9 +169,6 @@ func (a *App) settingsNav(c *ui.Context) {
 						if row.Clicked() {
 							a.settingsSection = item
 							a.shortcutCapture = ""
-							if item == "版本信息" {
-								a.checkForUpdates(false)
-							}
 						}
 					}
 				}
