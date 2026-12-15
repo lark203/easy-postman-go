@@ -4,7 +4,8 @@
 // 提取器、实时指标、报告、master/worker 分布式。Go 的 goroutine 模型在这
 // 一块天然占优——每个虚拟用户一个 goroutine，不需要线程池调参。
 //
-// 骨架阶段实现最小闭环：固定并发 + 固定总请求数 + 状态码分布 + 分位延迟。
+// Run / RunFor 保留固定并发、固定请求数 / 持续时间的经典接口；RunPlan 额外支持
+// 爬坡 / 阶梯 / 尖峰负载模式、实时采样与更完整的延迟、吞吐和错误统计。
 package perf
 
 import (
@@ -22,6 +23,13 @@ type Config struct {
 	Concurrency int           // 并发虚拟用户数
 	Total       int           // 总请求数
 	Timeout     time.Duration // 单请求超时
+	// RunPlan 使用的扩展配置；Run / RunFor 忽略以下字段。
+	Duration    time.Duration // 压测持续时间（与 Total 同时设置时先到者结束）
+	Mode        string        // fixed / ramp / step / spike
+	Steps       int           // step 模式的阶梯数
+	Baseline    int           // spike 模式的基准并发
+	ThinkTime   time.Duration // 每个虚拟用户两次请求之间的间隔
+	SampleEvery time.Duration // 趋势采样间隔
 }
 
 // Stats 是压测结果。
@@ -35,6 +43,18 @@ type Stats struct {
 	P95         time.Duration
 	P99         time.Duration
 	StatusCodes map[int]int
+	// 更细的延迟与吞吐指标（RunPlan 填充；Run / RunFor 保留原有字段兼容）。
+	P90            time.Duration
+	Min            time.Duration
+	Avg            time.Duration
+	Max            time.Duration
+	AvgTTFB        time.Duration
+	Bytes          int
+	Throughput     float64 // 响应体字节 / 秒
+	ErrorKinds     map[string]int
+	Samples        []Sample
+	Stopped        bool
+	MaxConcurrency int
 }
 
 // Run 执行压测。

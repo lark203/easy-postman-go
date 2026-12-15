@@ -21,6 +21,7 @@ import (
 	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
+	"easy-postman-go/internal/perfplan"
 	"easy-postman-go/internal/settings"
 	"easy-postman-go/internal/shortcut"
 	"easy-postman-go/internal/workspace"
@@ -67,33 +68,47 @@ type App struct {
 	perfMode        string
 	perfConcurrency string
 	perfDuration    string
+	perfSteps       string
+	perfBaseline    string
+	perfTimeout     string
+	perfThinkMS     string
 	perfStatus      string
 	perfStats       *perf.Stats
+	perfSamples     []perf.Sample
+	perfLive        perf.Progress
 	perfRunning     bool
+	perfCancel      func()
+	perfGen         int
+	perfRunErr      string
+	perfPlanMsg     string
+	perfRunSummary  string
+	perfStart       time.Time
+	perfFinished    time.Time
 	perfTopPct      float32
 	perfShowRPS     bool
 	perfShowErr     bool
+	perfShowLatency bool
 
 	// 功能测试页
-	funcTab     int
-	funcRows     []funcRow
-	funcPickSel  map[string]bool // 多选弹窗里勾选的集合/请求（nodeKey）
-	funcPickOpen bool
-	funcStart      time.Time
+	funcTab         int
+	funcRows        []funcRow
+	funcPickSel     map[string]bool // 多选弹窗里勾选的集合/请求（nodeKey）
+	funcPickOpen    bool
+	funcStart       time.Time
 	funcLastElapsed time.Duration // 运行结束后定格的耗时
-	funcTotal      int            // 本次运行的请求总数（快照）
-	funcRunning    bool
-	funcStop       bool
-	funcGen        int
-	funcResults []HistoryEntry
-	funcStore   *functional.Store
+	funcTotal       int           // 本次运行的请求总数（快照）
+	funcRunning     bool
+	funcStop        bool
+	funcGen         int
+	funcResults     []HistoryEntry
+	funcStore       *functional.Store
 
 	// 功能测试结果：一次运行 = 一轮迭代，逐条保存请求/响应快照与断言。
-	funcHistory    *funcRunHistory
-	funcResultSel  string // 结果树选中节点："root" / "iter:<n>" / "req:<n>:<m>"
-	funcDetailTab  int    // 请求详情里的子页签：请求/响应/时间线/事件/测试结果
+	funcHistory     *funcRunHistory
+	funcResultSel   string // 结果树选中节点："root" / "iter:<n>" / "req:<n>:<m>"
+	funcDetailTab   int    // 请求详情里的子页签：请求/响应/时间线/事件/测试结果
 	funcResultSplit float32
-	funcSelRow      int // 请求配置表选中的行（-1 表示无）
+	funcSelRow      int             // 请求配置表选中的行（-1 表示无）
 	funcTreeOpen    map[string]bool // 执行历史树的展开状态（缺省展开）
 	// 两个表格的列宽/列序：由 Table 随用户拖拽更新，随视图每帧重建而保留。
 	funcCols       ui.TableLayout
@@ -268,9 +283,15 @@ func New(ws *workspace.Workspace) *App {
 		perfMode:        "固定线程数",
 		perfConcurrency: "20",
 		perfDuration:    "10",
+		perfSteps:       "5",
+		perfBaseline:    "5",
+		perfTimeout:     "30",
+		perfThinkMS:     "0",
 		perfStatus:      "就绪",
 		perfTopPct:      42,
 		perfShowRPS:     true,
+		perfShowErr:     true,
+		perfShowLatency: true,
 		railLabels:      true,
 		consoleH:        170,
 		reqPercent:      50,
@@ -344,6 +365,37 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.restoreTabs = true
 	a.docPct = 50
 	a.docMode = 2
+	// 性能测试：停止上一个工作区的运行并回到默认值，随后尝试加载本工作区保存的计划。
+	a.perfRunning = false
+	if a.perfCancel != nil {
+		a.perfCancel()
+		a.perfCancel = nil
+	}
+	a.perfGen++
+	a.perfStats = nil
+	a.perfSamples = nil
+	a.perfLive = perf.Progress{}
+	a.perfRunErr = ""
+	a.perfPlanMsg = ""
+	a.perfRunSummary = ""
+	a.perfStart = time.Time{}
+	a.perfFinished = time.Time{}
+	a.perfTab = 0
+	a.perfMode = "固定线程数"
+	a.perfConcurrency = "20"
+	a.perfDuration = "10"
+	a.perfSteps = "5"
+	a.perfBaseline = "5"
+	a.perfTimeout = "30"
+	a.perfThinkMS = "0"
+	a.perfStatus = "就绪"
+	a.perfTopPct = 42
+	a.perfShowRPS = true
+	a.perfShowErr = true
+	a.perfShowLatency = true
+	if plan, ok, err := perfplan.Load(ws.Dir); err == nil && ok {
+		a.applyPerfPlan(plan)
+	}
 	// 全局请求设置默认值：跟随重定向、校验 TLS、超时 30 秒、无代理。
 	a.reqFollowRedirects = true
 	a.reqVerifyTLS = true

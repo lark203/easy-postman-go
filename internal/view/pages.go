@@ -1,7 +1,6 @@
 package view
 
 import (
-	"context"
 	"fmt"
 	"time"
 
@@ -9,7 +8,6 @@ import (
 
 	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/model"
-	"easy-postman-go/internal/perf"
 )
 
 // ---------- 环境 ----------
@@ -310,136 +308,6 @@ func (a *App) funcConfigPane(c *ui.Context) {
 	if tbl.Submitted() {
 		a.openFuncRow(a.funcSelRow)
 	}
-}
-
-// ---------- 性能测试 ----------
-
-func (a *App) performancePage(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().MinHeight(0).Children(func() {
-		ui.Row(c).Height(42).Padding(8, 10).Gap(8).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			if textIconButton(c, iconPlay, "运行", true).Clicked() {
-				a.runPerformance()
-			}
-			ui.Button(c, "停止").FontSize(11)
-			ui.Button(c, "保存计划").FontSize(11)
-			ui.Button(c, "加载计划").FontSize(11)
-			ui.Spacer(c)
-			ui.Text(c, a.perfStatus).FontSize(11).TextColor(t.TextMuted)
-		})
-		ui.SplitVerticalPercent(c, &a.perfTopPct, func() { a.perfTop(c) }, func() { a.perfBottom(c) }).Grow(1).MinHeight(0)
-	})
-}
-
-func (a *App) perfTop(c *ui.Context) {
-	t := c.Theme()
-	ui.Split(c, &a.sideW, func() {
-		ui.Column(c).Fill().MinHeight(0).Background(t.Surface).Padding(8).Gap(4).Children(func() {
-			ui.Text(c, "线程组").FontSize(12).Bold()
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconChev).Size(11, 11).TextColor(t.TextMuted)
-				ui.Text(c, "Test Plan").FontSize(12)
-			})
-			ui.Row(c).Padding(0, 14).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconGauge).Size(12, 12).TextColor(t.Accent)
-				ui.Text(c, "线程组").FontSize(12).TextColor(t.Accent)
-			})
-		})
-	}, func() {
-		ui.Column(c).Fill().MinHeight(0).Gap(10).Padding(12).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "线程模式").FontSize(12).Width(80)
-				ui.Select(c, &a.perfMode, []string{"固定线程数", "阶梯加压", "尖峰", "爬坡"}).Width(180)
-			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "用户数").FontSize(12).Width(80)
-				ui.TextInput(c, &a.perfConcurrency).Width(90).FontSize(12)
-			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "持续时间（秒）").FontSize(12).Width(110)
-				ui.TextInput(c, &a.perfDuration).Width(90).FontSize(12)
-			})
-			if tab := a.Cur(); tab != nil {
-				ui.Text(c, "压测目标："+tab.Method+" "+a.displayURL(tab)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-			}
-			if a.perfStats != nil {
-				st := a.perfStats
-				ui.Text(c, fmt.Sprintf("总请求 %d · 成功 %d · 失败 %d · RPS %.1f", st.Total, st.OK, st.Failed, st.RPS)).
-					FontSize(12).TextColor(t.Text)
-				ui.Text(c, fmt.Sprintf("P50 %s · P95 %s · P99 %s", st.P50.Round(time.Millisecond), st.P95.Round(time.Millisecond), st.P99.Round(time.Millisecond))).
-					FontSize(12).TextColor(t.TextMuted)
-			}
-		})
-	}).Fill()
-}
-
-func (a *App) perfBottom(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().MinHeight(0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Padding(4, 10).Gap(10).AlignItems(ui.Center).Children(func() {
-			tabStrip(c, &a.perfTab, "趋势", "报告", "结果树")
-			ui.Spacer(c)
-			ui.Checkbox(c, &a.perfShowRPS, "QPS").FontSize(11)
-			ui.Checkbox(c, &a.perfShowErr, "错误率").FontSize(11)
-		})
-		ui.Column(c).Grow(1).Padding(12).Children(func() {
-			if a.perfStats == nil {
-				ui.Text(c, "运行压测后在这里显示趋势与统计").FontSize(12).TextColor(t.TextMuted)
-				return
-			}
-			st := a.perfStats
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, "状态码分布").FontSize(12).Bold()
-				for code, n := range st.StatusCodes {
-					ui.Text(c, fmt.Sprintf("%d × %d", code, n)).FontSize(12)
-				}
-				ui.Text(c, fmt.Sprintf("平均吞吐 %.1f req/s，总耗时 %s", st.RPS, st.Elapsed.Round(time.Millisecond))).FontSize(12)
-			})
-		})
-	})
-}
-
-func (a *App) runPerformance() {
-	tab := a.Cur()
-	if tab == nil || a.win == nil {
-		a.aboutMsg = "先打开一个请求作为压测目标"
-		return
-	}
-	if a.perfRunning {
-		return
-	}
-	var concurrency, seconds int
-	fmt.Sscanf(a.perfConcurrency, "%d", &concurrency)
-	fmt.Sscanf(a.perfDuration, "%d", &seconds)
-	if concurrency <= 0 {
-		concurrency = 10
-	}
-	if seconds <= 0 {
-		seconds = 10
-	}
-
-	req := tab.modelRequest()
-	vars := a.activeVariables()
-	win := a.win
-	a.perfRunning = true
-	a.perfStatus = "运行中…"
-	a.perfStats = nil
-
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(seconds)*time.Second)
-		defer cancel()
-		stats, err := perf.RunFor(ctx, req, vars, concurrency, 30*time.Second)
-		win.Update(func() {
-			a.perfRunning = false
-			if err != nil {
-				a.perfStatus = "失败：" + err.Error()
-				return
-			}
-			a.perfStats = stats
-			a.perfStatus = fmt.Sprintf("完成 · %d 请求 · %.1f RPS", stats.Total, stats.RPS)
-		})
-	}()
 }
 
 // ---------- 历史 ----------
