@@ -150,3 +150,35 @@ func TestEnvDeleteViaContextMenu(t *testing.T) {
 		t.Errorf("环境下拉未同步: %v", app.envNames)
 	}
 }
+
+// 环境行悬停（获得焦点）时展示快捷删除按钮，点击进入删除确认 —— 与集合行一致。
+func TestEnvRowQuickDeleteOnHover(t *testing.T) {
+	app := New(tempWS(t))
+	app.ws.Environments = []model.Environment{
+		{ID: "e1", Name: "Dev", Active: true},
+		{ID: "e2", Name: "Prod"},
+	}
+	app.page = PageEnvironments
+	app.envSel = -1 // 无选中行：才能验证「未悬停不显示、悬停才出现」
+	tt := ui.NewTester(app.View, 1000, 640)
+
+	if _, ok := tt.Find("删除环境"); ok {
+		t.Error("未悬停时不应显示快捷删除按钮")
+	}
+
+	row, ok := tt.Find("环境:Dev")
+	if !ok {
+		t.Fatalf("找不到环境行, texts=%q", tt.Texts())
+	}
+	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+
+	if _, ok := tt.Find("删除环境"); !ok {
+		t.Fatalf("悬停后未展示快捷删除按钮, texts=%q", tt.Texts())
+	}
+	if err := tt.Click("删除环境"); err != nil {
+		t.Fatalf("点击快捷删除失败: %v", err)
+	}
+	if app.pendingEnv == nil || app.pendingEnv.ID != "e1" {
+		t.Fatalf("快捷删除未进入确认: %+v", app.pendingEnv)
+	}
+}

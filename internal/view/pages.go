@@ -57,11 +57,20 @@ func (a *App) envList(c *ui.Context) {
 					continue
 				}
 
+				hovered := row.Hovered()
+				quickDel := false
 				row.Children(func() {
 					ui.Icon(c, iconGlobe).Size(13, 13).TextColor(t.TextMuted)
 					ui.Text(c, env.Name).FontSize(12)
 					if env.Active {
 						ui.Badge(c, "当前").FontSize(9)
+					}
+					ui.Spacer(c)
+					// 与集合行一致：悬停或选中时显示快捷删除按钮。
+					if hovered || i == a.envSel {
+						if tinyIconButton(c, iconTrash, "删除环境").Clicked() {
+							quickDel = true
+						}
 					}
 				})
 				row.ContextMenu(func(m *ui.Menu) {
@@ -73,7 +82,10 @@ func (a *App) envList(c *ui.Context) {
 						a.RequestDeleteEnv(env)
 					}
 				})
-				if row.Clicked() {
+				switch {
+				case quickDel:
+					a.RequestDeleteEnv(env)
+				case row.Clicked():
 					a.envSel = i
 				}
 			}
