@@ -10,6 +10,8 @@
   改为白色圆角背景 + 黑色描边，并用浅蓝 / 蓝色点缀腹部与胸鳍。
 - `resources/icon-whale-spout.png`（源文件 `resources/icon-whale-spout.svg`）：喷水鲸鱼（U+1F433），
   改为白色圆角背景，鲸鱼与水花使用蓝色系配色。
+- `resources/icon-whale-spout-gray.png`（源文件 `resources/icon-whale-spout-gray.svg`）：喷水鲸鱼（U+1F433），
+  改为白色圆角背景、灰 / 浅灰鲸鱼与半透明蓝色水花。
 
 Twemoji 图形采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。
 本仓库中的修改版本同样按该许可提供；应用代码本身仍遵循仓库的 MIT 许可。
