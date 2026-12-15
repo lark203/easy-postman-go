@@ -50,6 +50,9 @@ type App struct {
 
 	// tabMenuOpen 是标签栏右侧「全部标签」下拉面板是否展开。
 	tabMenuOpen bool
+	// tabSeen 记录上一帧的 active：active 变化时把选中标签自动滚入可视区。
+	tabSeen          int
+	tabScrollPending bool
 	wsName   string
 
 	dirty    bool
@@ -196,6 +199,7 @@ func New(ws *workspace.Workspace) *App {
 		reqPercent:      50,
 		envSel:          0,
 		envSplit:        280,
+		tabSeen:         -1,
 		exportTarget:    "选中集合",
 		exportFormat:    "Postman v2.1",
 		historyMethod:   "全部方法",

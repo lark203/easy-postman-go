@@ -252,10 +252,17 @@ func (a *App) workspaceArea(c *ui.Context) {
 // tabBar：已打开请求的标签，带关闭按钮；标签区可横向滚动，右侧下拉列出全部标签 + 新建请求。
 func (a *App) tabBar(c *ui.Context) {
 	t := c.Theme()
+	// active 变化（下拉选择 / 新建 / 关闭）时把选中标签自动滚入可视区。
+	if a.active != a.tabSeen {
+		a.tabSeen = a.active
+		a.tabScrollPending = true
+	}
 	ui.Row(c).Height(headerRowH).Gap(2).Padding(0, 6).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-		// 标签区横向滚动：标签再多也不压缩「方法 + 名称」的完整文字。
-		ui.ScrollHorizontal(c).Grow(1).Height(headerRowH).AlignItems(ui.Center).Children(func() {
+		// 标签区可横向滚动但不显示滚动条：标签再多也不压缩「方法 + 名称」，
+		// 靠右侧下拉切换后自动滚到对应位置。
+		ui.ScrollHorizontal(c).Grow(1).Height(headerRowH).AlignItems(ui.Center).
+			Scrollbars(false).Label("标签滚动区").Children(func() {
 			ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
 				// 右键菜单里的选择只记下来，等循环结束再动 a.tabs，避免遍历中改切片。
 				closeThis, closeOthersAt, closeRightAt, closeAll := -1, -1, -1, false
@@ -267,6 +274,11 @@ func (a *App) tabBar(c *ui.Context) {
 						AlignItems(ui.Center).Label("标签:" + tab.Title)
 					if i == a.active {
 						item.Background(t.Background)
+						if a.tabScrollPending {
+							item.ScrollIntoView(ui.ScrollIntoViewOptions{
+								Block: ui.ScrollCenter, Inline: ui.ScrollCenter,
+							})
+						}
 					}
 					// 关闭按钮只在鼠标停在标签上时构建：既省空间，也不干扰阅读。
 					hovered := item.Hovered()
@@ -321,6 +333,7 @@ func (a *App) tabBar(c *ui.Context) {
 				case closeThis >= 0:
 					a.CloseTab(closeThis)
 				}
+				a.tabScrollPending = false
 			})
 		})
 
@@ -342,6 +355,7 @@ func (a *App) tabBar(c *ui.Context) {
 }
 
 // tabMenuPanel 是标签栏右侧的下拉面板：列出全部标签（点击切换），底部「新建请求」。
+// 悬停项用强调色底 + 反色文字，比较醒目。
 func (a *App) tabMenuPanel(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Width(280).Padding(6).Gap(2).Children(func() {
@@ -352,7 +366,16 @@ func (a *App) tabMenuPanel(c *ui.Context) {
 			if i == a.active {
 				entry.Background(t.SurfacePressed)
 			}
+			hovered := entry.Hovered()
+			if hovered {
+				entry.Background(t.Accent)
+			}
 			entry.Children(func() {
+				if hovered {
+					methodBadgeColor(c, tab.Method, t.AccentText)
+					ui.Text(c, tab.Title).FontSize(12).SingleLine().TextColor(t.AccentText)
+					return
+				}
 				methodBadge(c, tab.Method)
 				ui.Text(c, tab.Title).FontSize(12).SingleLine()
 			})
@@ -364,9 +387,17 @@ func (a *App) tabMenuPanel(c *ui.Context) {
 		ui.Divider(c)
 		entry := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(5).
 			Label("下拉新建请求")
+		hovered := entry.Hovered()
+		if hovered {
+			entry.Background(t.Accent)
+		}
 		entry.Children(func() {
-			ui.Icon(c, iconPlus).Size(12, 12).TextColor(t.TextMuted)
-			ui.Text(c, "新建请求").FontSize(12)
+			iconColor, textColor := t.TextMuted, t.Text
+			if hovered {
+				iconColor, textColor = t.AccentText, t.AccentText
+			}
+			ui.Icon(c, iconPlus).Size(12, 12).TextColor(iconColor)
+			ui.Text(c, "新建请求").FontSize(12).TextColor(textColor)
 		})
 		if entry.Clicked() {
 			a.tabMenuOpen = false

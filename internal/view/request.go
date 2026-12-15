@@ -48,23 +48,35 @@ func (a *App) requestPane(c *ui.Context) {
 	})
 }
 
-// reqTabDots 标出有数据的请求页签：请求头（至少一行启用的非空键）、请求体（非空文本）。
+// reqTabDots 标出有数据的请求页签：请求头（任意行有非空键/值）、请求体（按 bodyType 判断）。
 // 索引与 reqTabs 对应：3=请求头、4=请求体。
 func reqTabDots(tab *OpenTab) []bool {
 	dots := make([]bool, len(reqTabs))
-	dots[3] = hasKVData(tab.Headers)
-	dots[4] = strings.TrimSpace(tab.Body) != ""
+	dots[3] = hasAnyRow(tab.Headers)
+	dots[4] = bodyHasData(tab)
 	return dots
 }
 
-// hasKVData 判断键值表里是否有有效行（启用且键非空）。
-func hasKVData(rows []model.KV) bool {
+// hasAnyRow 判断键值表里是否有内容（键或值非空，不要求启用）。
+func hasAnyRow(rows []model.KV) bool {
 	for _, kv := range rows {
-		if kv.Enabled && strings.TrimSpace(kv.Key) != "" {
+		if strings.TrimSpace(kv.Key) != "" || strings.TrimSpace(kv.Value) != "" {
 			return true
 		}
 	}
 	return false
+}
+
+// bodyHasData 按请求体类型判断是否有数据：form-data / urlencoded 看对应表格，其余看 Body 文本。
+func bodyHasData(tab *OpenTab) bool {
+	switch strings.ToLower(tab.BodyType) {
+	case "form-data":
+		return hasAnyRow(tab.FormData)
+	case "x-www-form-urlencoded":
+		return hasAnyRow(tab.Urlencoded)
+	default:
+		return strings.TrimSpace(tab.Body) != ""
+	}
 }
 
 func (a *App) requestTabBody(c *ui.Context, tab *OpenTab) {

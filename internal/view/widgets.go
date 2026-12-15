@@ -44,9 +44,14 @@ func textIconButton(c *ui.Context, ic *ui.SVG, label string, primary bool) ui.El
 
 // methodBadge 是集合树里的方法标记，固定宽度让名称左对齐。
 func methodBadge(c *ui.Context, m string) {
+	methodBadgeColor(c, m, methodColor(m))
+}
+
+// methodBadgeColor 与 methodBadge 相同，但可指定文字颜色（下拉面板悬停时用反色）。
+func methodBadgeColor(c *ui.Context, m string, col ui.Color) {
 	// MinWidth 而非固定 Width：OPTIONS/DELETE 这类长方法名不能被 34 裁掉。
 	ui.Text(c, strings.ToUpper(m)).FontSize(9).Bold().
-		TextColor(methodColor(m)).MinWidth(34).SingleLine()
+		TextColor(col).MinWidth(34).SingleLine()
 }
 
 // sectionTitle 是「查询参数」这类小节标题。
