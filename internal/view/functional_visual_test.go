@@ -63,7 +63,7 @@ func TestFuncHistorySelectionHighlighted(t *testing.T) {
 	}
 }
 
-// 3) 请求节点前用彩色状态徽标：通过=✓，失败=✕/!，无断言=○（保留可读符号）。
+// 3) 请求节点前用彩色状态徽标：请求成功（含没有断言的 2xx）=绿色 ✓，失败=红色 ✕。
 func TestFuncHistoryStatusBadges(t *testing.T) {
 	app := visualHistoryApp(t)
 	app.funcTreeOpen = map[string]bool{"root": true, "iter:0": true, "iter:1": true}
@@ -73,6 +73,28 @@ func TestFuncHistoryStatusBadges(t *testing.T) {
 	}
 	if !tt.HasText("✕") {
 		t.Errorf("失败的请求应显示错误徽标, texts=%q", tt.Texts())
+	}
+}
+
+// 没有断言脚本但 HTTP 请求成功的节点，也应显示绿色对号，而不是灰色空心圆。
+func TestFuncHistoryNoAssertionSuccessShowsCheck(t *testing.T) {
+	app := funcTestWS(t)
+	now := time.Now()
+	app.funcHistory = &funcRunHistory{
+		Start: now.Add(-20 * time.Millisecond), End: now,
+		Iterations: []funcIteration{{
+			Index: 0, Start: now.Add(-20 * time.Millisecond), End: now,
+			Results: []funcRequestResult{{
+				ID: "r1", Name: "无断言成功", Method: "GET", URL: "http://api.test/ok",
+				Status: 200, Assertion: funcAssertNone,
+			}},
+		}},
+	}
+	app.funcTab = 1
+	app.page = PageFunctional
+	tt := ui.NewTester(app.View, 1200, 720)
+	if !tt.HasText("✓") {
+		t.Errorf("没有断言但请求成功应显示对号徽标, texts=%q", tt.Texts())
 	}
 }
 

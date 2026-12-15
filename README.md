@@ -37,7 +37,7 @@
 - 历史记录落盘（`history.json`）：筛选、重放、删除、清空、上限设置；成功 / 失败 / SSE / WS 全链路留痕
 - 持久化 Cookie Jar（`cookies.json`）+ 可编辑 Cookie 管理器
 - 底部控制台可拖动上边缘**调整高度**，显示请求日志与脚本 `console` 输出
-- 右侧功能栏：代码片段（一键插入后置脚本）、请求概览
+- 右侧功能栏：代码片段（一键插入后置脚本）、请求概览、请求变量
 
 **脚本与测试**
 
@@ -47,7 +47,10 @@
 
 **压测**
 
-- 并发数 / 持续时间 / 状态码分布 / P50·P95·P99 / RPS，实时统计
+- 固定并发 / 阶梯加压 / 爬坡 / 尖峰脉冲四种负载模式
+- 并发数、持续时间、请求超时、请求间隔可配置；支持快速预设、计划保存 / 加载
+- 运行中实时进度，按秒采样趋势图（QPS / 错误率 / P50·P95·P99 延迟）
+- 报告：成功率、吞吐量、数据量、延迟分位、状态码分布、错误分布，可一键复制
 
 **其他**
 
@@ -105,6 +108,8 @@ my-workspace/
     ├── history.json          # 请求历史
     └── cookies.json          # 持久化 Cookie
 ```
+
+功能测试配置与性能测试计划分别保存在 `.easypostman/functional.json`、`.easypostman/perf-plan.json`。
 
 不带 `-workspace` 时默认使用用户数据目录（Windows `%APPDATA%\EasyPostman\workspace`，
 macOS `~/Library/Application Support/EasyPostman/workspace`，Linux `~/.config/EasyPostman/workspace`），
@@ -181,10 +186,13 @@ go test ./...          # 16 个包，含界面几何断言（ui.Tester）、集�
 - 脚本不支持 `async/await`、ES Module、`require`、Chai 全量断言、`pm.sendRequest`；遇到会明确报错，不会静默忽略
 - WebSocket 握手暂不支持 Digest 认证（HTTP / SSE 已支持）
 - multipart 只支持文本字段，文件上传待做
-- 压测目前是汇总统计，按秒采样的趋势曲线待做
+- 压测仅本机执行，暂不支持远端从机编排
 - 未做 Mock Server
 - 不做 WebView 富文档预览（与原版需求方约定）
 
 ## 许可
 
 [MIT](LICENSE) © 2026 wangss
+
+应用图标中的海豚图形基于 Twemoji 修改（CC BY 4.0），详见
+[resources/icon-ATTRIBUTION.md](resources/icon-ATTRIBUTION.md)。

@@ -82,14 +82,14 @@ func (a *App) funcTreeExpanded(key string) bool {
 
 // funcHistRow 是摊平后的一行，kind 决定图标与文字，depth 决定缩进。
 type funcHistRow struct {
-	key   string
-	kind  int // 0 根 / 1 迭代 / 2 请求
-	depth int
-	label string
+	key    string
+	kind   int // 0 根 / 1 迭代 / 2 请求
+	depth  int
+	label  string
 	branch bool
 	// 请求节点专用
 	status    int
-	assertion funcAssertState
+	requestOK bool
 }
 
 // flattenFuncHistory 按展开状态把执行历史摊平成行（对齐集合菜单 flattenNodes）。
@@ -123,7 +123,10 @@ func (a *App) flattenFuncHistory() []funcHistRow {
 		for ri, r := range it.Results {
 			out = append(out, funcHistRow{
 				key: fmt.Sprintf("req:%d:%d", ii, ri), kind: 2, depth: 2,
-				label: r.Status2Name(), status: r.Status, assertion: r.Assertion,
+				label: r.Status2Name(), status: r.Status,
+				// 列表徽标看「这次请求是否通」：没有断言脚本的成功请求也应显示绿色对号；
+				// 断言失败、HTTP >= 400、网络错误都保留红色叉号。
+				requestOK: r.Assertion != funcAssertFail && r.Error == "" && r.Status > 0 && r.Status < 400,
 			})
 		}
 	}
@@ -169,16 +172,12 @@ func (a *App) funcHistoryRow(c *ui.Context, f funcHistRow) {
 			})
 		default:
 			badge := ui.Row(c).Width(13).Height(13).Radius(7).Center().Label("历史节点图标:" + f.key)
-			switch f.assertion {
-			case funcAssertPass:
+			if f.requestOK {
 				badge.Background(colorPass)
 				badge.Children(func() { ui.Text(c, "✓").FontSize(9).Bold().TextColor(ui.Hex("#ffffff")) })
-			case funcAssertFail:
+			} else {
 				badge.Background(colorFail)
 				badge.Children(func() { ui.Text(c, "✕").FontSize(9).Bold().TextColor(ui.Hex("#ffffff")) })
-			default:
-				badge.BorderWidth(1).BorderColor(colorNoTest)
-				badge.Children(func() { ui.Text(c, "○").FontSize(7).TextColor(colorNoTest) })
 			}
 		}
 
