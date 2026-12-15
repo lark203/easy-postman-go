@@ -13,7 +13,7 @@ const (
 	// Identifier 应用唯一标识（与 mygo.json 的 identifier 保持一致）。
 	Identifier = "com.easypostman.go"
 	// Version 是本地开发 / 未注入版本时的兜底版本号（与 mygo.json 的 version 保持一致）。
-	Version = "1.2.0"
+	Version = "1.3.0"
 
 	// Author / Email 作者与联系邮箱。
 	Author = "wangss"

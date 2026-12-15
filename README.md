@@ -5,7 +5,7 @@
 界面由 [MyGo](https://mygo.egoist.dev) 直接绘制（非 WebView），请求执行、变量替换、脚本、压测全在 Go 进程内完成。
 工作区文件与原版 **1:1 兼容**（`collections.json` / `environments.json`），可以直接接管原版的工作区目录。
 
-当前版本 **1.2.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **1.3.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ![界面截图](docs/images/screenshot.png)
 
@@ -274,9 +274,9 @@ EASYPOSTMAN_UPDATE_SCREENSHOT=1 go test ./internal/view -run TestGenerateReadmeS
 ```bash
 go test ./... -count=1
 go vet ./...
-git tag -a v1.2.0 -m "v1.2.0"
+git tag -a v1.3.0 -m "v1.3.0"
 git push origin main
-git push origin v1.2.0
+git push origin v1.3.0
 ```
 
 `.github/workflows/release.yml` 监听 `v*` tag，并校验 tag 必须等于 `v` + `mygo.json.version`。
