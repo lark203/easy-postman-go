@@ -103,7 +103,7 @@ func (a *App) requestTabBody(c *ui.Context, tab *OpenTab) {
 }
 
 // docPane：接口文档（请求的 description 字段，Markdown）。
-// 支持分屏（编辑 + 渲染预览）、仅编辑、仅预览三种模式，内容仍保存到 description，
+// 默认仅预览，也可切分屏（编辑 + 渲染预览）或仅编辑；内容仍保存到 description，
 // 与原版/导出/导入完全兼容。
 func (a *App) docPane(c *ui.Context, tab *OpenTab) {
 	ui.Column(c).Fill().Gap(6).AlignItems(ui.Stretch).Children(func() {
@@ -139,7 +139,7 @@ func (a *App) docPreview(c *ui.Context, tab *OpenTab) {
 	if strings.TrimSpace(src) == "" {
 		ui.Column(c).Fill().Center().Background(t.Background).
 			BorderWidth(1).BorderColor(t.Border).Radius(6).Label("文档预览").Children(func() {
-			ui.Text(c, "暂无接口文档，可在编辑区用 Markdown 编写描述").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, "暂无接口文档，可切换到「编辑」用 Markdown 编写描述").FontSize(11).TextColor(t.TextMuted)
 		})
 		return
 	}
@@ -162,7 +162,7 @@ func (a *App) paramsPane(c *ui.Context, tab *OpenTab) {
 				a.dirty = true
 			}
 		})
-		if del := a.kvTable(c, &tab.Params, 240); del >= 0 {
+		if del := a.kvTable(c, &tab.Params, 240, "查询参数表"); del >= 0 {
 			tab.Params = append(tab.Params[:del], tab.Params[del+1:]...)
 			a.dirty = true
 		}
@@ -179,7 +179,7 @@ func (a *App) headersPane(c *ui.Context, tab *OpenTab) {
 				a.dirty = true
 			}
 		})
-		if del := a.kvTable(c, &tab.Headers, 240); del >= 0 {
+		if del := a.kvTable(c, &tab.Headers, 240, "请求头表"); del >= 0 {
 			tab.Headers = append(tab.Headers[:del], tab.Headers[del+1:]...)
 			a.dirty = true
 		}
@@ -343,7 +343,7 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 					a.dirty = true
 				}
 			})
-			if del := a.kvTable(c, &tab.Urlencoded, 210); del >= 0 {
+			if del := a.kvTable(c, &tab.Urlencoded, 210, "URL编码表"); del >= 0 {
 				tab.Urlencoded = append(tab.Urlencoded[:del], tab.Urlencoded[del+1:]...)
 				a.dirty = true
 			}

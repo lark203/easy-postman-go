@@ -684,6 +684,11 @@ func TestDocEditorFills(t *testing.T) {
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
+	// 文档页默认预览模式；切到编辑模式验证编辑区仍撑满高度。
+	if err := tt.Click("编辑"); err != nil {
+		t.Fatalf("切到编辑模式失败: %v", err)
+	}
+	tt.Frame()
 	ed, ok := tt.Find("文档编辑器")
 	if !ok {
 		t.Fatalf("找不到文档编辑区，texts=%q", tt.Texts())

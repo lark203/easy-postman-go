@@ -205,7 +205,7 @@ type App struct {
 	lastUpdateCheck  time.Time
 	updateIgnored    string
 
-	// 文档页（接口描述）：0 分屏 / 1 编辑 / 2 预览；mdOpts 供 Markdown 渲染复用。
+	// 文档页（接口描述）：0 分屏 / 1 编辑 / 2 预览（默认）；mdOpts 供 Markdown 渲染复用。
 	docMode int
 	docPct  float32
 	mdOpts  markdown.Options
@@ -235,6 +235,7 @@ func New(ws *workspace.Workspace) *App {
 		sideW:           200,
 		editorPct:       46,
 		docPct:          50,
+		docMode:         2,
 		perfMode:        "固定线程数",
 		perfConcurrency: "20",
 		perfDuration:    "10",
@@ -306,7 +307,7 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.editorSize = 0
 	a.restoreTabs = true
 	a.docPct = 50
-	a.docMode = 0
+	a.docMode = 2
 	// 全局请求设置默认值：跟随重定向、校验 TLS、超时 30 秒、无代理。
 	a.reqFollowRedirects = true
 	a.reqVerifyTLS = true

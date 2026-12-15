@@ -64,7 +64,7 @@ func sectionTitle(c *ui.Context, text string) {
 //
 // 删除必须延后到表格构建完成之后：构建过程中改切片会让后续行越界。
 // onChange 为可选回调：任一单元格编辑后触发，供环境/全局变量即时落盘。
-func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32, onChange ...func()) int {
+func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32, label string, onChange ...func()) int {
 	pending := -1
 	changed := func() {
 		for _, fn := range onChange {
@@ -80,7 +80,7 @@ func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32, onChange 
 		{Title: "说明", Width: 180},
 		{Title: "", Width: 40},
 	}
-	ui.Table(c, nil, cols, len(*rows), func(row, col int) {
+	tbl := ui.Table(c, nil, cols, len(*rows), func(row, col int) {
 		kv := &(*rows)[row]
 		// 每个单元格给唯一 Key：同一父节点下重复的空 Key 会共享状态并 panic。
 		key := fmt.Sprintf("kv-%d-%d", row, col)
@@ -119,7 +119,16 @@ func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32, onChange 
 				}
 			})
 		}
-	}).Height(height).FillWidth()
+	}).FillWidth()
+	if label != "" {
+		tbl.Label(label)
+	}
+	if height > 0 {
+		tbl.Height(height)
+	} else {
+		// height<=0 表示吃满父容器剩余高度：外层标题固定，只有行超出时才出现表格内滚动。
+		tbl.Grow(1).MinHeight(0)
+	}
 	return pending
 }
 

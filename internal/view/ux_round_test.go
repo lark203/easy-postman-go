@@ -156,7 +156,7 @@ func TestResponseLanguageAutoDetected(t *testing.T) {
 	}
 }
 
-// 4. 文档页是 Markdown 文档：默认分屏显示编辑 + 渲染预览，可切换编辑/预览。
+// 4. 文档页是 Markdown 文档：默认预览显示渲染结果，可切换分屏/编辑。
 func TestDocPaneMarkdownPreviewAndModes(t *testing.T) {
 	app := appWithTab(t, &model.Request{ID: "r1", Name: "r1", Method: "GET", URL: "https://x.test/a"})
 	tab := app.Cur()
@@ -164,11 +164,12 @@ func TestDocPaneMarkdownPreviewAndModes(t *testing.T) {
 	tab.Doc = "# 接口说明\n\n- 支持 **加粗**\n\n| 参数 | 说明 |\n| --- | --- |\n| id | 编号 |"
 	tt := ui.NewTester(app.View, 1000, 640)
 
-	if _, ok := tt.Find("文档编辑器"); !ok {
-		t.Fatalf("分屏模式缺少编辑区, texts=%q", tt.Texts())
+	// 默认预览模式：只显示渲染结果，不显示 Markdown 源码编辑区。
+	if _, ok := tt.Find("文档编辑器"); ok {
+		t.Error("默认应为预览模式，不应显示编辑区")
 	}
 	if _, ok := tt.Find("文档预览"); !ok {
-		t.Fatalf("分屏模式缺少预览区, texts=%q", tt.Texts())
+		t.Fatalf("默认预览模式缺少预览区, texts=%q", tt.Texts())
 	}
 	if !tt.HasText("接口说明") || !tt.HasText("编号") {
 		t.Errorf("Markdown 预览未渲染标题/表格内容, texts=%q", tt.Texts())
@@ -179,17 +180,19 @@ func TestDocPaneMarkdownPreviewAndModes(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("预览"); err != nil {
-		t.Fatalf("切到预览失败: %v", err)
+	// 切到分屏：编辑区与预览区同时显示。
+	if err := tt.Click("分屏"); err != nil {
+		t.Fatalf("切到分屏失败: %v", err)
 	}
 	tt.Frame()
-	if _, ok := tt.Find("文档编辑器"); ok {
-		t.Error("预览模式不应显示编辑区")
+	if _, ok := tt.Find("文档编辑器"); !ok {
+		t.Error("分屏模式缺少编辑区")
 	}
 	if _, ok := tt.Find("文档预览"); !ok {
-		t.Error("预览模式应显示预览区")
+		t.Error("分屏模式缺少预览区")
 	}
 
+	// 切到编辑：只显示编辑区。
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("切到编辑失败: %v", err)
 	}
@@ -199,5 +202,17 @@ func TestDocPaneMarkdownPreviewAndModes(t *testing.T) {
 	}
 	if _, ok := tt.Find("文档预览"); ok {
 		t.Error("编辑模式不应显示预览区")
+	}
+
+	// 切回预览：隐藏编辑区。
+	if err := tt.Click("预览"); err != nil {
+		t.Fatalf("切回预览失败: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("文档编辑器"); ok {
+		t.Error("预览模式不应显示编辑区")
+	}
+	if _, ok := tt.Find("文档预览"); !ok {
+		t.Error("预览模式应显示预览区")
 	}
 }

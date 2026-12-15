@@ -118,8 +118,10 @@ func (a *App) envRenamed(env *model.Environment) {
 // 全局变量不依赖选中的环境，切换环境时始终可见、不受影响。
 func (a *App) envDetail(c *ui.Context) {
 	// 环境变量与全局变量上下分栏，分割线可拖动调整各自高度。
+	// 每侧直接用 Column 吃满分栏（不再套外层 Scroll）：标题固定，表格自适应当前高度，
+	// 行数超出时由表格自身滚动，避免「表格没占满就先出现外层滚动条」。
 	ui.SplitVertical(c, &a.envSplit, func() {
-		ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(12).Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Padding(12).Children(func() {
 			if a.envSel >= 0 && a.envSel < len(a.ws.Environments) {
 				a.envVarsSection(c)
 			} else {
@@ -127,7 +129,7 @@ func (a *App) envDetail(c *ui.Context) {
 			}
 		})
 	}, func() {
-		ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(12).Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Padding(12).Children(func() {
 			a.globalsSection(c)
 		})
 	}).SplitLimits(ui.SplitLimits{FirstMin: 120, FirstMax: 560}).
@@ -136,7 +138,7 @@ func (a *App) envDetail(c *ui.Context) {
 
 func (a *App) envVarsSection(c *ui.Context) {
 	env := &a.ws.Environments[a.envSel]
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
+	ui.Column(c).Fill().Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, env.Name).FontSize(14).Bold()
 			if ui.Button(c, "设为当前").FontSize(11).Clicked() {
@@ -153,7 +155,7 @@ func (a *App) envVarsSection(c *ui.Context) {
 				a.persistEnvVars()
 			}
 		})
-		if del := a.kvTable(c, &env.Variables, 220, a.persistEnvVars); del >= 0 {
+		if del := a.kvTable(c, &env.Variables, 0, "环境变量表", a.persistEnvVars); del >= 0 {
 			env.Variables = append(env.Variables[:del], env.Variables[del+1:]...)
 			a.dirty = true
 			a.persistEnvVars()
@@ -162,7 +164,7 @@ func (a *App) envVarsSection(c *ui.Context) {
 }
 
 func (a *App) globalsSection(c *ui.Context) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
+	ui.Column(c).Fill().Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			sectionTitle(c, "全局变量")
 			ui.Text(c, "所有环境生效，优先级低于集合 / 环境变量").
@@ -177,7 +179,7 @@ func (a *App) globalsSection(c *ui.Context) {
 		if a.gWarn != "" {
 			ui.Text(c, a.gWarn).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
-		if del := a.kvTable(c, &a.gvars, 220, a.persistEnvVars); del >= 0 {
+		if del := a.kvTable(c, &a.gvars, 0, "全局变量表", a.persistEnvVars); del >= 0 {
 			a.gvars = append(a.gvars[:del], a.gvars[del+1:]...)
 			a.dirty = true
 			a.persistEnvVars()
