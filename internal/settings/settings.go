@@ -26,6 +26,10 @@ type Data struct {
 	EnvSplit    *float32 `json:"envSplit,omitempty"`
 	SideW       *float32 `json:"sideW,omitempty"`
 	ReqPercent  *float32 `json:"reqPercent,omitempty"`
+	// 字体：UIFont/EditorFont 为空串表示系统默认 / 自动选择；EditorSize 0 表示默认 13。
+	UIFont     *string  `json:"uiFont,omitempty"`
+	EditorFont *string  `json:"editorFont,omitempty"`
+	EditorSize *float32 `json:"editorSize,omitempty"`
 }
 
 // Store 读写单个工作区的 settings.json。

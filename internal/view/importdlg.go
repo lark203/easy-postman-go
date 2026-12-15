@@ -224,7 +224,7 @@ func (a *App) doImport() {
 		msg += "（" + itoa(len(res.Warnings)) + " 条提示）"
 		if tab := a.Cur(); tab != nil {
 			for _, w := range res.Warnings {
-				tab.Log = append(tab.Log, "导入提示："+w)
+				a.log(tab, "导入提示："+w)
 			}
 		}
 	}

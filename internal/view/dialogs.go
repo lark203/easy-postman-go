@@ -2,6 +2,7 @@ package view
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,10 @@ type settingsDraft struct {
 	railLabels bool
 	layoutSide bool
 	historyCap string
+	// 字体草稿：uiFont「系统默认」或字体名；editorFont「自动选择…」或字体名；editorSize 10..24 字符串。
+	uiFont     string
+	editorFont string
+	editorSize string
 }
 
 // settingsDialog 参照原版：左侧分类导航 + 右侧分组设置 + 底部「取消 / 应用 / 保存」。
@@ -29,9 +34,22 @@ func (a *App) settingsDialog(c *ui.Context) {
 		if a.hstore != nil {
 			capOpt = capLabel(a.hstore.Cap())
 		}
+		uiFont := a.uiFont
+		if uiFont == "" {
+			uiFont = "系统默认"
+		}
+		editorFont := a.editorFont
+		if editorFont == "" {
+			editorFont = "自动选择（JetBrains Mono）"
+		}
+		editorSize := a.editorSize
+		if editorSize <= 0 {
+			editorSize = 13
+		}
 		a.draft = settingsDraft{
 			dark: a.darkMode, railLabels: a.railLabels, layoutSide: a.layoutSide,
-			historyCap: capOpt,
+			historyCap: capOpt, uiFont: uiFont, editorFont: editorFont,
+			editorSize: strconv.Itoa(int(editorSize)),
 		}
 		a.settingsDraftInited = true
 	}
@@ -253,6 +271,7 @@ func (a *App) settingsBody(c *ui.Context) {
 							a.draft.dark = theme == "深色"
 						}
 					})
+					a.fontSettings(c)
 					ui.Checkbox(c, &a.draft.railLabels, "显示左侧导航文字")
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, "请求/响应排列").FontSize(12).Width(160)
@@ -279,6 +298,74 @@ func (a *App) settingsBody(c *ui.Context) {
 	})
 }
 
+// fontSettings 渲染界面字体 / 编辑器字体 / 编辑器字号与预览（对齐 Java 原版的分组）。
+// 界面字号（全局字号缩放）本期未做：200 处 FontSize 硬编码且行高固定，需单独做字号 × 行高联动。
+func (a *App) fontSettings(c *ui.Context) {
+	t := c.Theme()
+	uiFamilies := append([]string{"系统默认"}, fontFamilyNames(false)...)
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "界面字体").FontSize(12).Width(160)
+		ui.Select(c.Key("set-ui-font"), &a.draft.uiFont, uiFamilies).Width(240)
+	})
+	preview := ui.Text(c, "字体预览: ABCabc123 汉字 : => ｜").FontSize(12)
+	if f := a.draft.uiFont; f != "" && f != "系统默认" {
+		preview.Font(f)
+	}
+	ui.Text(c, "系统默认字体沿用平台字体回退，最适合中文和 emoji。").FontSize(10).TextColor(t.TextMuted)
+	ui.Divider(c)
+
+	ui.Text(c, "编辑器字体").FontSize(12).Bold()
+	editorFamilies := append([]string{"自动选择（JetBrains Mono）"}, fontFamilyNames(true)...)
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "编辑器主体字体").FontSize(12).Width(160)
+		ui.Select(c.Key("set-editor-font"), &a.draft.editorFont, editorFamilies).Width(240)
+	})
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "编辑器字号").FontSize(12).Width(160)
+		ui.Select(c.Key("set-editor-size"), &a.draft.editorSize,
+			[]string{"10", "11", "12", "13", "14", "15", "16", "18", "20", "22", "24"}).Width(240)
+	})
+	ep := ui.Text(c, "编辑器预览: ABCabc123 {} [] 汉字 -> pm.test").
+		FontSize(parseEditorSize(a.draft.editorSize))
+	if f := a.draft.editorFont; f != "" && !strings.HasPrefix(f, "自动选择") {
+		ep.Font(f)
+	}
+	ui.Text(c, "缺字回退由系统字体自动处理；改动后下次打开编辑器生效。").FontSize(10).TextColor(t.TextMuted)
+}
+
+// safeFontFamilies 列出系统字体族；无窗口（测试）或受限环境下 mygo 可能 panic，回退空列表。
+func safeFontFamilies() (out []ui.FontFamily) {
+	defer func() { _ = recover() }()
+	return ui.FontFamilies()
+}
+
+// fontFamilyNames 返回可选字体名；onlyMono=true 只取等宽字体（供编辑器用）。
+func fontFamilyNames(onlyMono bool) []string {
+	var out []string
+	for _, f := range safeFontFamilies() {
+		if f.Name == "" || (onlyMono && !f.Monospaced) {
+			continue
+		}
+		out = append(out, f.Name)
+	}
+	return out
+}
+
+// parseEditorSize 解析编辑器字号，夹紧到 10..24（非法值回退 13）。
+func parseEditorSize(s string) float32 {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil {
+		return 13
+	}
+	if n < 10 {
+		n = 10
+	}
+	if n > 24 {
+		n = 24
+	}
+	return float32(n)
+}
+
 // applySettingsDraft 把草稿写回界面状态。
 func (a *App) applySettingsDraft() {
 	a.railLabels = a.draft.railLabels
@@ -287,6 +374,17 @@ func (a *App) applySettingsDraft() {
 	if a.draft.dark != a.darkMode {
 		a.toggleTheme()
 	}
+	// 字体：空串表示系统默认 / 自动选择。
+	a.uiFont = ""
+	if f := a.draft.uiFont; f != "" && f != "系统默认" {
+		a.uiFont = f
+	}
+	a.editorFont = ""
+	if f := a.draft.editorFont; f != "" && !strings.HasPrefix(f, "自动选择") {
+		a.editorFont = f
+	}
+	a.editorSize = parseEditorSize(a.draft.editorSize)
+	a.invalidateEditorStates()
 	a.saveSettings()
 }
 

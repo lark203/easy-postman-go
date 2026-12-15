@@ -11,6 +11,7 @@ import (
 
 // View 是 mygo 的视图函数：每帧根据 App 状态重建整个窗口。
 func (a *App) View(c *ui.Context) {
+	a.applyUIFont(c)
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		a.titleBar(c)

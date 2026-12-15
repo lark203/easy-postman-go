@@ -22,10 +22,10 @@ func (a *App) runPreScript(tab *OpenTab, source string, vars map[string]string) 
 	}
 	ctx := &script.Context{Vars: vars}
 	if _, err := (script.Goja{}).Run(script.PhasePreRequest, source, ctx); err != nil {
-		tab.Log = append(tab.Log, "前置脚本错误："+err.Error())
+		a.log(tab, "前置脚本错误："+err.Error())
 	}
 	for _, line := range ctx.Logs {
-		tab.Log = append(tab.Log, "console: "+line)
+		a.log(tab, "console: "+line)
 	}
 	return ctx.Vars
 }
@@ -45,18 +45,36 @@ func (a *App) runPostScript(tab *OpenTab, source string, vars map[string]string,
 	}
 	assertions, err := (script.Goja{}).Run(script.PhaseTests, source, ctx)
 	if err != nil {
-		tab.Log = append(tab.Log, "后置脚本错误："+err.Error())
+		a.log(tab, "后置脚本错误："+err.Error())
 	}
 	tab.Tests = nil
 	for _, as := range assertions {
 		tab.Tests = append(tab.Tests, TestResult{Name: as.Name, Passed: as.Passed, Message: as.Message})
 	}
 	for _, line := range ctx.Logs {
-		tab.Log = append(tab.Log, "console: "+line)
+		a.log(tab, "console: "+line)
 	}
 }
 
 // sendHTTP：普通 HTTP 请求。req 是 send() 里生成好的继承副本。
+// logTime 是网络日志每行开头的时间戳（本地时间 HH:MM:SS）。
+func logTime() string { return time.Now().Format("15:04:05") }
+
+// log 往标签的网络日志追加一行，自动带时间戳。
+func (a *App) log(tab *OpenTab, msg string) {
+	tab.Log = append(tab.Log, logTime()+" "+msg)
+}
+
+// resolvedURL 返回变量替换 + 查询参数合并后的地址；解析失败回退模板，至少不丢信息。
+// 变量值会变化，日志/历史必须记录「当时实际发出的地址」，而不是 {{baseUrl}} 模板。
+func resolvedURL(req *model.Request, vars map[string]string) string {
+	target, err := httpx.ResolveURL(req, vars)
+	if err != nil || target == "" {
+		return req.URL
+	}
+	return target
+}
+
 func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string) {
 	if tab.BodyType == "raw" && strings.TrimSpace(req.Body) != "" && !hasHeader(req.Headers, "Content-Type") {
 		req.Headers = append(req.Headers, model.KV{
@@ -68,15 +86,16 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 
 	opts := a.optionsFor(tab)
 	started := time.Now()
+	target := resolvedURL(req, vars)
 
 	go func() {
 		res, err := httpx.Send(context.Background(), req, vars, opts)
 		a.uiUpdate(func() {
 			if err != nil {
 				tab.RespErr = err.Error()
-				tab.Log = append(tab.Log, fmt.Sprintf("失败 %s %s · %s", req.Method, req.URL, err.Error()))
+				a.log(tab, fmt.Sprintf("失败 %s %s · %s", req.Method, target, err.Error()))
 				// 失败也要留痕：status=0 + 错误摘要，否则历史会「报喜不报忧」。
-				a.recordHistory(started, req, 0, time.Since(started), 0, err.Error(), "")
+				a.recordHistory(started, req, target, 0, time.Since(started), 0, err.Error(), "")
 				// 结束标志放在状态写完之后：测试与界面看到 Sending=false 时，
 				// Resp / Log / Tests / 历史必然已经完整（否则会读到半成品）。
 				tab.Sending = false
@@ -84,9 +103,9 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 			}
 			tab.Resp = res
 			tab.invalidateResponseEditor()
-			tab.Log = append(tab.Log, fmt.Sprintf("%s %s → %d · %s", req.Method, req.URL, res.Status, res.Duration.Round(time.Millisecond)))
+			a.log(tab, fmt.Sprintf("%s %s → %d · %s", req.Method, target, res.Status, res.Duration.Round(time.Millisecond)))
 			a.runPostScript(tab, req.Postscript, vars, res)
-			a.recordHistory(started, req, res.Status, res.Duration, len(res.Body), "", res.Headers.Get("Content-Type"))
+			a.recordHistory(started, req, target, res.Status, res.Duration, len(res.Body), "", res.Headers.Get("Content-Type"))
 			tab.Sending = false
 		})
 	}()
@@ -95,6 +114,7 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 // sendSSE：SSE 流式请求，事件逐条写入网络日志。
 func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) {
 	opts := a.optionsFor(tab)
+	target := resolvedURL(req, vars)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -107,7 +127,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 				if label == "" {
 					label = "message"
 				}
-				tab.Log = append(tab.Log, fmt.Sprintf("sse[%s]: %s", label, ev.Data))
+				a.log(tab, fmt.Sprintf("sse[%s]: %s", label, ev.Data))
 				sb.WriteString(ev.Data)
 				sb.WriteString("\n")
 			})
@@ -115,7 +135,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 		a.uiUpdate(func() {
 			if err != nil && !strings.Contains(err.Error(), "context deadline exceeded") && err != context.Canceled {
 				tab.RespErr = err.Error()
-				a.recordHistory(started, req, 0, time.Since(started), sb.Len(), err.Error(), "text/event-stream")
+				a.recordHistory(started, req, target, 0, time.Since(started), sb.Len(), err.Error(), "text/event-stream")
 				tab.Sending = false
 				return
 			}
@@ -124,7 +144,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 				tab.invalidateResponseEditor()
 			}
 			// SSE 正常结束（含首包）记一条 200；超时视为正常收流结束，不记为失败。
-			a.recordHistory(started, req, 200, time.Since(started), sb.Len(), "", "text/event-stream")
+			a.recordHistory(started, req, target, 200, time.Since(started), sb.Len(), "", "text/event-stream")
 			tab.Sending = false
 		})
 	}()
@@ -133,6 +153,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 // sendWS：WebSocket 会话，收到的消息写入网络日志。
 func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 	opts := a.optionsFor(tab)
+	target := resolvedURL(req, vars)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -143,8 +164,8 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 		if err != nil {
 			a.uiUpdate(func() {
 				tab.RespErr = err.Error()
-				tab.Log = append(tab.Log, "WebSocket 连接失败："+err.Error())
-				a.recordHistory(started, req, 0, time.Since(started), 0, err.Error(), "")
+				a.log(tab, "WebSocket 连接失败："+err.Error())
+				a.recordHistory(started, req, target, 0, time.Since(started), 0, err.Error(), "")
 				tab.Sending = false
 			})
 			return
@@ -152,12 +173,12 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 		defer conn.Close()
 
 		a.uiUpdate(func() {
-			tab.Log = append(tab.Log, "WebSocket 已连接")
+			a.log(tab, "WebSocket 已连接")
 			if strings.TrimSpace(tab.bodyText()) != "" {
 				if err := conn.Send(tab.bodyText()); err != nil {
-					tab.Log = append(tab.Log, "发送失败："+err.Error())
+					a.log(tab, "发送失败："+err.Error())
 				} else {
-					tab.Log = append(tab.Log, "→ "+tab.bodyText())
+					a.log(tab, "→ "+tab.bodyText())
 				}
 			}
 		})
@@ -166,13 +187,13 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 			msg, err := conn.Read(ctx)
 			if err != nil {
 				a.uiUpdate(func() {
-					tab.Log = append(tab.Log, "WebSocket 已断开："+err.Error())
-					a.recordHistory(started, req, 101, time.Since(started), 0, "", "")
+					a.log(tab, "WebSocket 已断开："+err.Error())
+					a.recordHistory(started, req, target, 101, time.Since(started), 0, "", "")
 					tab.Sending = false
 				})
 				return
 			}
-			a.uiUpdate(func() { tab.Log = append(tab.Log, "← "+msg) })
+			a.uiUpdate(func() { a.log(tab, "← "+msg) })
 		}
 	}()
 }
@@ -188,9 +209,9 @@ func (a *App) requestForSend(tab *OpenTab) *model.Request {
 	req, info := a.ws.ApplyInheritance(base.ID, base)
 	if strings.EqualFold(strings.TrimSpace(base.AuthType), model.AuthTypeInherit) && !info.AuthConfigured {
 		if !info.ChainFound {
-			tab.Log = append(tab.Log, "未找到父级集合（可能是历史重放的临时请求），已按无认证发送")
+			a.log(tab, "未找到父级集合（可能是历史重放的临时请求），已按无认证发送")
 		} else {
-			tab.Log = append(tab.Log, "父级未配置认证，已按无认证发送")
+			a.log(tab, "父级未配置认证，已按无认证发送")
 		}
 	}
 	return req
@@ -219,12 +240,15 @@ func (a *App) uiUpdate(fn func()) {
 
 // recordHistory 写一条历史并刷新视图快照。只存请求头摘要，body 默认不存，
 // 避免大请求体把 history.json 撑大（与 P0 清单的风险处置一致）。
-func (a *App) recordHistory(started time.Time, req *model.Request, status int, d time.Duration, size int, errMsg, contentType string) {
+func (a *App) recordHistory(started time.Time, req *model.Request, target string, status int, d time.Duration, size int, errMsg, contentType string) {
 	if a.hstore == nil {
 		return
 	}
+	if target == "" {
+		target = req.URL
+	}
 	e := history.Entry{
-		Time: started, Method: req.Method, URL: req.URL,
+		Time: started, Method: req.Method, URL: target,
 		Status: status, DurationMs: d.Milliseconds(), Size: int64(size),
 		RespContentType: contentType, Error: errMsg,
 	}

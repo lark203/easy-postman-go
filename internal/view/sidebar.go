@@ -249,77 +249,127 @@ func (a *App) workspaceArea(c *ui.Context) {
 	})
 }
 
-// tabBar：已打开请求的标签，带关闭按钮。
+// tabBar：已打开请求的标签，带关闭按钮；标签区可横向滚动，右侧下拉列出全部标签 + 新建请求。
 func (a *App) tabBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Height(headerRowH).Gap(2).Padding(0, 6).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-		// 右键菜单里的选择只记下来，等循环结束再动 a.tabs，避免遍历中改切片。
-		closeThis, closeOthersAt, closeRightAt, closeAll := -1, -1, -1, false
+		// 标签区横向滚动：标签再多也不压缩「方法 + 名称」的完整文字。
+		ui.ScrollHorizontal(c).Grow(1).Height(headerRowH).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+				// 右键菜单里的选择只记下来，等循环结束再动 a.tabs，避免遍历中改切片。
+				closeThis, closeOthersAt, closeRightAt, closeAll := -1, -1, -1, false
 
-		for i, tab := range a.tabs {
-			i, tab := i, tab
-			// Label 只用于无障碍与测试定位（"标签:<标题>"），不参与绘制。
-			item := ui.Row(c).Height(26).Gap(6).Padding(0, 8).Radius(5).
-				AlignItems(ui.Center).Label("标签:" + tab.Title)
-			if i == a.active {
-				item.Background(t.Background)
-			}
-			// 关闭按钮只在鼠标停在标签上时构建：既省空间，也不干扰阅读。
-			hovered := item.Hovered()
-			closed := false
-			item.Children(func() {
-				methodBadge(c, tab.Method)
-				ui.Text(c, tab.Title).FontSize(12).SingleLine()
-				if hovered {
-					if closeHit(c) {
-						closed = true
+				for i, tab := range a.tabs {
+					i, tab := i, tab
+					// Label 只用于无障碍与测试定位（"标签:<标题>"），不参与绘制。
+					item := ui.Row(c).Height(26).Gap(6).Padding(0, 8).Radius(5).
+						AlignItems(ui.Center).Label("标签:" + tab.Title)
+					if i == a.active {
+						item.Background(t.Background)
 					}
-					return
-				}
-				// 未悬停时：有未保存改动显示小圆点，否则留白占位。
-				ui.Row(c).Width(16).Height(16).Center().Label("未保存").Children(func() {
-					if tab.isDirty() {
-						ui.Row(c).Width(6).Height(6).Radius(3).Background(t.Accent)
-					}
-				})
-			})
-			item.ContextMenu(func(m *ui.Menu) {
-				if m.Item("关闭").Chosen() {
-					closeThis = i
-				}
-				if m.Item("关闭其他").Disabled(len(a.tabs) <= 1).Chosen() {
-					closeOthersAt = i
-				}
-				if m.Item("关闭右侧").Disabled(i >= len(a.tabs)-1).Chosen() {
-					closeRightAt = i
-				}
-				m.Separator()
-				if m.Item("关闭所有").Chosen() {
-					closeAll = true
-				}
-			})
+					// 关闭按钮只在鼠标停在标签上时构建：既省空间，也不干扰阅读。
+					hovered := item.Hovered()
+					closed := false
+					item.Children(func() {
+						methodBadge(c, tab.Method)
+						ui.Text(c, tab.Title).FontSize(12).SingleLine()
+						if hovered {
+							if closeHit(c) {
+								closed = true
+							}
+							return
+						}
+						// 未悬停时：有未保存改动显示小圆点，否则留白占位。
+						ui.Row(c).Width(16).Height(16).Center().Label("未保存").Children(func() {
+							if tab.isDirty() {
+								ui.Row(c).Width(6).Height(6).Radius(3).Background(t.Accent)
+							}
+						})
+					})
+					item.ContextMenu(func(m *ui.Menu) {
+						if m.Item("关闭").Chosen() {
+							closeThis = i
+						}
+						if m.Item("关闭其他").Disabled(len(a.tabs) <= 1).Chosen() {
+							closeOthersAt = i
+						}
+						if m.Item("关闭右侧").Disabled(i >= len(a.tabs)-1).Chosen() {
+							closeRightAt = i
+						}
+						m.Separator()
+						if m.Item("关闭所有").Chosen() {
+							closeAll = true
+						}
+					})
 
-			if closed {
-				closeThis = i
-				continue
-			}
-			if item.Clicked() && i != a.active {
-				a.active = i
-			}
+					if closed {
+						closeThis = i
+						continue
+					}
+					if item.Clicked() && i != a.active {
+						a.active = i
+					}
+				}
+				switch {
+				case closeAll:
+					a.closeAllTabs()
+				case closeOthersAt >= 0:
+					a.closeOthers(closeOthersAt)
+				case closeRightAt >= 0:
+					a.closeRight(closeRightAt)
+				case closeThis >= 0:
+					a.CloseTab(closeThis)
+				}
+			})
+		})
+
+		// 右侧下拉箭头：列出全部标签（点击切换），最下面「新建请求」。
+		menu := ui.Button(c, "").Label("标签列表").Tooltip("全部标签").
+			Width(24).Height(24).Padding(0, 0).Center()
+		menu.Children(func() {
+			ui.Icon(c, iconChev).Size(12, 12).TextColor(t.TextMuted)
+		})
+		if menu.Clicked() {
+			a.tabMenuOpen = !a.tabMenuOpen
 		}
-		switch {
-		case closeAll:
-			a.closeAllTabs()
-		case closeOthersAt >= 0:
-			a.closeOthers(closeOthersAt)
-		case closeRightAt >= 0:
-			a.closeRight(closeRightAt)
-		case closeThis >= 0:
-			a.CloseTab(closeThis)
-		}
+		ui.Popover(c, menu, &a.tabMenuOpen, func() { a.tabMenuPanel(c) })
 
 		if iconButton(c, iconPlus, "新建请求").Clicked() {
+			a.newRequestForSelection()
+		}
+	})
+}
+
+// tabMenuPanel 是标签栏右侧的下拉面板：列出全部标签（点击切换），底部「新建请求」。
+func (a *App) tabMenuPanel(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Width(280).Padding(6).Gap(2).Children(func() {
+		for i, tab := range a.tabs {
+			i, tab := i, tab
+			entry := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(5).
+				Label("下拉标签:" + tab.Title)
+			if i == a.active {
+				entry.Background(t.SurfacePressed)
+			}
+			entry.Children(func() {
+				methodBadge(c, tab.Method)
+				ui.Text(c, tab.Title).FontSize(12).SingleLine()
+			})
+			if entry.Clicked() {
+				a.active = i
+				a.tabMenuOpen = false
+			}
+		}
+		ui.Divider(c)
+		entry := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(5).
+			Label("下拉新建请求")
+		entry.Children(func() {
+			ui.Icon(c, iconPlus).Size(12, 12).TextColor(t.TextMuted)
+			ui.Text(c, "新建请求").FontSize(12)
+		})
+		if entry.Clicked() {
+			a.tabMenuOpen = false
 			a.newRequestForSelection()
 		}
 	})

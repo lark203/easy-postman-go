@@ -44,8 +44,9 @@ func textIconButton(c *ui.Context, ic *ui.SVG, label string, primary bool) ui.El
 
 // methodBadge 是集合树里的方法标记，固定宽度让名称左对齐。
 func methodBadge(c *ui.Context, m string) {
+	// MinWidth 而非固定 Width：OPTIONS/DELETE 这类长方法名不能被 34 裁掉。
 	ui.Text(c, strings.ToUpper(m)).FontSize(9).Bold().
-		TextColor(methodColor(m)).Width(34).SingleLine()
+		TextColor(methodColor(m)).MinWidth(34).SingleLine()
 }
 
 // sectionTitle 是「查询参数」这类小节标题。
@@ -122,13 +123,18 @@ const headerRowH float32 = 40
 // codeView 用 mygo 的代码编辑器显示文本：行号、语法高亮、只读可选。
 //
 // st 为 nil 时按当前文本重建；内容变化（如新响应到达）时调用方把它置 nil。
-func codeView(c *ui.Context, st **editor.State, text, lang string, readOnly, wrap bool) ui.Element {
+func (a *App) codeView(c *ui.Context, st **editor.State, text, lang string, readOnly, wrap bool) ui.Element {
 	if *st == nil {
 		buf := editor.NewBuffer(text)
 		if lang != "" {
 			buf.SetLanguage(editor.LanguageFor(lang))
 		}
-		*st = &editor.State{Buffer: buf, ReadOnly: readOnly, SoftWrap: wrap}
+		// 编辑器字体 / 字号来自设置；零值（空 family / 0 size）表示 mygo 默认（系统等宽 13）。
+		font := ui.Font{Family: a.editorFont}
+		if a.editorSize > 0 {
+			font.Size = a.editorSize
+		}
+		*st = &editor.State{Buffer: buf, ReadOnly: readOnly, SoftWrap: wrap, Font: font}
 	}
 	// 编辑器本身没有边框：套一层带 1px 边框的容器，否则空文档看起来就是一片空白。
 	// FillHeight 不能省：Grow 在纵向容器里只影响主轴分配，编辑器自身会收缩到一行高。
@@ -210,11 +216,18 @@ func plainIconButton(c *ui.Context, ic *ui.SVG, label string, box, glyph float32
 //
 // 不用 ui.Tabs 是因为它只改变文字颜色，选中态不够明显，也没有下划线选项。
 func tabStrip(c *ui.Context, selected *int, labels ...string) {
+	tabStripDots(c, selected, nil, labels...)
+}
+
+// tabStripDots 与 tabStrip 相同，不过 dots[i]=true 的页签在文字右侧显示小绿点，
+// 用来标识该页签下有数据（请求头 / 请求体）。
+func tabStripDots(c *ui.Context, selected *int, dots []bool, labels ...string) {
 	t := c.Theme()
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
 		for i, label := range labels {
 			i, label := i, label
 			active := *selected == i
+			hasData := i < len(dots) && dots[i]
 
 			item := ui.Row(c).Height(30).Padding(0, 10).AlignItems(ui.Center)
 			if active {
@@ -228,6 +241,10 @@ func tabStrip(c *ui.Context, selected *int, labels ...string) {
 				text := ui.Text(c, label).FontSize(12).TextColor(color).SingleLine()
 				if active {
 					text.Bold()
+				}
+				if hasData {
+					ui.Row(c).Width(6).Height(6).Radius(3).MarginStart(4).
+						Background(ui.RGBA(0x22, 0xc5, 0x5e, 0xff)).Label("绿点:" + label)
 				}
 			})
 			if item.Clicked() {

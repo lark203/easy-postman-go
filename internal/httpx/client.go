@@ -165,6 +165,12 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 	}, nil
 }
 
+// ResolveURL 返回请求实际要发出的 URL：{{变量}} 替换、查询参数合并、缺 scheme 补 http://。
+// 网络日志与历史用它记录「真实地址」，而不是 {{baseUrl}} 这类模板。
+func ResolveURL(req *model.Request, scope map[string]string) (string, error) {
+	return buildURL(req, scope)
+}
+
 func buildURL(req *model.Request, scope map[string]string) (string, error) {
 	raw := strings.TrimSpace(vars.Resolve(req.URL, scope))
 	if raw == "" {

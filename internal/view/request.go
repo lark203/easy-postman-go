@@ -39,13 +39,32 @@ func (a *App) requestPane(c *ui.Context) {
 			}
 		})
 		ui.ScrollHorizontal(c).Padding(0, 10).Height(30).Children(func() {
-			tabStrip(c, &tab.Tab, reqTabs...)
+			tabStripDots(c, &tab.Tab, reqTabDots(tab), reqTabs...)
 		})
 		ui.Divider(c)
 		ui.Column(c).Grow(1).Padding(10).Children(func() {
 			a.requestTabBody(c, tab)
 		})
 	})
+}
+
+// reqTabDots 标出有数据的请求页签：请求头（至少一行启用的非空键）、请求体（非空文本）。
+// 索引与 reqTabs 对应：3=请求头、4=请求体。
+func reqTabDots(tab *OpenTab) []bool {
+	dots := make([]bool, len(reqTabs))
+	dots[3] = hasKVData(tab.Headers)
+	dots[4] = strings.TrimSpace(tab.Body) != ""
+	return dots
+}
+
+// hasKVData 判断键值表里是否有有效行（启用且键非空）。
+func hasKVData(rows []model.KV) bool {
+	for _, kv := range rows {
+		if kv.Enabled && strings.TrimSpace(kv.Key) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) requestTabBody(c *ui.Context, tab *OpenTab) {
@@ -71,7 +90,7 @@ func (a *App) docPane(c *ui.Context, tab *OpenTab) {
 	ui.Column(c).Fill().Gap(6).AlignItems(ui.Stretch).Children(func() {
 		sectionTitle(c, "描述")
 		// 用代码编辑器而不是 TextArea：高度变小时能自己滚动，并带 Markdown 高亮。
-		codeView(c, &tab.DocState, tab.Doc, "a.md", false, true).
+		a.codeView(c, &tab.DocState, tab.Doc, "a.md", false, true).
 			Grow(1).FillWidth().Label("文档编辑器")
 	})
 }
@@ -257,7 +276,7 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 			if tab.BodyState == nil {
 				tab.Body = tab.bodyText()
 			}
-			codeView(c, &tab.BodyState, tab.Body, languageFile(strings.ToLower(tab.BodyLang)), false, false)
+			a.codeView(c, &tab.BodyState, tab.Body, languageFile(strings.ToLower(tab.BodyLang)), false, false)
 		default:
 			ui.Text(c, "该请求没有请求体").FontSize(12).TextColor(c.Theme().TextMuted)
 		}
@@ -268,10 +287,10 @@ func (a *App) scriptPane(c *ui.Context, tab *OpenTab) {
 	ui.Column(c).Fill().Gap(8).Children(func() {
 		tabStrip(c, &tab.ScriptTab, "前置脚本", "后置脚本")
 		if tab.ScriptTab == 0 {
-			codeView(c, &tab.PreState, tab.Prescript, "a.js", false, false)
+			a.codeView(c, &tab.PreState, tab.Prescript, "a.js", false, false)
 			return
 		}
-		codeView(c, &tab.PostState, tab.Postscript, "a.js", false, false)
+		a.codeView(c, &tab.PostState, tab.Postscript, "a.js", false, false)
 	})
 }
 

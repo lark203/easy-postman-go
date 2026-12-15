@@ -1,6 +1,8 @@
 package view
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -8,6 +10,29 @@ import (
 
 	"github.com/egoist/mygo/ui"
 )
+
+// responseBodyText 返回响应体的显示文本：JSON 语言且内容是合法 JSON 时缩进美化，
+// 否则原样。复制按钮仍使用原始 tab.Resp.Body，不改变响应内容。
+func (a *App) responseBodyText(tab *OpenTab) string {
+	raw := string(tab.Resp.Body)
+	if !strings.EqualFold(tab.RespLang, "JSON") {
+		return raw
+	}
+	return prettyJSON(raw)
+}
+
+// prettyJSON 在内容是合法 JSON 时按 2 空格缩进；非法或为空时原样返回。
+func prettyJSON(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !json.Valid([]byte(trimmed)) {
+		return raw
+	}
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, []byte(trimmed), "", "  "); err != nil {
+		return raw
+	}
+	return buf.String()
+}
 
 // responsePane：响应体 / 响应头 / 测试结果 / 网络日志 / 时间线。
 func (a *App) responsePane(c *ui.Context) {
@@ -97,7 +122,7 @@ func (a *App) responseBody(c *ui.Context, tab *OpenTab) {
 				tab.invalidateResponseEditor()
 			}
 		})
-		codeView(c, &tab.RespState, string(tab.Resp.Body), languageFile(strings.ToLower(tab.RespLang)), true, tab.WrapBody)
+		a.codeView(c, &tab.RespState, a.responseBodyText(tab), languageFile(strings.ToLower(tab.RespLang)), true, tab.WrapBody)
 	})
 }
 

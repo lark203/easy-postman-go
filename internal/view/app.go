@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/cookies"
 	"easy-postman-go/internal/globals"
@@ -46,6 +47,9 @@ type App struct {
 	envRenameText string
 	envRenameSeen bool
 	pendingEnv    *model.Environment
+
+	// tabMenuOpen 是标签栏右侧「全部标签」下拉面板是否展开。
+	tabMenuOpen bool
 	wsName   string
 
 	dirty    bool
@@ -165,6 +169,11 @@ type App struct {
 	savedEnvSplit   float32
 	savedSideW      float32
 	savedReqPercent float32
+
+	// 字体设置：uiFont 空 = 系统默认；editorFont 空 = 自动选择；editorSize 0 = 默认 13。
+	uiFont     string
+	editorFont string
+	editorSize float32
 }
 
 // New 创建工作区对应的界面状态。
@@ -480,7 +489,35 @@ func (a *App) applySettingsData(d settings.Data) {
 	if d.ReqPercent != nil {
 		a.reqPercent = clampF(*d.ReqPercent, 15, 85)
 	}
+	if d.UIFont != nil {
+		a.uiFont = *d.UIFont
+	}
+	if d.EditorFont != nil {
+		a.editorFont = *d.EditorFont
+	}
+	if d.EditorSize != nil {
+		a.editorSize = clampF(*d.EditorSize, 10, 24)
+	}
 	a.rememberLayoutSizes()
+}
+
+// applyUIFont 把「界面字体」应用到当前主题：只覆盖字体族，不动颜色与字号。
+// 在 View 开头调用一次；mygo 切换主题重建 theme 后这里会重新覆盖。
+func (a *App) applyUIFont(c *ui.Context) {
+	t := c.Theme()
+	if t.Font == a.uiFont {
+		return
+	}
+	tt := *t
+	tt.Font = a.uiFont
+	c.SetTheme(&tt)
+}
+
+// invalidateEditorStates 清空各标签的编辑器缓存，字体/字号改动后下次渲染按新设置重建。
+func (a *App) invalidateEditorStates() {
+	for _, t := range a.tabs {
+		t.DocState, t.BodyState, t.PreState, t.PostState, t.RespState = nil, nil, nil, nil, nil
+	}
 }
 
 func clampF(v, lo, hi float32) float32 {
@@ -536,9 +573,11 @@ func (a *App) saveSettings() {
 	}
 	dark, rail, side, console := a.darkMode, a.railLabels, a.layoutSide, a.consoleOpen
 	ch, es, sw, rp := a.consoleH, a.envSplit, a.sideW, a.reqPercent
+	uiFont, editorFont, editorSize := a.uiFont, a.editorFont, a.editorSize
 	d := settings.Data{
 		Dark: &dark, RailLabels: &rail, LayoutSide: &side, ConsoleOpen: &console,
 		ConsoleH: &ch, EnvSplit: &es, SideW: &sw, ReqPercent: &rp,
+		UIFont: &uiFont, EditorFont: &editorFont, EditorSize: &editorSize,
 	}
 	if err := a.settingsStore.Save(d); err != nil {
 		a.aboutMsg = "设置保存失败：" + err.Error()
