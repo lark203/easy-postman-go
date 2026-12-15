@@ -59,21 +59,11 @@ func (a *App) funcHistoryTree(c *ui.Context) {
 		})
 		ui.Row(c).Height(1).FillWidth().Background(t.Border)
 		ui.Scroll(c).Grow(1).MinHeight(0).Padding(6, 4).Children(func() {
-			ui.Tree(c, func() {
-				rootOpen := a.funcTreeExpanded("root")
-				label := fmt.Sprintf("%d 轮迭代，总耗时 %s",
-					len(a.funcHistory.Iterations),
-					a.funcHistory.End.Sub(a.funcHistory.Start).Round(time.Millisecond))
-				root := a.funcTreeItem(c, "root", label, &rootOpen, func() {
-					for ii := range a.funcHistory.Iterations {
-						a.funcIterNode(c, ii)
-					}
-				})
-				a.funcTreeOpen["root"] = rootOpen
-				if root.Clicked() {
-					a.funcResultSel = "root"
-				}
-			})
+			// 与集合菜单侧栏同一套实现：摊平成行，每行一个普通 Row，缩进手动算。
+			// 这样图标列天然对齐，也不会有 Tree 的层级缩进错位。
+			for _, row := range a.flattenFuncHistory() {
+				a.funcHistoryRow(c, row)
+			}
 		})
 	})
 }
@@ -86,69 +76,128 @@ func (a *App) funcTreeExpanded(key string) bool {
 	return true
 }
 
-// funcTreeItem 给历史树节点加选中高亮：选中行用强调色淡底 + 左侧强调条。
-func (a *App) funcTreeItem(c *ui.Context, key, label string, open *bool, children func()) ui.Element {
-	t := c.Theme()
-	item := ui.TreeItem(c, label, open, children)
-	if a.funcResultSel == key {
-		item.Background(selectionTint(t)).Label("结果行选中:" + key)
-	}
-	return item
+// funcHistRow 是摊平后的一行，kind 决定图标与文字，depth 决定缩进。
+type funcHistRow struct {
+	key   string
+	kind  int // 0 根 / 1 迭代 / 2 请求
+	depth int
+	label string
+	branch bool
+	// 请求节点专用
+	status    int
+	assertion funcAssertState
 }
 
-// funcIterNode 渲染一轮迭代及其请求结果。
-func (a *App) funcIterNode(c *ui.Context, ii int) {
-	it := a.funcHistory.Iterations[ii]
-	pass := 0
-	for _, r := range it.Results {
-		if r.Assertion == funcAssertPass {
-			pass++
-		}
-	}
-	key := fmt.Sprintf("iter:%d", ii)
-	open := a.funcTreeExpanded(key)
-	label := fmt.Sprintf("第 %d 轮 (%d/%d 通过, %s)", ii+1, pass, len(it.Results),
-		it.End.Sub(it.Start).Round(time.Millisecond))
-	node := a.funcTreeItem(c, key, label, &open, func() {
-		for ri := range it.Results {
-			r := it.Results[ri]
-			rkey := fmt.Sprintf("req:%d:%d", ii, ri)
-			// 徽标与文字分行绘制，徽标用颜色区分通过/失败/无断言。
-			a.funcReqHistoryNode(c, rkey, r)
-		}
+// flattenFuncHistory 按展开状态把执行历史摊平成行（对齐集合菜单 flattenNodes）。
+func (a *App) flattenFuncHistory() []funcHistRow {
+	var out []funcHistRow
+	rootOpen := a.funcTreeExpanded("root")
+	out = append(out, funcHistRow{
+		key: "root", kind: 0, depth: 0, branch: true,
+		label: fmt.Sprintf("%d 轮迭代，总耗时 %s", len(a.funcHistory.Iterations),
+			a.funcHistory.End.Sub(a.funcHistory.Start).Round(time.Millisecond)),
 	})
-	a.funcTreeOpen[key] = open
-	if node.Clicked() {
-		a.funcResultSel = key
+	if !rootOpen {
+		return out
 	}
+	for ii, it := range a.funcHistory.Iterations {
+		ik := fmt.Sprintf("iter:%d", ii)
+		pass := 0
+		for _, r := range it.Results {
+			if r.Assertion == funcAssertPass {
+				pass++
+			}
+		}
+		out = append(out, funcHistRow{
+			key: ik, kind: 1, depth: 1, branch: true,
+			label: fmt.Sprintf("第 %d 轮 (%d/%d 通过, %s)", ii+1, pass, len(it.Results),
+				it.End.Sub(it.Start).Round(time.Millisecond)),
+		})
+		if !a.funcTreeExpanded(ik) {
+			continue
+		}
+		for ri, r := range it.Results {
+			out = append(out, funcHistRow{
+				key: fmt.Sprintf("req:%d:%d", ii, ri), kind: 2, depth: 2,
+				label: r.Status2Name(), status: r.Status, assertion: r.Assertion,
+			})
+		}
+	}
+	return out
 }
 
-// funcReqHistoryNode 请求历史节点：彩色状态徽标 + 名称 + 状态码。
-func (a *App) funcReqHistoryNode(c *ui.Context, key string, r funcRequestResult) {
+// Status2Name 让 funcHistRow 的生成保持简洁：请求名就是展示文字。
+// 单独定义避免与 funcRequestResult.Name 字段混淆。
+func (r funcRequestResult) Status2Name() string { return r.Name }
+
+// funcHistoryRow 画一行：缩进占位 + 箭头 + 图标 + 文字（对齐集合菜单 treeRow）。
+func (a *App) funcHistoryRow(c *ui.Context, f funcHistRow) {
 	t := c.Theme()
-	row := ui.Row(c).Height(26).Gap(6).AlignItems(ui.Center)
-	if a.funcResultSel == key {
-		row.Background(selectionTint(t)).Label("结果行选中:" + key)
+	row := ui.Row(c).Height(26).Gap(5).AlignItems(ui.Center).Padding(2, 6)
+	if a.funcResultSel == f.key {
+		row.Background(selectionTint(t)).Label("结果行选中:" + f.key)
 	}
+	var toggle bool
 	row.Children(func() {
-		badge := ui.Row(c).Width(13).Height(13).Radius(7).AlignItems(ui.Center).Justify(ui.Center)
-		switch r.Assertion {
-		case funcAssertPass:
-			badge.Background(colorPass)
-			badge.Children(func() { ui.Text(c, "✓").FontSize(9).Bold().TextColor(ui.Hex("#ffffff")) })
-		case funcAssertFail:
-			badge.Background(colorFail)
-			badge.Children(func() { ui.Text(c, "✕").FontSize(9).Bold().TextColor(ui.Hex("#ffffff")) })
-		default:
-			badge.BorderWidth(1).BorderColor(colorNoTest)
-			badge.Children(func() { ui.Text(c, "○").FontSize(7).TextColor(colorNoTest) })
+		if f.depth > 0 {
+			ui.Row(c).Width(float32(f.depth) * 16)
 		}
-		ui.Text(c, r.Name).FontSize(11).SingleLine().Tooltip(r.Name)
-		ui.Text(c, fmt.Sprint(r.Status)).FontSize(10).TextColor(statusColor(r.Status, t))
+		// 箭头列：三层都留 16px，图标列对齐；分支节点显示可点击箭头。
+		chev := ui.Row(c).Width(16).Height(16).Center()
+		if f.branch {
+			if a.funcTreeExpanded(f.key) {
+				chev.Children(func() { ui.Icon(c, iconChev).Size(11, 11).TextColor(t.TextMuted) })
+			} else {
+				chev.Children(func() { ui.Icon(c, iconChevR).Size(11, 11).TextColor(t.TextMuted) })
+			}
+		}
+		toggle = chev.Clicked()
+
+		// 图标列：根=概览、迭代=时钟、请求=状态徽标。
+		switch f.kind {
+		case 0:
+			ui.Row(c).Width(14).Height(14).Center().Label("历史节点图标:root").Children(func() {
+				ui.Icon(c, iconGrid).Size(13, 13).TextColor(t.Accent)
+			})
+		case 1:
+			ui.Row(c).Width(14).Height(14).Center().Label("历史节点图标:" + f.key).Children(func() {
+				ui.Icon(c, iconClock).Size(13, 13).TextColor(t.Accent)
+			})
+		default:
+			badge := ui.Row(c).Width(13).Height(13).Radius(7).Center().Label("历史节点图标:" + f.key)
+			switch f.assertion {
+			case funcAssertPass:
+				badge.Background(colorPass)
+				badge.Children(func() { ui.Text(c, "✓").FontSize(9).Bold().TextColor(ui.Hex("#ffffff")) })
+			case funcAssertFail:
+				badge.Background(colorFail)
+				badge.Children(func() { ui.Text(c, "✕").FontSize(9).Bold().TextColor(ui.Hex("#ffffff")) })
+			default:
+				badge.BorderWidth(1).BorderColor(colorNoTest)
+				badge.Children(func() { ui.Text(c, "○").FontSize(7).TextColor(colorNoTest) })
+			}
+		}
+
+		// 文字 + 状态码。
+		nameColor := t.Text
+		if a.funcResultSel == f.key {
+			nameColor = t.Accent
+		}
+		labelText := ui.Text(c, f.label).FontSize(11).TextColor(nameColor).SingleLine().Tooltip(f.label)
+		if f.kind == 0 {
+			labelText.Bold()
+		}
+		if f.kind == 2 {
+			ui.Text(c, fmt.Sprint(f.status)).FontSize(10).TextColor(statusColor(f.status, t))
+		}
 	})
-	if row.Clicked() {
-		a.funcResultSel = key
-		a.funcDetailTab = 0
+	if toggle {
+		a.funcTreeOpen[f.key] = !a.funcTreeExpanded(f.key)
+	} else if row.Clicked() {
+		a.funcResultSel = f.key
+		if f.kind == 2 {
+			a.funcDetailTab = 0
+		}
 	}
 }
 

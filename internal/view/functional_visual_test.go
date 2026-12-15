@@ -76,6 +76,38 @@ func TestFuncHistoryStatusBadges(t *testing.T) {
 	}
 }
 
+// 5) 三层节点都要有图标：根=概览、迭代=时钟、请求=状态徽标。
+func TestFuncHistoryAllLevelsHaveIcons(t *testing.T) {
+	app := visualHistoryApp(t)
+	app.funcTreeOpen = map[string]bool{"root": true, "iter:0": true, "iter:1": true}
+	tt := ui.NewTester(app.View, 1200, 720)
+	for _, key := range []string{"root", "iter:0", "req:0:0"} {
+		if _, ok := tt.Find("历史节点图标:" + key); !ok {
+			t.Errorf("节点 %s 应有图标, texts=%q", key, tt.Texts())
+		}
+	}
+}
+
+// 6) 图标列应逐级缩进、层级对齐（修复请求节点比迭代节点还靠左的错位）。
+func TestFuncHistoryIndentationAligned(t *testing.T) {
+	app := visualHistoryApp(t)
+	app.funcTreeOpen = map[string]bool{"root": true, "iter:0": true, "iter:1": true}
+	tt := ui.NewTester(app.View, 1200, 720)
+	root, ok1 := tt.Find("历史节点图标:root")
+	iter, ok2 := tt.Find("历史节点图标:iter:0")
+	req, ok3 := tt.Find("历史节点图标:req:0:0")
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("三层图标都应可见, root=%v iter=%v req=%v, texts=%q", ok1, ok2, ok3, tt.Texts())
+	}
+	if !(root.X < iter.X && iter.X < req.X) {
+		t.Errorf("图标应逐级缩进: root=%.1f iter=%.1f req=%.1f", root.X, iter.X, req.X)
+	}
+	d1, d2 := iter.X-root.X, req.X-iter.X
+	if d1 < 6 || d1 > 30 || d2 < 6 || d2 > 30 {
+		t.Errorf("每层缩进步长应约 16px: d1=%.1f d2=%.1f", d1, d2)
+	}
+}
+
 // 4) 请求/响应详情分区应带颜色标题（用 Label 标识分区，避免依赖像素取色）。
 func TestFuncDetailSectionsColored(t *testing.T) {
 	app := visualHistoryApp(t)
