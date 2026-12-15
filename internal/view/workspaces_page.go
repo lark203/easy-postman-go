@@ -18,13 +18,13 @@ func (a *App) workspacesPage(c *ui.Context) {
 		return
 	}
 	ui.Split(c, &a.sideW, func() { a.workspaceList(c) }, func() { a.workspaceDetail(c) }).
-		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill()
+		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill().MinHeight(0)
 }
 
 // workspaceList：工作区列表，标题行最右是加号新建；右键重命名 / 删除，悬停或选中显示快捷删除。
 func (a *App) workspaceList(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "工作区").FontSize(12).Bold()
 			ui.Spacer(c)
@@ -32,7 +32,7 @@ func (a *App) workspaceList(c *ui.Context) {
 				a.newWorkspace()
 			}
 		})
-		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
+		ui.Scroll(c).Grow(1).MinHeight(0).Padding(4).Children(func() {
 			if a.wsreg == nil {
 				return
 			}
@@ -117,7 +117,7 @@ func (a *App) workspaceDetail(c *ui.Context) {
 	if w.Type != "" && w.Type != workspaces.TypeLocal {
 		wsType = w.Type
 	}
-	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(12).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(12).Children(func() {
 		ui.Column(c).Gap(12).Children(func() {
 			ui.Text(c, "基本信息").FontSize(12).Bold()
 			for _, kv := range [][2]string{

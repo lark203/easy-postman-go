@@ -24,7 +24,7 @@ var (
 func (a *App) funcResultsPane(c *ui.Context) {
 	t := c.Theme()
 	if a.funcHistory == nil || len(a.funcHistory.Iterations) == 0 {
-		ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Icon(c, iconFlask).Size(44, 44).TextColor(t.TextMuted)
 			ui.Text(c, "还没有运行记录").FontSize(13).Bold().TextColor(t.TextMuted)
 			ui.Text(c, "在「请求配置」里勾选请求后，点工具栏的运行按钮").
@@ -32,27 +32,27 @@ func (a *App) funcResultsPane(c *ui.Context) {
 		})
 		return
 	}
-	// 左侧默认 300 宽、可拉到 460；SplitGap 让左右两栏之间有呼吸感。
+	// 左侧默认 300 宽、可拉到 460。分隔与拖动合为 Split 自带的 1px 线：
+	// SplitGap 会把这条线画掉、只把 handle 留在空隙中央；额外再画一条死线就会
+	// 变成「死线 + 空白 + 隐形拖动线」两条线割裂。呼吸感改由右侧内容左内边距提供。
 	if a.funcResultSplit <= 0 {
 		a.funcResultSplit = 300
 	}
 	ui.Split(c, &a.funcResultSplit, func() {
-		// 左侧面板 + 右缘一条细分隔线（与内容区隔开）。
-		ui.Row(c).Fill().Children(func() {
-			a.funcHistoryTree(c)
-			ui.Column(c).Width(1).FillHeight().Background(t.Border).Label("执行历史分隔线")
-		})
+		a.funcHistoryTree(c)
 	}, func() {
-		a.funcResultDetail(c)
-	}).SplitLimits(ui.SplitLimits{FirstMin: 250, FirstMax: 460}).SplitGap(14).
-		Grow(1).MinHeight(0)
+		ui.Column(c).Fill().MinHeight(0).Padding(0, 0, 0, 14).
+			Label("执行结果内容区").Children(func() {
+			a.funcResultDetail(c)
+		})
+	}).SplitLimits(ui.SplitLimits{FirstMin: 250, FirstMax: 460}).Grow(1).MinHeight(0)
 }
 
 // funcHistoryTree 左侧执行历史树。整体与内容区同底色、去掉硬边框，
 // 只用一条细分隔线区分标题，避免与右侧内容割裂。
 func (a *App) funcHistoryTree(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Background).Label("执行历史面板").Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Background(t.Background).Label("执行历史面板").Children(func() {
 		ui.Row(c).Height(34).Padding(0, 8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconFlask).Size(14, 14).TextColor(t.Accent)
 			ui.Text(c, "执行历史").FontSize(12).Bold().MarginStart(6)
@@ -285,7 +285,7 @@ func (a *App) funcOverview(c *ui.Context) {
 		end = start
 	}
 
-	ui.Column(c).Fill().Gap(10).Padding(0, 0, 0, 2).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Gap(10).Padding(0, 0, 0, 2).Children(func() {
 		ui.Text(c, "执行概览").FontSize(13).Bold()
 		// 统计卡：4 列 × 2 行，与 Java 版一致。
 		card := func(value, label string, accent ui.Color) {
@@ -351,7 +351,7 @@ func (a *App) funcOverview(c *ui.Context) {
 					ui.Text(c, "○").FontSize(12).TextColor(colorNoTest)
 				}
 			}
-		}).Grow(1).MinHeight(0)
+		}).Grow(1).MinHeight(0).FillWidth().KeepScrollbars(true).Label("执行概览表")
 		a.funcResultCols = state.Columns
 		if table.Submitted() && a.funcSelRow >= 0 && a.funcSelRow < len(cards) {
 			a.openFuncRowByID(cards[a.funcSelRow].ID)
@@ -368,7 +368,7 @@ func (a *App) funcIterationDetail(c *ui.Context, it *funcIteration) {
 		{"执行时长", it.End.Sub(it.Start).Round(time.Millisecond).String()},
 		{"请求数量", strconv.Itoa(len(it.Results))},
 	}
-	ui.Column(c).Fill().Gap(10).Padding(0, 2).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Gap(10).Padding(0, 2).Children(func() {
 		ui.Text(c, "迭代详情").FontSize(13).Bold()
 		funcDetailSection(c, "基本信息", t.Accent, func() {
 			for _, row := range rows {
@@ -403,7 +403,7 @@ func (a *App) funcRequestDetail(c *ui.Context, r *funcRequestResult) {
 // funcSentRequest 请求页签：URL / Method / Sent Headers / Sent Body。
 func (a *App) funcSentRequest(c *ui.Context, r *funcRequestResult) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(8).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Gap(8).Children(func() {
 		funcDetailSection(c, "URL", methodColor(r.Method), func() {
 			ui.Text(c, r.URL).FontSize(11).SingleLine().Tooltip(r.URL)
 		})
@@ -436,7 +436,7 @@ func (a *App) funcSentRequest(c *ui.Context, r *funcRequestResult) {
 // funcReceivedResponse 响应页签：Status / Headers / Body。
 func (a *App) funcReceivedResponse(c *ui.Context, r *funcRequestResult) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(8).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Gap(8).Children(func() {
 		funcDetailSection(c, "Status", statusColor(r.Status, t), func() {
 			ui.Row(c).Height(22).AlignItems(ui.Center).Gap(12).Children(func() {
 				ui.Text(c, fmt.Sprint(r.Status)).FontSize(12).Bold().TextColor(statusColor(r.Status, t))
@@ -494,7 +494,7 @@ func (a *App) funcRequestTimeline(c *ui.Context, r *funcRequestResult) {
 	if total <= 0 {
 		total = time.Nanosecond
 	}
-	ui.Column(c).Fill().Gap(8).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Gap(8).Children(func() {
 		funcDetailSection(c, "阶段耗时", t.Accent, func() {
 			ui.Row(c).Height(22).Children(func() {
 				ui.Text(c, "Phase").FontSize(11).Bold().Width(160)
@@ -525,7 +525,7 @@ func (a *App) funcRequestTimeline(c *ui.Context, r *funcRequestResult) {
 // funcRequestEvents 事件页签：连接摘要与关键事件时间戳（由各阶段耗时推算）。
 func (a *App) funcRequestEvents(c *ui.Context, r *funcRequestResult) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(8).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Gap(8).Children(func() {
 		funcDetailSection(c, "Summary", t.Accent, func() {
 			for _, row := range [][2]string{
 				{"Remote Address", r.URL},
@@ -590,7 +590,7 @@ func (a *App) funcRequestTests(c *ui.Context, r *funcRequestResult) {
 			case 2:
 				ui.Text(c, as.Message).FontSize(11).SingleLine().Tooltip(as.Message)
 			}
-		}).Grow(1).MinHeight(0)
+		}).Grow(1).MinHeight(0).FillWidth().KeepScrollbars(true)
 	})
 }
 

@@ -16,12 +16,12 @@ import (
 
 func (a *App) environmentsPage(c *ui.Context) {
 	ui.Split(c, &a.sideW, func() { a.envList(c) }, func() { a.envDetail(c) }).
-		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill()
+		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill().MinHeight(0)
 }
 
 func (a *App) envList(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
 		// 标题行最右放「新建环境」加号：新建即落盘，不再需要单独的新建/保存按钮行。
 		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "环境").FontSize(12).Bold()
@@ -30,7 +30,7 @@ func (a *App) envList(c *ui.Context) {
 				a.newEnvironment()
 			}
 		})
-		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
+		ui.Scroll(c).Grow(1).MinHeight(0).Padding(4).Children(func() {
 			for i := range a.ws.Environments {
 				i := i
 				env := &a.ws.Environments[i]
@@ -137,7 +137,7 @@ func (a *App) envDetail(c *ui.Context) {
 
 func (a *App) envVarsSection(c *ui.Context) {
 	env := &a.ws.Environments[a.envSel]
-	ui.Column(c).Fill().Gap(8).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, env.Name).FontSize(14).Bold()
 			if ui.Button(c, "设为当前").FontSize(11).Clicked() {
@@ -163,7 +163,7 @@ func (a *App) envVarsSection(c *ui.Context) {
 }
 
 func (a *App) globalsSection(c *ui.Context) {
-	ui.Column(c).Fill().Gap(8).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			sectionTitle(c, "全局变量")
 			ui.Text(c, "所有环境生效，优先级低于集合 / 环境变量").
@@ -300,7 +300,7 @@ func (a *App) funcConfigPane(c *ui.Context) {
 				ui.Text(c, "-").FontSize(11).TextColor(t.TextMuted)
 			}
 		}
-	}).Grow(1).MinHeight(0)
+	}).Grow(1).MinHeight(0).FillWidth().KeepScrollbars(true).Label("请求配置表")
 	// 列宽/列序拖拽后写回持久 state；双击行或回车打开对应集合请求标签。
 	a.funcCols = state.Columns
 	if tbl.Submitted() {
@@ -312,7 +312,7 @@ func (a *App) funcConfigPane(c *ui.Context) {
 
 func (a *App) performancePage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Children(func() {
+	ui.Column(c).Fill().MinHeight(0).Children(func() {
 		ui.Row(c).Height(42).Padding(8, 10).Gap(8).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			if textIconButton(c, iconPlay, "运行", true).Clicked() {
@@ -324,14 +324,14 @@ func (a *App) performancePage(c *ui.Context) {
 			ui.Spacer(c)
 			ui.Text(c, a.perfStatus).FontSize(11).TextColor(t.TextMuted)
 		})
-		ui.SplitVerticalPercent(c, &a.perfTopPct, func() { a.perfTop(c) }, func() { a.perfBottom(c) }).Grow(1)
+		ui.SplitVerticalPercent(c, &a.perfTopPct, func() { a.perfTop(c) }, func() { a.perfBottom(c) }).Grow(1).MinHeight(0)
 	})
 }
 
 func (a *App) perfTop(c *ui.Context) {
 	t := c.Theme()
 	ui.Split(c, &a.sideW, func() {
-		ui.Column(c).Fill().Background(t.Surface).Padding(8).Gap(4).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Background(t.Surface).Padding(8).Gap(4).Children(func() {
 			ui.Text(c, "线程组").FontSize(12).Bold()
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconChev).Size(11, 11).TextColor(t.TextMuted)
@@ -343,7 +343,7 @@ func (a *App) perfTop(c *ui.Context) {
 			})
 		})
 	}, func() {
-		ui.Column(c).Fill().Gap(10).Padding(12).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Gap(10).Padding(12).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "线程模式").FontSize(12).Width(80)
 				ui.Select(c, &a.perfMode, []string{"固定线程数", "阶梯加压", "尖峰", "爬坡"}).Width(180)
@@ -372,7 +372,7 @@ func (a *App) perfTop(c *ui.Context) {
 
 func (a *App) perfBottom(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+	ui.Column(c).Fill().MinHeight(0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Padding(4, 10).Gap(10).AlignItems(ui.Center).Children(func() {
 			tabStrip(c, &a.perfTab, "趋势", "报告", "结果树")
 			ui.Spacer(c)
@@ -443,7 +443,9 @@ func (a *App) runPerformance() {
 func (a *App) historyPage(c *ui.Context) {
 	t := c.Theme()
 	rows := a.visibleHistory()
-	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+	// MinHeight(0) 让页面可被 flex 压缩：否则表格行数一多，内容高度会撑高本容器，
+	// 把 shell 里固定 170px 的控制台挤出可视区（实测 200 行时控制台只剩 34px）。
+	ui.Column(c).Fill().MinHeight(0).Padding(12).Gap(8).Children(func() {
 		// 工具条：搜索 / 方法 / 状态段三个条件可组合，右侧显示命中数。
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "请求历史").FontSize(14).Bold()
@@ -504,6 +506,6 @@ func (a *App) historyPage(c *ui.Context) {
 					}
 				})
 			}
-		}).Grow(1)
+		}).Grow(1).MinHeight(0).FillWidth().KeepScrollbars(true).Label("历史记录表")
 	})
 }

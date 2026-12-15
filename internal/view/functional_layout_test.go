@@ -71,12 +71,16 @@ func TestFuncResultIterColumnVaries(t *testing.T) {
 	}
 }
 
-// 3) 执行历史面板右侧应有分割线（Label 标识）。
+// 3) 执行历史与内容区由 Split 自带的 1px 线分隔，且该线就是可拖动的 handle。
+// 不再额外画死线，避免「一条死线 + 一条拖动线」割裂。
 func TestFuncHistoryHasDivider(t *testing.T) {
 	app := layoutHistoryApp(t, 1)
 	tt := ui.NewTester(app.View, 1200, 800)
-	if _, ok := tt.Find("执行历史分隔线"); !ok {
-		t.Errorf("执行历史与内容区之间应有分割线, texts=%q", tt.Texts())
+	if _, ok := tt.Find("执行历史分隔线"); ok {
+		t.Errorf("分隔线应与拖动线合并，不应再单独画一条死线")
+	}
+	if _, ok := tt.Find("执行结果内容区"); !ok {
+		t.Errorf("右侧内容区应存在且与左栏由 Split 分隔, texts=%q", tt.Texts())
 	}
 }
 
