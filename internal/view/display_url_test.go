@@ -48,10 +48,13 @@ func TestPerformanceTargetURLResolved(t *testing.T) {
 
 func TestFunctionalCurrentURLResolved(t *testing.T) {
 	app := envURLApp(t)
+	// 功能测试页现在展示「加载的请求」表格，URL 同样应是替换后的实际地址。
+	app.funcPickSel[nodeKey(app.ws.Collections[0].Children[0])] = true
+	app.confirmFuncPick()
 	app.page = PageFunctional
 	tt := ui.NewTester(app.View, 1000, 640)
-	if !tt.HasText("当前打开的请求：GET https://api.test/users") {
-		t.Errorf("功能测试页当前请求应为替换后地址, texts=%q", tt.Texts())
+	if !tt.HasText("https://api.test/users") {
+		t.Errorf("功能测试页请求 URL 应为替换后地址, texts=%q", tt.Texts())
 	}
 }
 

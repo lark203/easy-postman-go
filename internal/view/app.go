@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"easy-postman-go/internal/cookies"
+	"easy-postman-go/internal/functional"
 	"easy-postman-go/internal/globals"
 	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/model"
@@ -75,8 +76,17 @@ type App struct {
 
 	// 功能测试页
 	funcTab     int
-	funcSel     map[string]bool
+	funcRows     []funcRow
+	funcPickSel  map[string]bool // 多选弹窗里勾选的集合/请求（nodeKey）
+	funcPickOpen bool
+	funcStart      time.Time
+	funcLastElapsed time.Duration // 运行结束后定格的耗时
+	funcTotal      int            // 本次运行的请求总数（快照）
+	funcRunning    bool
+	funcStop       bool
+	funcGen        int
 	funcResults []HistoryEntry
+	funcStore   *functional.Store
 
 	// 环境页
 	envSel int
@@ -230,7 +240,8 @@ type App struct {
 func New(ws *workspace.Workspace) *App {
 	a := &App{
 		open:            make(map[string]bool),
-		funcSel:         make(map[string]bool),
+		funcPickSel:     make(map[string]bool),
+		funcRows:        nil,
 		railW:           72,
 		sideW:           200,
 		editorPct:       46,
@@ -275,7 +286,9 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.active = 0
 	a.dirty = false
 	a.open = make(map[string]bool)
-	a.funcSel = make(map[string]bool)
+	a.funcPickSel = make(map[string]bool)
+	a.funcPickOpen = false
+	a.funcStore = functional.Open(ws.Dir)
 	a.selectedGroup = nil
 	a.history = nil
 	a.historyWarn = ""
@@ -395,6 +408,8 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	}
 	// 选中集合跟随当前激活标签所在的集合（而不是永远停在第一个集合）。
 	a.syncSelectedGroupToActive()
+	// 功能测试配置按工作区恢复；集合里已删除的请求会被跳过。
+	a.loadFuncRows()
 }
 
 // Attach 绑定窗口，供异步任务回写状态。

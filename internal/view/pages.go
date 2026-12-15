@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/history"
-	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
 )
@@ -189,108 +188,147 @@ func (a *App) globalsSection(c *ui.Context) {
 
 // ---------- 功能测试 ----------
 
+// functionalPage 与 Java 版一致：页签（请求配置 / 执行结果）+ 工具栏 + 表格。
 func (a *App) functionalPage(c *ui.Context) {
-	ui.Split(c, &a.sideW, func() { a.funcList(c) }, func() { a.funcDetail(c) }).
-		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill()
-}
-
-func (a *App) funcList(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
-		ui.Row(c).Padding(10, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "测试请求").FontSize(12).Bold()
-			ui.Spacer(c)
-			if ui.Button(c, "全选").FontSize(11).Clicked() {
-				a.ws.Walk(func(n *model.Node) {
-					if n.IsRequest() {
-						a.funcSel[n.Data.ID] = true
-					}
-				})
-			}
-		})
-		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
-			a.ws.Walk(func(n *model.Node) {
-				if !n.IsRequest() {
-					return
-				}
-				on := a.funcSel[n.Data.ID]
-				ui.Checkbox(c, &on, n.Data.Name).FontSize(12)
-				a.funcSel[n.Data.ID] = on
-			})
-		})
-	})
-}
-
-func (a *App) funcDetail(c *ui.Context) {
-	tab := a.Cur()
 	ui.Column(c).Fill().Gap(8).Padding(12).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.PrimaryButton(c, "运行选中").Clicked() {
+		// 工具栏：加载 / 运行 / 停止 / 刷新 / 清空 + 耗时 + 进度。
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if iconButton(c, iconImport, "加载请求（从集合多选）").Clicked() {
+				a.funcPickSel = make(map[string]bool)
+				a.funcPickOpen = true
+			}
+			if a.funcRunning {
+				if iconButton(c, iconStop, "停止运行").Clicked() {
+					a.stopFunctional()
+				}
+			} else if iconButton(c, iconPlay, "运行勾选的请求").Clicked() {
 				a.runFunctional()
 			}
-			tabStrip(c, &a.funcTab, "功能测试", "结果")
-		})
-		if a.funcTab == 0 {
-			ui.Text(c, "勾选左侧的请求后点击「运行选中」，按工作区顺序执行并记录结果。").FontSize(12).TextColor(c.Theme().TextMuted)
-			if tab != nil {
-				ui.Text(c, fmt.Sprintf("当前打开的请求：%s %s", tab.Method, a.displayURL(tab))).FontSize(12)
+			if iconButton(c, iconRefresh, "从集合刷新请求").Clicked() {
+				a.refreshFunctional()
 			}
-			return
+			if iconButton(c, iconTrash, "清空列表").Clicked() {
+				a.clearFuncRows()
+			}
+			ui.Spacer(c)
+			ui.Icon(c, iconClock).Size(12, 12).TextColor(t.TextMuted)
+			ui.Text(c, fmt.Sprintf("%d ms", a.funcElapsed().Milliseconds())).FontSize(11).Bold()
+			ui.Icon(c, iconFlask).Size(12, 12).TextColor(t.TextMuted)
+			ui.Text(c, a.funcProgress()).FontSize(11).Bold()
+		})
+		tabStrip(c, &a.funcTab, "请求配置", "执行结果")
+		if a.funcTab == 0 {
+			a.funcConfigPane(c)
+		} else {
+			a.funcResultsPane(c)
 		}
-		a.funcResultsPane(c)
 	})
 }
 
-func (a *App) funcResultsPane(c *ui.Context) {
-	if len(a.funcResults) == 0 {
-		ui.Text(c, "还没有运行记录").FontSize(12).TextColor(c.Theme().TextMuted)
+// funcConfigPane 是「请求配置」页：加载的请求以表格逐行展示，可勾选、删除。
+func (a *App) funcConfigPane(c *ui.Context) {
+	t := c.Theme()
+	if len(a.funcRows) == 0 {
+		ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Icon(c, iconImport).Size(44, 44).TextColor(t.TextMuted)
+			ui.Text(c, "还没有加载请求").FontSize(13).Bold().TextColor(t.TextMuted)
+			ui.Text(c, "点左上角「加载请求」，可以选择整个集合或单个请求").
+				FontSize(11).TextColor(t.TextMuted)
+		})
 		return
 	}
-	cols := []ui.TableColumn{{Title: "请求"}, {Title: "状态", Width: 80}, {Title: "耗时", Width: 90}}
+	state := &ui.ListState{Key: func(row int) any {
+		if row >= 0 && row < len(a.funcRows) {
+			return a.funcRows[row].ID
+		}
+		return row
+	}}
+	state.CellMenu = func(m *ui.Menu, row, _ int) {
+		if row < 0 || row >= len(a.funcRows) {
+			return
+		}
+		if m.Item("移除此行").Chosen() {
+			a.removeFuncRow(row)
+		}
+	}
+	ui.Table(c, state, funcTableColumns(), len(a.funcRows), func(row, col int) {
+		if row < 0 || row >= len(a.funcRows) {
+			return
+		}
+		r := &a.funcRows[row]
+		name, method, url := a.funcDisplay(r.ID)
+		switch col {
+		case 0:
+			on := r.Selected
+			cb := ui.Checkbox(c.Key(r.ID+"-func-sel"), &on, "")
+			if cb.Changed() {
+				r.Selected = on
+				a.persistFuncRows()
+			}
+		case 1:
+			ui.Text(c, name).FontSize(12).Tooltip(name).SingleLine()
+		case 2:
+			ui.Text(c, url).FontSize(11).Tooltip(url).SingleLine()
+		case 3:
+			ui.Text(c, method).FontSize(11).Bold().TextColor(methodColor(method))
+		case 4:
+			status := "-"
+			if r.Status > 0 {
+				status = fmt.Sprint(r.Status)
+			} else if r.Err != "" {
+				status = "错误"
+			}
+			ui.Text(c, status).FontSize(11).Bold().TextColor(statusColor(r.Status, t)).Tooltip(r.Err)
+		case 5:
+			if r.Duration > 0 {
+				ui.Text(c, r.Duration.Round(time.Millisecond).String()).FontSize(11)
+			} else {
+				ui.Text(c, "-").FontSize(11).TextColor(t.TextMuted)
+			}
+		case 6:
+			if r.Status >= 200 && r.Status < 300 {
+				ui.Text(c, "通过").FontSize(11).Bold().TextColor(statusColor(r.Status, t))
+			} else if r.Status > 0 || r.Err != "" {
+				ui.Text(c, "失败").FontSize(11).Bold().TextColor(statusColor(500, t))
+			} else {
+				ui.Text(c, "-").FontSize(11).TextColor(t.TextMuted)
+			}
+		}
+	}).Grow(1).MinHeight(0)
+}
+
+// funcResultsPane 展示批量运行的逐条记录（变量替换后的实际地址）。
+func (a *App) funcResultsPane(c *ui.Context) {
+	if len(a.funcResults) == 0 {
+		ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Icon(c, iconFlask).Size(44, 44).TextColor(c.Theme().TextMuted)
+			ui.Text(c, "还没有运行记录").FontSize(13).Bold().TextColor(c.Theme().TextMuted)
+			ui.Text(c, "在「请求配置」里勾选请求后，点工具栏的运行按钮").
+				FontSize(11).TextColor(c.Theme().TextMuted)
+		})
+		return
+	}
+	cols := []ui.TableColumn{
+		{Title: "时间", ID: "time", Width: 150},
+		{Title: "请求", ID: "req"},
+		{Title: "状态", ID: "status", Width: 76},
+		{Title: "耗时", ID: "cost", Width: 90},
+	}
 	ui.Table(c, nil, cols, len(a.funcResults), func(row, col int) {
 		r := a.funcResults[row]
 		switch col {
 		case 0:
-			line := r.Method + " " + r.URL
-			ui.Text(c, line).FontSize(12).Tooltip(line)
+			ui.Text(c, r.Time.Format("2006-01-02 15:04:05")).FontSize(11)
 		case 1:
+			line := r.Method + " " + r.URL
+			ui.Text(c, line).FontSize(12).Tooltip(line).SingleLine()
+		case 2:
 			ui.Text(c, fmt.Sprint(r.Status)).FontSize(12).Bold().TextColor(statusColor(r.Status, c.Theme()))
-		default:
+		case 3:
 			ui.Text(c, r.Duration.Round(time.Millisecond).String()).FontSize(12)
 		}
-	}).Grow(1)
-}
-
-func (a *App) runFunctional() {
-	vars := a.activeVariables()
-	var picked []*model.Request
-	a.ws.Walk(func(n *model.Node) {
-		if n.IsRequest() && a.funcSel[n.Data.ID] {
-			picked = append(picked, n.Data)
-		}
-	})
-	if len(picked) == 0 {
-		a.aboutMsg = "先勾选要运行的请求"
-		return
-	}
-	a.funcTab = 1
-	a.funcResults = nil
-	win := a.win
-	go func() {
-		for _, r := range picked {
-			res, err := httpx.Send(context.Background(), r, vars, httpx.Options{Timeout: 30 * time.Second})
-			if win != nil {
-				win.Update(func() {
-					// 结果表展示的是实际请求地址（变量替换后），与历史/日志口径一致。
-					e := HistoryEntry{Time: time.Now(), Method: r.Method, URL: resolvedURL(r, vars)}
-					if err == nil {
-						e.Status, e.Duration, e.Size = res.Status, res.Duration, len(res.Body)
-					}
-					a.funcResults = append(a.funcResults, e)
-				})
-			}
-		}
-	}()
+	}).Grow(1).MinHeight(0)
 }
 
 // ---------- 性能测试 ----------

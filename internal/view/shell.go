@@ -36,6 +36,7 @@ func (a *App) View(c *ui.Context) {
 		a.exportDialog(c)
 		a.settingsDialog(c)
 		a.cookiesDialog(c)
+		a.funcPickDialog(c)
 		a.confirmDialog(c)
 		a.historyConfirmDialog(c)
 		a.cookieConfirmDialog(c)
