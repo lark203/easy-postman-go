@@ -208,6 +208,81 @@ func TestGitTitleBarActions(t *testing.T) {
 	}
 }
 
+// 同步期间继续编辑当前请求，重新加载工作区时不能丢掉刚写的文档草稿。
+func TestGitReloadPreservesTabEditsDuringOperation(t *testing.T) {
+	app, _, def, _ := workspaceApp(t)
+	tab := app.Cur()
+	if tab == nil {
+		t.Fatal("前置条件：默认工作区应打开一个请求标签")
+	}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	target := workspaces.Workspace{ID: def.ID, Path: def.Path, Type: workspaces.TypeGit}
+	app.runGitAsync(target, "正在同步远程仓库…", "同步失败：", true, false, true,
+		func() (gitx.SyncResult, error) {
+			close(started)
+			<-release
+			return gitx.SyncResult{Branch: "main", Commit: "abc1234"}, nil
+		},
+		func(gitx.SyncResult) string { return "同步完成" })
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("后台 git 操作未启动")
+	}
+	tab.Doc = "同步期间编辑的文档"
+	close(release)
+	waitGitIdle(t, app)
+	if app.wsGitErr {
+		t.Fatalf("同步失败: %q", app.wsGitMsg)
+	}
+	got := app.Cur()
+	if got == nil || got.Doc != "同步期间编辑的文档" {
+		t.Fatalf("重新加载后丢失了同步期间的文档编辑: %+v", got)
+	}
+}
+
+// 同步期间修改集合结构时，不自动重新加载，以免覆盖本地结构变更。
+func TestGitReloadSkipsWhenWorkspaceModelChanged(t *testing.T) {
+	app, _, def, _ := workspaceApp(t)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	target := workspaces.Workspace{ID: def.ID, Path: def.Path, Type: workspaces.TypeGit}
+	app.runGitAsync(target, "正在同步远程仓库…", "同步失败：", true, false, true,
+		func() (gitx.SyncResult, error) {
+			close(started)
+			<-release
+			return gitx.SyncResult{Branch: "main"}, nil
+		},
+		func(gitx.SyncResult) string { return "同步完成" })
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("后台 git 操作未启动")
+	}
+	app.ws.Collections = append(app.ws.Collections, &model.Node{
+		Type: "group", ID: "g-during-sync", Name: "同步期间新增的集合",
+	})
+	close(release)
+	waitGitIdle(t, app)
+	if app.wsGitErr {
+		t.Fatalf("同步失败: %q", app.wsGitMsg)
+	}
+	if !strings.Contains(app.wsGitMsg, "未自动重新加载") {
+		t.Errorf("应提示未自动重新加载: %q", app.wsGitMsg)
+	}
+	found := false
+	for _, n := range app.ws.Collections {
+		if n.ID == "g-during-sync" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("同步期间新增的集合被自动重载覆盖了")
+	}
+}
+
 func TestGitCloneFromUI(t *testing.T) {
 	setTestGitIdentity(t)
 	app, reg, _, _ := workspaceApp(t)

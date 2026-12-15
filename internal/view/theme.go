@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 方法徽章配色，与原版一致：GET 绿、POST 橙、PUT 蓝、DELETE 红、WS/SSE 紫蓝。
-var methodColors = map[string]ui.Color{
+// 方法徽章配色：浅色主题沿用原版配色；暗色主题使用更亮的一组，保证在深色背景上可读。
+var methodColorsLight = map[string]ui.Color{
 	"GET":     ui.Hex("#2f9e5f"),
 	"POST":    ui.Hex("#c98a12"),
 	"PUT":     ui.Hex("#2f6fd0"),
@@ -19,24 +19,45 @@ var methodColors = map[string]ui.Color{
 	"SSE":     ui.Hex("#2f8fbf"),
 }
 
-func methodColor(m string) ui.Color {
-	if c, ok := methodColors[strings.ToUpper(m)]; ok {
-		return c
-	}
-	return ui.Hex("#6b7280")
+var methodColorsDark = map[string]ui.Color{
+	"GET":     ui.Hex("#4ade80"),
+	"POST":    ui.Hex("#fbbf24"),
+	"PUT":     ui.Hex("#60a5fa"),
+	"PATCH":   ui.Hex("#c084fc"),
+	"DELETE":  ui.Hex("#f87171"),
+	"HEAD":    ui.Hex("#9ca3af"),
+	"OPTIONS": ui.Hex("#9ca3af"),
+	"WS":      ui.Hex("#c084fc"),
+	"SSE":     ui.Hex("#38bdf8"),
 }
 
-// statusColor：2xx 绿、3xx 橙、其余红。
+func methodColor(m string, t *ui.Theme) ui.Color {
+	colors := methodColorsLight
+	fallback := ui.Hex("#6b7280")
+	if t != nil && t.Dark {
+		colors = methodColorsDark
+		fallback = ui.Hex("#9ca3af")
+	}
+	if c, ok := colors[strings.ToUpper(m)]; ok {
+		return c
+	}
+	return fallback
+}
+
+// statusColor：2xx 绿、3xx 橙、其余红，全部跟随当前主题。
 func statusColor(code int, t *ui.Theme) ui.Color {
+	if t == nil {
+		t = ui.LightTheme()
+	}
 	switch {
 	case code == 0:
 		return t.TextMuted
 	case code < 300:
-		return ui.Hex("#1f9d55")
+		return t.Success
 	case code < 400:
-		return ui.Hex("#c98a12")
+		return t.Warning
 	default:
-		return ui.Hex("#d0453b")
+		return t.Danger
 	}
 }
 

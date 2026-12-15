@@ -9,6 +9,7 @@ package view
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -32,6 +33,9 @@ import (
 type App struct {
 	ws  *workspace.Workspace
 	win *mygo.Window
+	// headlessMu 在无窗口测试环境中串行化后台 uiUpdate 与 View 渲染；
+	// 真实窗口由 win.Update 排队到 UI 线程，不经过这把锁。
+	headlessMu sync.Mutex
 
 	page  Page
 	query string
@@ -105,6 +109,7 @@ type App struct {
 	funcTotal       int           // 本次运行的请求总数（快照）
 	funcRunning     bool
 	funcStop        bool
+	funcDone        chan struct{}
 	funcGen         int
 	funcResults     []HistoryEntry
 	funcStore       *functional.Store
@@ -217,6 +222,7 @@ type App struct {
 	themeSaved      bool
 	settingsDirty   bool
 	settingsTimer   *time.Timer
+	settingsMu      sync.Mutex
 	savedConsoleH   float32
 	savedEnvSplit   float32
 	savedSideW      float32
@@ -875,12 +881,16 @@ func (a *App) markSettingsDirty() {
 	if a.settingsStore == nil {
 		return
 	}
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
 	a.settingsDirty = true
 	if a.settingsTimer != nil {
 		return
 	}
 	a.settingsTimer = time.AfterFunc(400*time.Millisecond, func() {
 		a.uiUpdate(func() {
+			a.settingsMu.Lock()
+			defer a.settingsMu.Unlock()
 			a.settingsTimer = nil
 			if a.settingsDirty {
 				a.settingsDirty = false

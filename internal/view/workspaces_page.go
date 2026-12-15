@@ -183,6 +183,9 @@ func (a *App) workspaceDetail(c *ui.Context) {
 							ui.Text(c, a.wsGitMsg).FontSize(11).TextColor(color)
 						}
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							if a.gitBusy && a.wsGitID == w.ID {
+								ui.Spinner(c).Size(13, 13).Label("正在同步 Git 工作区")
+							}
 							if ui.PrimaryButton(c, "立即同步").FontSize(11).Disabled(a.gitBusy).Clicked() {
 								a.syncGitWorkspace(w)
 							}
@@ -190,6 +193,8 @@ func (a *App) workspaceDetail(c *ui.Context) {
 						})
 						ui.Text(c, "同步 collections.json 与 environments.json；.easypostman/ 内的 Cookie、历史、设置与标签页只留在本机，不会提交到仓库。").
 							FontSize(10).TextColor(t.TextMuted)
+						ui.Text(c, "安全提示：collections.json / environments.json 可能包含 Authorization、API Key、Token 等敏感信息，请确认远程仓库为私有或先脱敏。").
+							FontSize(10).TextColor(t.Warning)
 					} else {
 						ui.Text(c, "把当前本地工作区绑定到 GitHub、Gitee 或其它 Git 仓库，即可在其它设备克隆并同步集合与环境。").
 							FontSize(11).TextColor(t.TextMuted)
@@ -202,9 +207,7 @@ func (a *App) workspaceDetail(c *ui.Context) {
 				})
 			}
 
-			if isCurrent {
-				ui.Text(c, "当前工作区").FontSize(11).TextColor(t.TextMuted)
-			} else {
+			if !isCurrent {
 				if ui.PrimaryButton(c, "切换到此工作区").FontSize(11).Clicked() {
 					a.switchWorkspace(w)
 				}

@@ -11,6 +11,10 @@ import (
 
 // View 是 mygo 的视图函数：每帧根据 App 状态重建整个窗口。
 func (a *App) View(c *ui.Context) {
+	if a.win == nil {
+		a.headlessMu.Lock()
+		defer a.headlessMu.Unlock()
+	}
 	a.handleShortcuts(c)
 	a.applyUIFont(c)
 	t := c.Theme()

@@ -107,7 +107,7 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 				a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, err.Error(), "")
 				// 结束标志放在状态写完之后：测试与界面看到 Sending=false 时，
 				// Resp / Log / Tests / 历史必然已经完整（否则会读到半成品）。
-				tab.Sending = false
+				tab.finishSend()
 				return
 			}
 			tab.Resp = res
@@ -116,7 +116,7 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 			a.log(tab, fmt.Sprintf("%s %s → %d · %s", req.Method, target, res.Status, res.Duration.Round(time.Millisecond)))
 			a.runPostScript(tab, req.Postscript, vars, res)
 			a.recordHistory(started, req, target, res, res.Status, res.Duration, len(res.Body), "", res.Headers.Get("Content-Type"))
-			tab.Sending = false
+			tab.finishSend()
 		})
 	}()
 }
@@ -146,7 +146,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 			if err != nil && !strings.Contains(err.Error(), "context deadline exceeded") && err != context.Canceled {
 				tab.RespErr = err.Error()
 				a.recordHistory(started, req, target, nil, 0, time.Since(started), sb.Len(), err.Error(), "text/event-stream")
-				tab.Sending = false
+				tab.finishSend()
 				return
 			}
 			if sb.Len() > 0 {
@@ -156,7 +156,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 			}
 			// SSE 正常结束（含首包）记一条 200；超时视为正常收流结束，不记为失败。
 			a.recordHistory(started, req, target, tab.Resp, 200, time.Since(started), sb.Len(), "", "text/event-stream")
-			tab.Sending = false
+			tab.finishSend()
 		})
 	}()
 }
@@ -177,7 +177,7 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 				tab.RespErr = err.Error()
 				a.log(tab, "WebSocket 连接失败："+err.Error())
 				a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, err.Error(), "")
-				tab.Sending = false
+				tab.finishSend()
 			})
 			return
 		}
@@ -200,7 +200,7 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 				a.uiUpdate(func() {
 					a.log(tab, "WebSocket 已断开："+err.Error())
 					a.recordHistory(started, req, target, nil, 101, time.Since(started), 0, "", "")
-					tab.Sending = false
+					tab.finishSend()
 				})
 				return
 			}
@@ -239,13 +239,15 @@ func (a *App) inheritedRequest(r *model.Request) *model.Request {
 	return req
 }
 
-// uiUpdate 把回写统一走窗口的 UI 线程；无窗口（httptest / CI）时直接执行，
-// 这样发送链路在测试里也能跑完整，而不是被 win==nil 静默跳过。
+// uiUpdate 把回写统一走窗口的 UI 线程；无窗口（httptest / CI）时在 headlessMu
+// 保护下执行，与 View 渲染串行，避免测试中的后台 goroutine 和渲染线程并发读写状态。
 func (a *App) uiUpdate(fn func()) {
 	if a.win != nil {
 		a.win.Update(fn)
 		return
 	}
+	a.headlessMu.Lock()
+	defer a.headlessMu.Unlock()
 	fn()
 }
 

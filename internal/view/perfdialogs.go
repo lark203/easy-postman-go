@@ -59,7 +59,7 @@ func (a *App) perfPickDialog(c *ui.Context) {
 								if cb.Changed() {
 									a.perfPickSel[key] = on
 								}
-								ui.Text(c, n.Data.Method).FontSize(9).Bold().TextColor(methodColor(n.Data.Method)).MinWidth(34)
+								ui.Text(c, n.Data.Method).FontSize(9).Bold().TextColor(methodColor(n.Data.Method, c.Theme())).MinWidth(34)
 								ui.Text(c, n.Data.Name).FontSize(12)
 							}
 						})

@@ -60,9 +60,13 @@ func TestFuncBatchSharesCookieAndToken(t *testing.T) {
 	app.funcRows = []funcRow{{ID: "r1", Selected: true}, {ID: "r2", Selected: true}}
 
 	app.runFunctional()
-	deadline := time.Now().Add(3 * time.Second)
-	for app.funcRunning && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	if app.funcDone == nil {
+		t.Fatal("功能测试未启动")
+	}
+	select {
+	case <-app.funcDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("等待功能测试完成超时")
 	}
 	if gotCookie != "cookie-123" {
 		t.Errorf("第二个请求应带上登录写入的 cookie, 得到 %q", gotCookie)

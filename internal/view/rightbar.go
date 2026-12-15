@@ -100,7 +100,7 @@ func (a *App) rightPanelView(c *ui.Context) {
 func (a *App) snippetsPanel(c *ui.Context) {
 	t := c.Theme()
 	tab := a.Cur()
-	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(10).Gap(8).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(10).Gap(8).Children(func() {
 		if tab == nil {
 			ui.Text(c, "先打开一个请求").FontSize(12).TextColor(t.TextMuted)
 			return
@@ -253,11 +253,11 @@ func (a *App) infoPanel(c *ui.Context) {
 	resolve := func(s string) string { return vars.Resolve(s, scope) }
 	follow, verify, timeoutSec, proxy := a.effectiveRequestSettings(tab)
 
-	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(10).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(10).Children(func() {
 		ui.Column(c).Gap(10).Children(func() {
 			// 基本信息：标签弱化、值按含义着色（方法 / URL / 开关）。
 			panelSection(c, "基本信息", t.Accent, func() {
-				panelField(c, "方法", tab.Method, methodColor(tab.Method))
+				panelField(c, "方法", tab.Method, methodColor(tab.Method, t))
 				panelField(c, "协议", tab.Protocol, t.Text)
 				panelField(c, "URL", a.displayURL(tab), t.Accent)
 				panelField(c, "Cookie Jar", boolText(tab.CookieJar), panelBoolColor(tab.CookieJar, t))
@@ -315,7 +315,7 @@ func (a *App) infoPanel(c *ui.Context) {
 				}
 				ui.Column(c).Height(120).FillWidth().Background(t.Surface).
 					BorderWidth(1).BorderColor(t.Border).Radius(4).Children(func() {
-					ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(6).Children(func() {
+					ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(6).Children(func() {
 						ui.Text(c, bodyText).FontSize(11).Font("monospace").TextColor(t.Text).Tooltip(bodyText)
 					})
 				})
@@ -459,7 +459,7 @@ func (a *App) variablesPanel(c *ui.Context) {
 		ui.Text(c, "先打开一个请求").FontSize(11).TextColor(t.TextMuted).Padding(10)
 		return
 	}
-	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(10).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(10).Children(func() {
 		ui.Column(c).Gap(10).Children(func() {
 			// 1) 本次请求实际引用到的 {{变量}}
 			names := requestVarNames(tab)

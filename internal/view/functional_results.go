@@ -341,7 +341,7 @@ func (a *App) funcOverview(c *ui.Context) {
 			case 1:
 				ui.Text(c, r.Name).FontSize(11).SingleLine().Tooltip(r.Name)
 			case 2:
-				ui.Text(c, r.Method).FontSize(11).Bold().TextColor(methodColor(r.Method))
+				ui.Text(c, r.Method).FontSize(11).Bold().TextColor(methodColor(r.Method, c.Theme()))
 			case 3:
 				ui.Text(c, fmt.Sprint(r.Status)).FontSize(11).Bold().TextColor(statusColor(r.Status, t))
 			case 4:
@@ -406,11 +406,11 @@ func (a *App) funcRequestDetail(c *ui.Context, r *funcRequestResult) {
 func (a *App) funcSentRequest(c *ui.Context, r *funcRequestResult) {
 	t := c.Theme()
 	ui.Column(c).Fill().MinHeight(0).Gap(8).Children(func() {
-		funcDetailSection(c, "URL", methodColor(r.Method), func() {
+		funcDetailSection(c, "URL", methodColor(r.Method, t), func() {
 			ui.Text(c, r.URL).FontSize(11).SingleLine().Tooltip(r.URL)
 		})
-		funcDetailSection(c, "Method", methodColor(r.Method), func() {
-			ui.Text(c, r.Method).FontSize(11).Bold().TextColor(methodColor(r.Method))
+		funcDetailSection(c, "Method", methodColor(r.Method, t), func() {
+			ui.Text(c, r.Method).FontSize(11).Bold().TextColor(methodColor(r.Method, t))
 		})
 		funcDetailSection(c, "Sent Headers", t.Accent, func() {
 			keys := make([]string, 0, len(r.ReqHeaders))

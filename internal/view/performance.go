@@ -1938,7 +1938,7 @@ func (a *App) perfResultTree(c *ui.Context) {
 						method = "GET"
 					}
 					url := resolvedURL(&r.Request, a.perfVariablesFor(r.SourceID))
-					perfTreeRow(c, 2, iconSend, r.Name, method+" "+url, methodColor(method))
+					perfTreeRow(c, 2, iconSend, r.Name, method+" "+url, methodColor(method, c.Theme()))
 				}
 			}
 			if a.perfRunning {

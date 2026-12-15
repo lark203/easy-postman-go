@@ -143,7 +143,7 @@ func (a *App) docPreview(c *ui.Context, tab *OpenTab) {
 		})
 		return
 	}
-	ui.Scroll(c).Grow(1).FillWidth().Background(t.Background).
+	ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Background(t.Background).
 		BorderWidth(1).BorderColor(t.Border).Radius(6).Padding(6, 10).
 		Label("文档预览").Children(func() {
 		ui.Column(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
@@ -189,7 +189,7 @@ func (a *App) headersPane(c *ui.Context, tab *OpenTab) {
 func (a *App) authPane(c *ui.Context, tab *OpenTab) {
 	t := c.Theme()
 	// 内容短时 Scroll 默认垂直居中，这里贴顶（与设置弹窗一致）。
-	ui.Scroll(c).Grow(1).Justify(ui.Start).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Children(func() {
 		// 交叉轴必须 Stretch：否则子 Row 宽度按内容自适应，百分比 FillWidth 会算成 0，
 		// 下拉会被压成不可见（ui.Tester 实测 W=0 H=0）。
 		ui.Column(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
@@ -443,7 +443,7 @@ func (a *App) scriptPane(c *ui.Context, tab *OpenTab) {
 
 func (a *App) settingsPane(c *ui.Context, tab *OpenTab) {
 	t := c.Theme()
-	ui.Scroll(c).Grow(1).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 		ui.Column(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
 			sectionTitle(c, "请求设置")
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -570,6 +570,7 @@ func (a *App) send(tab *OpenTab) {
 	req := a.requestForSend(tab)
 	vars := a.runPreScript(tab, req.Prescript, a.activeVariables())
 	tab.Sending = true
+	tab.sendDone = make(chan struct{})
 	tab.RespErr = ""
 	tab.Resp = nil
 	tab.RespLang = "JSON"

@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/perf"
 )
 
 // buildReadmeScreenshotApp 构造 README 主截图使用的演示工作区和请求/响应状态。
@@ -110,10 +112,29 @@ func TestGenerateReadmeScreenshot(t *testing.T) {
 		t.Skip("设置 EASYPOSTMAN_UPDATE_SCREENSHOT=1 才重新生成 README 截图")
 	}
 	app := buildReadmeScreenshotApp(t)
+	writeReadmeScreenshot(t, app, 1400, 900, "screenshot.png")
+
+	gitApp := buildReadmeGitScreenshotApp(t)
+	writeReadmeScreenshot(t, gitApp, 1400, 900, "git-workspace.png")
+
+	funcApp := buildReadmeFunctionalScreenshotApp(t)
+	writeReadmeScreenshot(t, funcApp, 1400, 900, "functional.png")
+
+	perfApp := buildReadmePerformanceScreenshotApp(t)
+	writeReadmeScreenshot(t, perfApp, 1400, 900, "performance.png")
+
+	settingsApp := buildReadmeScreenshotApp(t)
+	settingsApp.settingsOpen = true
+	settingsApp.settingsSection = "通用设置"
+	writeReadmeScreenshot(t, settingsApp, 1400, 900, "settings.png")
+}
+
+func writeReadmeScreenshot(t *testing.T, app *App, width, height int, name string) {
+	t.Helper()
 	app.darkMode = true
-	tt := ui.NewTesterWith(app.View, 1400, 900, ui.TesterOptions{Dark: true})
+	tt := ui.NewTesterWith(app.View, width, height, ui.TesterOptions{Dark: true})
 	img := tt.Image()
-	f, err := os.Create(filepath.Join("..", "..", "docs", "images", "screenshot.png"))
+	f, err := os.Create(filepath.Join("..", "..", "docs", "images", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,4 +145,115 @@ func TestGenerateReadmeScreenshot(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func buildReadmeGitScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	setTestGitIdentity(t)
+	app, reg, _, w2 := workspaceApp(t)
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "--bare", remote).CombinedOutput(); err != nil {
+		t.Fatalf("init bare remote: %v: %s", err, out)
+	}
+	if _, err := reg.LinkGit(w2.ID, remote, "main"); err != nil {
+		t.Fatalf("关联 Git 工作区失败: %v", err)
+	}
+	if err := reg.Rename(w2.ID, "Git 演示工作区"); err != nil {
+		t.Fatalf("重命名演示 Git 工作区失败: %v", err)
+	}
+	if _, _, err := reg.SyncGit(w2.ID, "README 演示同步"); err != nil {
+		t.Fatalf("Git 演示同步失败: %v", err)
+	}
+	updated, ok := reg.Get(w2.ID)
+	if !ok {
+		t.Fatal("找不到演示 Git 工作区")
+	}
+	app.wsSel = w2.ID
+	app.switchWorkspace(updated)
+	app.page = PageWorkspaces
+	app.consoleOpen = false
+	app.wsGitID = w2.ID
+	app.wsGitMsg = "同步完成 · 分支 main"
+	app.wsGitErr = false
+	app.aboutMsg = "Git 同步完成"
+	return app
+}
+
+func buildReadmeFunctionalScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	app := buildReadmeScreenshotApp(t)
+	now := time.Now()
+	app.page = PageFunctional
+	app.consoleOpen = false
+	app.funcTab = 1
+	app.funcResultSel = "root"
+	app.funcResultSplit = 340
+	app.funcRows = []funcRow{
+		{ID: "r1", Selected: true, Status: 200, Duration: 86 * time.Millisecond},
+		{ID: "r2", Selected: true, Status: 201, Duration: 124 * time.Millisecond},
+		{ID: "r3", Selected: true, Status: 204, Duration: 48 * time.Millisecond},
+	}
+	app.funcResults = []HistoryEntry{
+		{Time: now, Method: "GET", URL: "https://api.example.com/users", Status: 200, Duration: 86 * time.Millisecond},
+		{Time: now, Method: "POST", URL: "https://api.example.com/users", Status: 201, Duration: 124 * time.Millisecond},
+		{Time: now, Method: "DELETE", URL: "https://api.example.com/users/42", Status: 204, Duration: 48 * time.Millisecond},
+	}
+	app.funcHistory = &funcRunHistory{
+		Start: now.Add(-420 * time.Millisecond), End: now,
+		Iterations: []funcIteration{{
+			Index: 0, Start: now.Add(-420 * time.Millisecond), End: now,
+			Results: []funcRequestResult{
+				{ID: "r1", Name: "获取用户列表", Method: "GET", URL: "https://api.example.com/users", Status: 200, Cost: 86 * time.Millisecond, Size: 2048, Assertion: funcAssertPass, Tests: []funcAssertion{{Name: "status is 200", Passed: true}, {Name: "body has items", Passed: true}}},
+				{ID: "r2", Name: "创建用户", Method: "POST", URL: "https://api.example.com/users", Status: 201, Cost: 124 * time.Millisecond, Size: 512, Assertion: funcAssertPass, Tests: []funcAssertion{{Name: "status is 201", Passed: true}}},
+				{ID: "r3", Name: "删除用户", Method: "DELETE", URL: "https://api.example.com/users/42", Status: 204, Cost: 48 * time.Millisecond, Size: 0, Assertion: funcAssertPass, Tests: []funcAssertion{{Name: "status is 204", Passed: true}}},
+			},
+		}},
+	}
+	app.funcTotal = 3
+	app.funcStart = now.Add(-420 * time.Millisecond)
+	app.funcLastElapsed = 420 * time.Millisecond
+	return app
+}
+
+func buildReadmePerformanceScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	app := buildReadmeScreenshotApp(t)
+	app.page = PagePerformance
+	app.consoleOpen = false
+	app.perfTab = 0
+	app.perfFinished = time.Now()
+	app.perfRunSummary = app.perfScenarioSummary()
+	if len(app.perfPlan.Groups) > 0 {
+		g := &app.perfPlan.Groups[0]
+		g.Name = "用户管理接口"
+		g.Mode = "阶梯加压"
+		g.Concurrency = "40"
+		g.Duration = "30"
+		g.Steps = "4"
+		g.ThinkMS = "20"
+		if len(g.Requests) == 0 {
+			app.addPerfCurrentToGroup(g.ID)
+		}
+	}
+	samples := []perf.Sample{
+		{At: 1 * time.Second, Requests: 28, OK: 28, RPS: 28, Active: 8, P50: 18 * time.Millisecond, P95: 42 * time.Millisecond, P99: 61 * time.Millisecond, CPUPercent: 18, MemPercent: 36, ProcessCPUPercent: 7, ProcessMemoryMB: 132},
+		{At: 2 * time.Second, Requests: 64, OK: 64, RPS: 36, Active: 16, P50: 22 * time.Millisecond, P95: 54 * time.Millisecond, P99: 78 * time.Millisecond, CPUPercent: 29, MemPercent: 39, ProcessCPUPercent: 12, ProcessMemoryMB: 148},
+		{At: 3 * time.Second, Requests: 108, OK: 106, Failed: 2, RPS: 44, ErrorRate: 1.9, Active: 24, P50: 26 * time.Millisecond, P95: 64 * time.Millisecond, P99: 92 * time.Millisecond, CPUPercent: 38, MemPercent: 42, ProcessCPUPercent: 17, ProcessMemoryMB: 166},
+		{At: 4 * time.Second, Requests: 156, OK: 153, Failed: 3, RPS: 48, ErrorRate: 1.9, Active: 32, P50: 30 * time.Millisecond, P95: 72 * time.Millisecond, P99: 108 * time.Millisecond, CPUPercent: 45, MemPercent: 44, ProcessCPUPercent: 21, ProcessMemoryMB: 182},
+		{At: 5 * time.Second, Requests: 207, OK: 203, Failed: 4, RPS: 51, ErrorRate: 1.9, Active: 40, P50: 32 * time.Millisecond, P95: 78 * time.Millisecond, P99: 118 * time.Millisecond, CPUPercent: 52, MemPercent: 46, ProcessCPUPercent: 26, ProcessMemoryMB: 198},
+	}
+	app.perfStats = &perf.Stats{
+		Total: 207, OK: 203, Failed: 4, Elapsed: 5 * time.Second, RPS: 41.4,
+		P50: 32 * time.Millisecond, P90: 58 * time.Millisecond, P95: 78 * time.Millisecond, P99: 118 * time.Millisecond,
+		Min: 12 * time.Millisecond, Avg: 36 * time.Millisecond, Max: 164 * time.Millisecond, AvgTTFB: 21 * time.Millisecond,
+		Bytes: 128 * 1024, Throughput: 25 * 1024, MaxConcurrency: 40,
+		StatusCodes: map[int]int{200: 203, 500: 4}, ErrorKinds: map[string]int{"请求超时": 4},
+		Samples: samples, Assertions: 6, AssertionFailed: 1,
+		PerRequest: []perf.RequestStats{
+			{ID: "r1", Name: "获取用户列表", Total: 110, OK: 108, Failed: 2, RPS: 22, Min: 12 * time.Millisecond, Avg: 30 * time.Millisecond, Max: 120 * time.Millisecond, P90: 52 * time.Millisecond, P95: 68 * time.Millisecond, P99: 102 * time.Millisecond},
+			{ID: "r2", Name: "创建用户", Total: 97, OK: 95, Failed: 2, RPS: 19.4, Min: 18 * time.Millisecond, Avg: 42 * time.Millisecond, Max: 164 * time.Millisecond, P90: 68 * time.Millisecond, P95: 88 * time.Millisecond, P99: 128 * time.Millisecond},
+		},
+	}
+	app.perfSamples = samples
+	return app
 }

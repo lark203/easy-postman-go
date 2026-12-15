@@ -170,16 +170,19 @@ func TestInheritedAuthMissingParent(t *testing.T) {
 
 func waitSendDone(t *testing.T, app *App) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		// 等结束标志而不是 Resp：Sending 在状态写完后才清，读到 false 说明
-		// Resp / Log / Tests / 历史都已完整，避免竞态下读到半成品。
-		if tab := app.Cur(); tab != nil && !tab.Sending {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	tab := app.Cur()
+	if tab == nil {
+		t.Fatal("等待发送完成失败：当前没有标签")
 	}
-	t.Fatal("等待发送完成超时")
+	done := tab.sendDone
+	if done == nil {
+		t.Fatal("等待发送完成失败：请求尚未开始")
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待发送完成超时")
+	}
 }
 
 // 认证页控件几何：用足够高的视口，避免把 Scroll 裁剪误判成布局塌陷。

@@ -82,6 +82,14 @@
 - Git 远程工作区：克隆 / 关联 / 同步 GitHub、Gitee 或其它 Git 仓库（系统 git）；标题栏提供提交 / 拉取 / 推送快捷图标，网络操作异步执行
 - 明暗主题切换、系统托盘、自定义标题栏
 
+## 界面截图
+
+| Git 远程工作区 | 功能测试 |
+| --- | --- |
+| ![Git 远程工作区](docs/images/git-workspace.png) | ![功能测试](docs/images/functional.png) |
+| **性能测试** | **设置** |
+| ![性能测试](docs/images/performance.png) | ![设置](docs/images/settings.png) |
+
 ## 快速开始
 
 要求 Go **1.27+**（见 `go.mod`），Windows / macOS / Linux 均可构建。
@@ -170,6 +178,8 @@ my-workspace/
 - 同步会自动提交本机改动，再 `pull --rebase` 并 `push`；发生合并冲突时需要在本机 git 中解决后重试
 - 单独「提交」只写本地；单独拉取 / 推送要求工作树干净，本机有改动时请先提交。拉取 / 推送 / 同步成功后会把结果显示在工作区和状态栏
 - 拉取或同步遇到合并冲突时会显示 git 原始错误，并提示先在命令行 git 中解决冲突再继续
+- 同步期间继续编辑请求时，标签页草稿会在刷新前安全落盘并保留；如果同步期间修改了集合 / 环境结构，会保留当前内存内容、跳过自动刷新并提示
+- 安全提示：`collections.json` / `environments.json` 可能包含 `Authorization`、API Key、Token 等敏感信息，请确认远程仓库为私有或先脱敏
 - 新建仓库即使自带 README 也可以关联；如果远端分支已有 `collections.json`，应改用克隆，避免覆盖已有工作区
 - 私有仓库使用系统 git 的 HTTPS 凭据或 SSH Key；使用该功能需要本机已安装 `git`
 

@@ -36,17 +36,17 @@ type funcAssertion struct {
 // funcRequestResult 是一次请求的完整执行快照，对应 Java 版 RequestResult，
 // 供执行结果页的「请求 / 响应 / 时间线 / 事件 / 测试结果」页签展示。
 type funcRequestResult struct {
-	ID         string // 对应 funcRows 里的请求 ID，双击可跳回集合标签
-	Name       string
-	Method     string
-	URL        string // 变量替换后的实际地址
-	Time       time.Time
-	Status     int
-	Cost       time.Duration
-	Size       int
-	Assertion  funcAssertState
-	Error      string
-	Tests      []funcAssertion
+	ID        string // 对应 funcRows 里的请求 ID，双击可跳回集合标签
+	Name      string
+	Method    string
+	URL       string // 变量替换后的实际地址
+	Time      time.Time
+	Status    int
+	Cost      time.Duration
+	Size      int
+	Assertion funcAssertState
+	Error     string
+	Tests     []funcAssertion
 
 	// 请求快照：变量替换后的请求头与请求体。
 	ReqHeaders map[string]string
@@ -273,6 +273,8 @@ func (a *App) runFunctional() {
 	a.funcTotal = len(picked)
 	a.funcGen++
 	gen := a.funcGen
+	done := make(chan struct{})
+	a.funcDone = done
 
 	// 变量与 Cookie 在一轮执行里共享：登录脚本/响应写入后，后续请求立即可见。
 	varsScope := a.activeVariables()
@@ -399,6 +401,7 @@ func (a *App) runFunctional() {
 			a.funcResultSel = fmt.Sprintf("iter:%d", len(a.funcHistory.Iterations)-1)
 			a.funcRunning = false
 			a.funcLastElapsed = elapsed
+			close(done)
 		}
 		if win != nil {
 			win.Update(commit)

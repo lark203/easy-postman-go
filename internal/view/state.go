@@ -106,11 +106,12 @@ type OpenTab struct {
 	CookieJar bool
 
 	// 响应
-	Sending bool
-	Resp    *httpx.Result
-	RespErr string
-	Tests   []TestResult
-	Log     []string
+	Sending  bool
+	sendDone chan struct{}
+	Resp     *httpx.Result
+	RespErr  string
+	Tests    []TestResult
+	Log      []string
 	// RespLang 是响应体的显示语言，WrapBody 控制自动换行。
 	RespLang string
 	WrapBody bool
@@ -128,6 +129,18 @@ type OpenTab struct {
 	PreState  *editor.State
 	PostState *editor.State
 	RespState *editor.State
+}
+
+// finishSend 标记请求完成并通知等待方；真实窗口与 headless 测试都只在这里
+// 统一收尾，保证测试看到 done 时响应、日志与历史已经完整写入。
+func (t *OpenTab) finishSend() {
+	if !t.Sending {
+		return
+	}
+	t.Sending = false
+	if t.sendDone != nil {
+		close(t.sendDone)
+	}
 }
 
 func newTab(r *model.Request) *OpenTab {

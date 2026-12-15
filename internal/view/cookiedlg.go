@@ -106,7 +106,7 @@ func (a *App) cookieManagerDialog(c *ui.Context) {
 						ui.Text(c, "HTTPS").FontSize(10).TextColor(t.TextMuted).Width(ckSecureW)
 					})
 					// Scroll 默认垂直居中，Justify(Start) 让列表贴顶。
-					ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(10, 16).Children(func() {
+					ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(10, 16).Children(func() {
 						ui.Column(c).Gap(6).Children(func() {
 							for _, ck := range matched {
 								ck := ck

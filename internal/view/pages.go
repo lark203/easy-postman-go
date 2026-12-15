@@ -278,7 +278,7 @@ func (a *App) funcConfigPane(c *ui.Context) {
 		case 2:
 			ui.Text(c, url).FontSize(11).Tooltip(url).SingleLine()
 		case 3:
-			ui.Text(c, method).FontSize(11).Bold().TextColor(methodColor(method))
+			ui.Text(c, method).FontSize(11).Bold().TextColor(methodColor(method, c.Theme()))
 		case 4:
 			status := "-"
 			if r.Status > 0 {

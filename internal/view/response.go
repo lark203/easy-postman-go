@@ -218,7 +218,7 @@ func (a *App) responseLog(c *ui.Context, tab *OpenTab) {
 		ui.Text(c, "暂无网络日志").FontSize(12).TextColor(t.TextMuted)
 		return
 	}
-	ui.Scroll(c).Grow(1).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 		for _, line := range tab.Log {
 			ui.Text(c, line).Font("monospace").FontSize(11).SingleLine().Padding(2, 0).Tooltip(line)
 		}

@@ -131,7 +131,7 @@ func (a *App) settingsNav(c *ui.Context) {
 	ui.Column(c).Width(230).FillHeight().Gap(10).Padding(10, 12).
 		Background(t.Background).Children(func() {
 		ui.SearchField(c, &a.settingsQuery).Label("搜索设置").Placeholder("搜索设置")
-		ui.Scroll(c).Grow(1).Children(func() {
+		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
 				for _, g := range groups {
 					g := g
@@ -180,7 +180,7 @@ func (a *App) settingsNav(c *ui.Context) {
 // settingsBody 是右侧内容区，按左侧选中的分类渲染具体页面。
 func (a *App) settingsBody(c *ui.Context) {
 	// Scroll 负责滚动；Justify(Start) 抵消它默认把短内容垂直居中的行为，标题才会贴顶。
-	ui.Scroll(c).Grow(1).FillHeight().Justify(ui.Start).Padding(12, 16).
+	ui.Scroll(c).Grow(1).MinHeight(0).FillHeight().Justify(ui.Start).Padding(12, 16).
 		Label("设置正文").Children(func() {
 		ui.Column(c).Justify(ui.Start).AlignItems(ui.Stretch).Gap(10).
 			Label("设置内容").Children(func() {

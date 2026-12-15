@@ -45,7 +45,7 @@ func textIconButton(c *ui.Context, ic *ui.SVG, label string, primary bool) ui.El
 
 // methodBadge 是集合树里的方法标记，固定宽度让名称左对齐。
 func methodBadge(c *ui.Context, m string) {
-	methodBadgeColor(c, m, methodColor(m))
+	methodBadgeColor(c, m, methodColor(m, c.Theme()))
 }
 
 // methodBadgeColor 与 methodBadge 相同，但可指定文字颜色（下拉面板悬停时用反色）。

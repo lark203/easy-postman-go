@@ -1,12 +1,14 @@
 package view
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/gitx"
+	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/workspace"
 	"easy-postman-go/internal/workspaces"
 )
@@ -64,7 +66,7 @@ func (a *App) gitWorkspaceDialog(c *ui.Context) {
 	}
 	ui.DialogBase(c, &a.gitDialogOpen, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(600).Height(430).Background(t.Surface).Radius(10).
+		panel.Width(600).Height(460).Background(t.Surface).Radius(10).
 			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
 			Children(func() {
 				ui.Row(c).Height(42).Padding(0, 14).Gap(8).AlignItems(ui.Center).
@@ -124,6 +126,7 @@ func (a *App) gitWorkspaceDialog(c *ui.Context) {
 						ui.Text(c, "• .easypostman/ 内的 Cookie、历史、设置与标签页只留在本机，不会上传").FontSize(10).TextColor(t.TextMuted)
 						ui.Text(c, "• 分支请与远端一致（如 main / master）；远端没有该分支时会新建").FontSize(10).TextColor(t.TextMuted)
 						ui.Text(c, "• 需要本机已安装 git；私有仓库使用系统 HTTPS 凭据或 SSH Key").FontSize(10).TextColor(t.TextMuted)
+						ui.Text(c, "• 安全提示：collections.json / environments.json 可能包含 Authorization、API Key、Token 等敏感信息，请确认远程仓库为私有或先脱敏").FontSize(10).TextColor(t.Warning)
 					})
 					if a.gitErr != "" {
 						ui.Text(c, "操作失败："+a.gitErr).FontSize(11).TextColor(t.Danger)
@@ -247,6 +250,9 @@ func (a *App) gitTitleActions(c *ui.Context) {
 		a.gitTitleButton(c, iconCheck, "提交本地改动", func() { a.startGitCommit(w) })
 		a.gitTitleButton(c, iconPull, "拉取远程更新", func() { a.startGitPull(w) })
 		a.gitTitleButton(c, iconPush, "推送本地提交", func() { a.startGitPush(w) })
+		if a.gitBusy {
+			ui.Spinner(c).Size(14, 14).Label("Git 操作进行中")
+		}
 	})
 }
 
@@ -335,11 +341,15 @@ func (a *App) runGitAsync(w workspaces.Workspace, busyMsg, failPrefix string, re
 		a.aboutMsg = "已有 Git 操作正在进行，请稍候"
 		return
 	}
+	modelBefore := ""
 	if a.ws != nil && a.ws.Dir == w.Path {
 		if err := a.saveWorkspaceForGit(); err != nil {
 			a.setWorkspaceGitMsg(w.ID, "保存失败："+err.Error(), true)
 			return
 		}
+		modelBefore = gitWorkspaceModelJSON(a.ws)
+	} else if ws, err := workspace.Open(w.Path); err == nil {
+		modelBefore = gitWorkspaceModelJSON(ws)
 	}
 	a.gitBusy = true
 	done := make(chan struct{})
@@ -374,6 +384,16 @@ func (a *App) runGitAsync(w workspaces.Workspace, busyMsg, failPrefix string, re
 				target = updated
 			}
 			if reload && a.ws != nil && a.ws.Dir == target.Path {
+				// 标签页里的未落盘编辑保存在 tabs.json，先落盘再重新加载才能恢复；
+				// 集合 / 环境模型如果在同步期间被改动，则保留当前内存内容，不自动刷新，
+				// 避免用旧快照覆盖用户刚做的结构编辑。
+				a.flushTabs()
+				if modelBefore == "" || gitWorkspaceModelJSON(a.ws) != modelBefore {
+					msg := success(res) + "；同步期间检测到本地工作区改动，已保留当前编辑，未自动重新加载"
+					a.setWorkspaceGitMsg(w.ID, msg, false)
+					a.aboutMsg = msg
+					return
+				}
 				ws, openErr := workspace.Open(target.Path)
 				if openErr != nil {
 					a.setWorkspaceGitMsg(w.ID, "操作完成，但重新加载工作区失败："+openErr.Error(), true)
@@ -386,6 +406,23 @@ func (a *App) runGitAsync(w workspaces.Workspace, busyMsg, failPrefix string, re
 			a.aboutMsg = msg
 		})
 	}()
+}
+
+func gitWorkspaceModelJSON(ws *workspace.Workspace) string {
+	if ws == nil {
+		return ""
+	}
+	buf, err := json.Marshal(struct {
+		Collections  []*model.Node       `json:"collections"`
+		Environments []model.Environment `json:"environments"`
+	}{
+		Collections:  ws.Collections,
+		Environments: ws.Environments,
+	})
+	if err != nil {
+		return ""
+	}
+	return string(buf)
 }
 
 func gitConflictHint(err error) string {

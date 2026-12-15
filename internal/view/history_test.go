@@ -15,6 +15,7 @@ import (
 // waitHistoryCount 等待异步发送回写完成；发送在 goroutine 里，不能用固定 sleep 猜时机。
 func waitHistoryCount(t *testing.T, app *App, want int) {
 	t.Helper()
+	waitSendDone(t, app)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if app.HistoryCount() >= want {

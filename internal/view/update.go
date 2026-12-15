@@ -170,7 +170,7 @@ func (a *App) updateSection(c *ui.Context) {
 				}
 			})
 			if notes := strings.TrimSpace(up.Notes); notes != "" {
-				ui.Scroll(c).Height(110).Children(func() {
+				ui.Scroll(c).Height(110).MinHeight(0).Children(func() {
 					ui.Text(c, notes).FontSize(11).TextColor(t.TextMuted)
 				})
 			}
