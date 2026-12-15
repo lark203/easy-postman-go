@@ -281,10 +281,15 @@ git push origin v1.2.0
 - 未做 Mock Server
 - 不做 WebView 富文档预览（与原版需求方约定）
 
+## 图标资源
+
+| 主图标 | 备用线稿海豚 | 备用黑白鲸鱼 | 新增简笔画海豚 |
+| --- | --- | --- | --- |
+| <img src="resources/icon.png" width="96" alt="主图标"> | <img src="resources/icon-line.png" width="96" alt="备用线稿海豚"> | <img src="resources/icon-whale.png" width="96" alt="备用黑白鲸鱼"> | <img src="resources/icon-dolphin-bw.png" width="96" alt="新增白底黑线简笔画海豚"> |
+
 ## 许可
 
 [MIT](LICENSE) © 2026 wangss
 
-主图标中的海豚图形与备用黑白鲸鱼图标均基于 Twemoji 修改（CC BY 4.0），详见
-[resources/icon-ATTRIBUTION.md](resources/icon-ATTRIBUTION.md)；备用黑白鲸鱼图标见
-[resources/icon-line.png](resources/icon-line.png)。
+图标中的海豚 / 鲸鱼图形均基于 Twemoji 修改（CC BY 4.0），详见
+[resources/icon-ATTRIBUTION.md](resources/icon-ATTRIBUTION.md)。
