@@ -1,11 +1,13 @@
 package view
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -29,6 +31,28 @@ func runGitTest(t *testing.T, dir string, args ...string) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %s: %v: %s", strings.Join(args, " "), err, out)
+	}
+}
+
+func TestGitConflictHint(t *testing.T) {
+	if got := gitConflictHint(errors.New("CONFLICT (content): Merge conflict in collections.json")); got == "" {
+		t.Error("应识别 git 合并冲突并给出提示")
+	}
+	if got := gitConflictHint(errors.New("network is unreachable")); got != "" {
+		t.Errorf("非冲突错误不应追加冲突提示: %q", got)
+	}
+}
+
+func waitGitIdle(t *testing.T, app *App) {
+	t.Helper()
+	done := app.gitOpDone
+	if done == nil {
+		t.Fatal("没有进行中的 Git 操作")
+	}
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("等待 Git 异步操作超时")
 	}
 }
 
@@ -106,6 +130,12 @@ func TestGitLinkAndSyncFromUI(t *testing.T) {
 
 	// 切到该 Git 工作区，修改后再次同步，验证当前工作区的同步按钮路径。
 	app.switchWorkspace(updated)
+	titleTT := ui.NewTester(app.View, 1000, 640)
+	for _, want := range []string{"提交本地改动", "拉取远程更新", "推送本地提交"} {
+		if !titleTT.HasText(want) {
+			t.Errorf("Git 工作区标题栏缺少 %q, texts=%q", want, titleTT.Texts())
+		}
+	}
 	app.ws.Collections = append(app.ws.Collections, &model.Node{
 		Type: "group", ID: "g-new", Name: "同步新增集合",
 	})
@@ -113,8 +143,68 @@ func TestGitLinkAndSyncFromUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.syncGitWorkspace(updated)
+	waitGitIdle(t, app)
 	if app.wsGitErr || !strings.Contains(app.wsGitMsg, "同步完成") {
 		t.Fatalf("再次同步失败: err=%v msg=%q", app.wsGitErr, app.wsGitMsg)
+	}
+}
+
+// Git 工作区的标题栏提供提交 / 拉取 / 推送三个无边框图标按钮，操作在后台执行。
+func TestGitTitleBarActions(t *testing.T) {
+	setTestGitIdentity(t)
+	app, reg, _, w2 := workspaceApp(t)
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "--bare", remote).CombinedOutput(); err != nil {
+		t.Fatalf("init bare remote: %v: %s", err, out)
+	}
+	app.page = PageWorkspaces
+	app.openGitLinkDialog(w2)
+	app.gitRemote = remote
+	app.gitBranch = "main"
+	app.startGitDialogAction()
+	if app.gitErr != "" {
+		t.Fatalf("关联失败: %q", app.gitErr)
+	}
+	updated, ok := reg.Get(w2.ID)
+	if !ok {
+		t.Fatal("找不到已关联的 Git 工作区")
+	}
+	app.switchWorkspace(updated)
+	app.ws.Collections = append(app.ws.Collections, &model.Node{
+		Type: "group", ID: "g-title-commit", Name: "标题栏提交测试",
+	})
+	if err := app.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	tt := ui.NewTester(app.View, 1000, 640)
+	if err := tt.Click("提交本地改动"); err != nil {
+		t.Fatalf("点击提交失败: %v", err)
+	}
+	waitGitIdle(t, app)
+	if app.wsGitErr || !strings.Contains(app.wsGitMsg, "已提交") {
+		t.Fatalf("标题栏提交失败: err=%v msg=%q", app.wsGitErr, app.wsGitMsg)
+	}
+	if st, err := gitx.StatusOf(updated.Path); err != nil || !st.Clean {
+		t.Errorf("提交后仓库应干净: %+v, %v", st, err)
+	}
+
+	tt = ui.NewTester(app.View, 1000, 640)
+	if err := tt.Click("推送本地提交"); err != nil {
+		t.Fatalf("点击推送失败: %v", err)
+	}
+	waitGitIdle(t, app)
+	if app.wsGitErr || !strings.Contains(app.wsGitMsg, "已推送") {
+		t.Fatalf("标题栏推送失败: err=%v msg=%q", app.wsGitErr, app.wsGitMsg)
+	}
+
+	tt = ui.NewTester(app.View, 1000, 640)
+	if err := tt.Click("拉取远程更新"); err != nil {
+		t.Fatalf("点击拉取失败: %v", err)
+	}
+	waitGitIdle(t, app)
+	if app.wsGitErr || !strings.Contains(app.wsGitMsg, "已拉取") {
+		t.Fatalf("标题栏拉取失败: err=%v msg=%q", app.wsGitErr, app.wsGitMsg)
 	}
 }
 

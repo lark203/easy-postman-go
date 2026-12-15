@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"easy-postman-go/internal/gitx"
 	"easy-postman-go/internal/workspace"
 	"easy-postman-go/internal/workspaces"
 )
@@ -225,45 +226,177 @@ func (a *App) startGitDialogAction() {
 	a.aboutMsg = a.wsGitMsg
 }
 
+func (a *App) currentGitWorkspace() (workspaces.Workspace, bool) {
+	if a.wsreg == nil {
+		return workspaces.Workspace{}, false
+	}
+	w, ok := a.wsreg.Get(a.wsreg.Current().ID)
+	if !ok || w.Type != workspaces.TypeGit || strings.TrimSpace(w.Remote) == "" {
+		return workspaces.Workspace{}, false
+	}
+	return w, true
+}
+
+// gitTitleActions 在标题栏工作区下拉左侧显示 Git 快捷操作：提交、拉取、推送。
+func (a *App) gitTitleActions(c *ui.Context) {
+	w, ok := a.currentGitWorkspace()
+	if !ok {
+		return
+	}
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+		a.gitTitleButton(c, iconCheck, "提交本地改动", func() { a.startGitCommit(w) })
+		a.gitTitleButton(c, iconPull, "拉取远程更新", func() { a.startGitPull(w) })
+		a.gitTitleButton(c, iconPush, "推送本地提交", func() { a.startGitPush(w) })
+	})
+}
+
+func (a *App) gitTitleButton(c *ui.Context, ic *ui.SVG, label string, action func()) {
+	t := c.Theme()
+	btn := ui.Row(c).Label(label).Tooltip(label).Width(24).Height(24).Center().Radius(4)
+	if !a.gitBusy && btn.Hovered() {
+		btn.Background(selectionTint(t))
+	}
+	iconColor := t.TextMuted
+	if a.gitBusy {
+		iconColor = t.Border
+	}
+	btn.Children(func() {
+		ui.Icon(c, ic).Size(14, 14).TextColor(iconColor)
+	})
+	if !a.gitBusy && btn.Clicked() {
+		action()
+	}
+}
+
+func (a *App) startGitCommit(w workspaces.Workspace) {
+	a.runGitAsync(w, "正在提交本地改动…", "提交失败：", false, false, false,
+		func() (gitx.SyncResult, error) {
+			return gitx.CommitWorkspace(w.Path, "Save EasyPostman workspace "+time.Now().Format("2006-01-02 15:04:05"))
+		},
+		func(res gitx.SyncResult) string {
+			if res.Committed {
+				return "已提交 · " + res.Commit
+			}
+			return "没有需要提交的改动"
+		})
+}
+
+func (a *App) startGitPull(w workspaces.Workspace) {
+	a.runGitAsync(w, "正在拉取远程更新…", "拉取失败：", true, true, true,
+		func() (gitx.SyncResult, error) {
+			return gitx.Pull(w.Path, w.Branch)
+		},
+		func(res gitx.SyncResult) string {
+			if res.Commit != "" {
+				return "已拉取远程更新 · " + res.Commit
+			}
+			return "已拉取远程更新"
+		})
+}
+
+func (a *App) startGitPush(w workspaces.Workspace) {
+	a.runGitAsync(w, "正在推送本地提交…", "推送失败：", false, true, false,
+		func() (gitx.SyncResult, error) {
+			return gitx.Push(w.Path, w.Branch)
+		},
+		func(res gitx.SyncResult) string {
+			if res.Commit != "" {
+				return "已推送 · " + res.Commit
+			}
+			return "已推送"
+		})
+}
+
 func (a *App) syncGitWorkspace(w workspaces.Workspace) {
 	if a.wsreg == nil || w.Type != workspaces.TypeGit {
 		return
 	}
+	a.runGitAsync(w, "正在同步远程仓库…", "同步失败：", true, true, true,
+		func() (gitx.SyncResult, error) {
+			return gitx.Sync(w.Path, w.Branch, "Sync EasyPostman workspace "+time.Now().Format("2006-01-02 15:04:05"))
+		},
+		func(res gitx.SyncResult) string {
+			msg := "同步完成"
+			if res.Committed {
+				msg += " · 已提交 " + res.Commit
+			}
+			if res.Branch != "" {
+				msg += " · 分支 " + res.Branch
+			}
+			return msg
+		})
+}
+
+// runGitAsync 在后台执行 git 命令，完成后回到 UI 线程写回结果。git 运行期间只访问
+// 文件系统与 git 仓库，不触碰 Registry；Registry 的 LastSync 更新放在 UI 回调里，
+// 避免与界面读取发生竞态。
+func (a *App) runGitAsync(w workspaces.Workspace, busyMsg, failPrefix string, reload, updateRegistry, conflictHint bool, fn func() (gitx.SyncResult, error), success func(gitx.SyncResult) string) {
 	if a.gitBusy {
+		a.aboutMsg = "已有 Git 操作正在进行，请稍候"
 		return
 	}
-	a.gitBusy = true
-	defer func() { a.gitBusy = false }()
-
 	if a.ws != nil && a.ws.Dir == w.Path {
 		if err := a.saveWorkspaceForGit(); err != nil {
 			a.setWorkspaceGitMsg(w.ID, "保存失败："+err.Error(), true)
 			return
 		}
 	}
-	a.setWorkspaceGitMsg(w.ID, "正在同步远程仓库…", false)
-	result, updated, err := a.wsreg.SyncGit(w.ID, "Sync EasyPostman workspace "+time.Now().Format("2006-01-02 15:04:05"))
-	if err != nil {
-		a.setWorkspaceGitMsg(w.ID, "同步失败："+err.Error(), true)
-		return
+	a.gitBusy = true
+	done := make(chan struct{})
+	a.gitOpDone = done
+	a.setWorkspaceGitMsg(w.ID, busyMsg, false)
+	a.aboutMsg = busyMsg
+
+	go func() {
+		res, err := fn()
+		a.uiUpdate(func() {
+			defer func() {
+				a.gitBusy = false
+				close(done)
+			}()
+			if err != nil {
+				msg := failPrefix + err.Error()
+				if conflictHint {
+					if hint := gitConflictHint(err); hint != "" {
+						msg += "（" + hint + "）"
+					}
+				}
+				a.setWorkspaceGitMsg(w.ID, msg, true)
+				return
+			}
+			target := w
+			if updateRegistry && a.wsreg != nil {
+				updated, regErr := a.wsreg.MarkGitSynced(w.ID, res.Branch)
+				if regErr != nil {
+					a.setWorkspaceGitMsg(w.ID, "更新工作区状态失败："+regErr.Error(), true)
+					return
+				}
+				target = updated
+			}
+			if reload && a.ws != nil && a.ws.Dir == target.Path {
+				ws, openErr := workspace.Open(target.Path)
+				if openErr != nil {
+					a.setWorkspaceGitMsg(w.ID, "操作完成，但重新加载工作区失败："+openErr.Error(), true)
+					return
+				}
+				a.loadWorkspace(ws)
+			}
+			msg := success(res)
+			a.setWorkspaceGitMsg(w.ID, msg, false)
+			a.aboutMsg = msg
+		})
+	}()
+}
+
+func gitConflictHint(err error) string {
+	if err == nil {
+		return ""
 	}
-	if a.ws != nil && a.ws.Dir == updated.Path {
-		ws, openErr := workspace.Open(updated.Path)
-		if openErr != nil {
-			a.setWorkspaceGitMsg(w.ID, "同步完成，但重新加载失败："+openErr.Error(), true)
-			return
-		}
-		a.loadWorkspace(ws)
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "conflict") || strings.Contains(msg, "could not apply") || strings.Contains(msg, "merge conflict") {
+		return "检测到合并冲突：请在命令行 git 中解决冲突，再继续提交或推送"
 	}
-	msg := "同步完成"
-	if result.Committed {
-		msg += " · 已提交 " + result.Commit
-	}
-	if result.Branch != "" {
-		msg += " · 分支 " + result.Branch
-	}
-	a.setWorkspaceGitMsg(updated.ID, msg, false)
-	a.aboutMsg = "Git 同步完成：" + updated.Name
+	return ""
 }
 
 func (a *App) setWorkspaceGitMsg(id, msg string, isErr bool) {

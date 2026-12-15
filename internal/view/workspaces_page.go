@@ -183,7 +183,7 @@ func (a *App) workspaceDetail(c *ui.Context) {
 							ui.Text(c, a.wsGitMsg).FontSize(11).TextColor(color)
 						}
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-							if ui.PrimaryButton(c, "立即同步").FontSize(11).Clicked() {
+							if ui.PrimaryButton(c, "立即同步").FontSize(11).Disabled(a.gitBusy).Clicked() {
 								a.syncGitWorkspace(w)
 							}
 							ui.Text(c, "自动提交本机改动 → 拉取远程 → 推送").FontSize(10).TextColor(t.TextMuted)

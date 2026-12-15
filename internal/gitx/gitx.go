@@ -15,6 +15,7 @@ import (
 
 func run(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	hideConsole(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
@@ -24,6 +25,7 @@ func run(dir string, args ...string) (string, error) {
 
 func runGit(args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
+	hideConsole(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
@@ -418,6 +420,114 @@ func Sync(dir, branch, message string) (SyncResult, error) {
 		return SyncResult{}, err
 	}
 	return SyncResult{Branch: branch, Commit: strings.TrimSpace(head), Committed: committed}, nil
+}
+
+// CommitWorkspace 只提交本地工作区改动，不进行网络操作。
+func CommitWorkspace(dir, message string) (SyncResult, error) {
+	st, err := StatusOf(dir)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	committed := false
+	if !st.Clean {
+		msg := strings.TrimSpace(message)
+		if msg == "" {
+			msg = "同步工作区改动"
+		}
+		if _, err := CommitAll(dir, msg); err != nil {
+			return SyncResult{}, fmt.Errorf("提交工作区改动失败: %w", err)
+		}
+		committed = true
+	}
+	head := ""
+	if out, err := run(dir, "rev-parse", "--short", "HEAD"); err == nil {
+		head = strings.TrimSpace(out)
+	}
+	return SyncResult{Branch: strings.TrimSpace(st.Branch), Commit: head, Committed: committed}, nil
+}
+
+// Pull 拉取并 rebase 远端分支。要求本地工作树干净，避免把未提交的界面改动与远端更新混在一起；
+// 本地有改动时调用方应先执行 CommitWorkspace 或 Sync。
+func Pull(dir, branch string) (SyncResult, error) {
+	branch = strings.TrimSpace(branch)
+	if branch == "" {
+		if cur, err := CurrentBranch(dir); err == nil {
+			branch = strings.TrimSpace(cur)
+		}
+		if branch == "" {
+			branch = "main"
+		}
+	}
+	if _, err := run(dir, "remote", "get-url", "origin"); err != nil {
+		return SyncResult{}, fmt.Errorf("仓库未配置 origin 远程，无法拉取: %w", err)
+	}
+	cur, curErr := CurrentBranch(dir)
+	if curErr != nil || cur != branch {
+		if err := CheckoutBranch(dir, branch); err != nil {
+			if curErr == nil {
+				return SyncResult{}, fmt.Errorf("当前分支为 %s，切换到同步分支 %s 失败: %w", cur, branch, err)
+			}
+			return SyncResult{}, fmt.Errorf("切换到同步分支 %s 失败: %w", branch, err)
+		}
+	}
+	st, err := StatusOf(dir)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	if !st.Clean {
+		return SyncResult{}, fmt.Errorf("本地有未提交改动，请先点击「提交」再拉取")
+	}
+	if _, err := run(dir, "pull", "--rebase", "origin", branch); err != nil {
+		return SyncResult{}, fmt.Errorf("拉取远程分支 %s 失败: %w", branch, err)
+	}
+	head := ""
+	if out, err := run(dir, "rev-parse", "--short", "HEAD"); err == nil {
+		head = strings.TrimSpace(out)
+	}
+	return SyncResult{Branch: branch, Commit: head}, nil
+}
+
+// Push 推送当前分支到 origin。要求本地工作树干净，本地先提交再推送。
+func Push(dir, branch string) (SyncResult, error) {
+	branch = strings.TrimSpace(branch)
+	if branch == "" {
+		if cur, err := CurrentBranch(dir); err == nil {
+			branch = strings.TrimSpace(cur)
+		}
+		if branch == "" {
+			branch = "main"
+		}
+	}
+	if _, err := run(dir, "remote", "get-url", "origin"); err != nil {
+		return SyncResult{}, fmt.Errorf("仓库未配置 origin 远程，无法推送: %w", err)
+	}
+	cur, curErr := CurrentBranch(dir)
+	if curErr != nil || cur != branch {
+		if err := CheckoutBranch(dir, branch); err != nil {
+			if curErr == nil {
+				return SyncResult{}, fmt.Errorf("当前分支为 %s，切换到同步分支 %s 失败: %w", cur, branch, err)
+			}
+			return SyncResult{}, fmt.Errorf("切换到同步分支 %s 失败: %w", branch, err)
+		}
+	}
+	st, err := StatusOf(dir)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	if !st.Clean {
+		return SyncResult{}, fmt.Errorf("本地有未提交改动，请先点击「提交」再推送")
+	}
+	if _, err := run(dir, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+		return SyncResult{}, fmt.Errorf("本地仓库还没有提交，无法推送到远程分支 %s", branch)
+	}
+	if _, err := run(dir, "push", "-u", "origin", branch); err != nil {
+		return SyncResult{}, fmt.Errorf("推送分支 %s 失败: %w", branch, err)
+	}
+	head := ""
+	if out, err := run(dir, "rev-parse", "--short", "HEAD"); err == nil {
+		head = strings.TrimSpace(out)
+	}
+	return SyncResult{Branch: branch, Commit: head}, nil
 }
 
 // CheckoutBranchFromRemote 用于「本地还没有提交、但远端分支已存在」的关联场景：

@@ -121,6 +121,7 @@ func (a *App) titleBar(c *ui.Context) {
 		}
 		ui.Text(c, "EasyPostman").FontSize(12).Bold().TextColor(t.TextMuted)
 		ui.Spacer(c)
+		a.gitTitleActions(c)
 
 		// 标题栏里的下拉不加边框：与标题栏同底，靠悬停与箭头表达可点。
 		// 展示工作区名称（不是目录名）；多工作区时下拉可直接切换。

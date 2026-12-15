@@ -457,3 +457,71 @@ func TestSyncEdgeCases(t *testing.T) {
 		}
 	})
 }
+
+// 提交 / 拉取 / 推送是分开的操作：提交只写本地；拉取和推送要求工作树干净；
+// 客户端 A 的提交可以通过客户端 B 推送、A 再拉取拿到。
+func TestExplicitCommitPullPush(t *testing.T) {
+	setupGitEnv(t)
+	remote := newSeedRemote(t, map[string]string{"collections.json": "[]\n"})
+
+	a := filepath.Join(t.TempDir(), "a")
+	if err := Clone(remote, a); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, filepath.Join(a, "collections.json"), "[{\"type\":\"group\",\"id\":\"a\",\"name\":\"A\"}]\n")
+
+	res, err := CommitWorkspace(a, "A 的提交")
+	if err != nil {
+		t.Fatalf("CommitWorkspace 失败: %v", err)
+	}
+	if !res.Committed || res.Commit == "" {
+		t.Errorf("提交结果异常: %+v", res)
+	}
+	if st, err := StatusOf(a); err != nil || !st.Clean {
+		t.Errorf("提交后工作树应干净: %+v, %v", st, err)
+	}
+	res2, err := CommitWorkspace(a, "没有改动")
+	if err != nil {
+		t.Fatalf("第二次 CommitWorkspace 失败: %v", err)
+	}
+	if res2.Committed {
+		t.Errorf("没有改动时不应产生提交: %+v", res2)
+	}
+
+	// 未提交时拉取 / 推送应提示先提交。
+	mustWriteFile(t, filepath.Join(a, "dirty.txt"), "dirty\n")
+	if _, err := Pull(a, "main"); err == nil || !strings.Contains(err.Error(), "提交") {
+		t.Errorf("脏工作树 Pull 应提示先提交: %v", err)
+	}
+	if _, err := Push(a, "main"); err == nil || !strings.Contains(err.Error(), "提交") {
+		t.Errorf("脏工作树 Push 应提示先提交: %v", err)
+	}
+	if _, err := CommitWorkspace(a, "提交 dirty"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Push(a, "main"); err != nil {
+		t.Fatalf("Push 失败: %v", err)
+	}
+
+	// 另一份克隆提交并推送，A 通过显式 Pull 拿到更新。
+	b := filepath.Join(t.TempDir(), "b")
+	if err := Clone(remote, b); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, filepath.Join(b, "from-b.txt"), "B 的更新\n")
+	if _, err := CommitWorkspace(b, "B 的提交"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Push(b, "main"); err != nil {
+		t.Fatalf("B Push 失败: %v", err)
+	}
+	if _, err := Pull(a, "main"); err != nil {
+		t.Fatalf("A Pull 失败: %v", err)
+	}
+	if got := mustReadFile(t, filepath.Join(a, "from-b.txt")); got != "B 的更新\n" {
+		t.Errorf("A Pull 后未拿到 B 的文件: %q", got)
+	}
+	if st, err := StatusOf(a); err != nil || !st.Clean {
+		t.Errorf("Pull 后工作树应干净: %+v, %v", st, err)
+	}
+}

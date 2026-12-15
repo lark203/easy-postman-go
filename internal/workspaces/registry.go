@@ -433,6 +433,24 @@ func (r *Registry) SyncGit(id, message string) (gitx.SyncResult, Workspace, erro
 	return res, updated, nil
 }
 
+// MarkGitSynced 只更新 Git 工作区的同步状态，不执行 git 命令。供界面在后台完成
+// gitx.Sync / Pull / Push 后，回到 UI 线程安全地写回 LastSync 与分支。
+func (r *Registry) MarkGitSynced(id, branch string) (Workspace, error) {
+	w, ok := r.Get(id)
+	if !ok {
+		return Workspace{}, ErrNotFound
+	}
+	if w.Type != TypeGit {
+		return w, fmt.Errorf("工作区不是 Git 工作区")
+	}
+	return r.updateItem(id, func(u *Workspace) {
+		u.LastSync = time.Now()
+		if b := strings.TrimSpace(branch); b != "" {
+			u.Branch = b
+		}
+	})
+}
+
 // updateItem 在注册表副本上修改指定工作区并写盘；写盘失败时回滚内存中的修改。
 func (r *Registry) updateItem(id string, fn func(*Workspace)) (Workspace, error) {
 	idx := -1

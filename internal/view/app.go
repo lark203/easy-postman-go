@@ -279,6 +279,7 @@ type App struct {
 	gitBranch     string
 	gitErr        string
 	gitBusy       bool
+	gitOpDone     chan struct{}
 	gitLinkID     string
 	wsGitID       string
 	wsGitMsg      string
