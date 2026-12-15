@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"easy-postman-go/internal/appmeta"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/workspace"
 )
@@ -257,7 +258,7 @@ func TestVersionInfoAndUpdateStates(t *testing.T) {
 	app.settingsOpen = true
 	app.settingsSection = "版本信息"
 	tt := ui.NewTester(app.View, 1000, 640)
-	for _, want := range []string{"作者", "wangss", "1063889643@qq.com", "github.com/lark203/easy-postman-go", "赞助支持", "检查更新", "0.1.0"} {
+	for _, want := range []string{"作者", "wangss", "1063889643@qq.com", "github.com/lark203/easy-postman-go", "赞助支持", "检查更新", appmeta.Version} {
 		if !tt.HasText(want) {
 			t.Errorf("版本信息页缺少 %q, texts=%q", want, tt.Texts())
 		}
@@ -336,5 +337,62 @@ func waitUpdateIdle(t *testing.T, app *App) {
 			t.Fatal("更新检查超时未返回")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// 自动更新检查的间隔与持久化：启动自动检查，24 小时内不重复（重启也不重复），
+// 手动「检查更新」不受间隔限制。
+func TestAutoUpdateCheckIntervalAndPersistence(t *testing.T) {
+	origEnabled, origCheck := updaterEnabled, updaterCheck
+	t.Cleanup(func() { updaterEnabled, updaterCheck = origEnabled, origCheck })
+
+	calls := 0
+	updaterEnabled = func() bool { return true }
+	updaterCheck = func(ctx context.Context) (*mygo.Update, error) {
+		calls++
+		return nil, nil
+	}
+
+	app := New(tempWS(t))
+	app.AutoCheckUpdates()
+	waitUpdateIdle(t, app)
+	if calls != 1 {
+		t.Fatalf("启动自动检查应请求一次，实际 %d", calls)
+	}
+	if app.lastUpdateCheck.IsZero() {
+		t.Fatal("未记录检查时间")
+	}
+
+	// 24 小时内再次自动检查（进入版本信息页）不重复请求。
+	app.checkForUpdates(false)
+	waitUpdateIdle(t, app)
+	if calls != 1 {
+		t.Errorf("间隔内不应重复检查，calls=%d", calls)
+	}
+
+	// 重启后检查时间应持久化，仍受 24 小时间隔约束。
+	app2 := New(app.ws)
+	if app2.lastUpdateCheck.IsZero() {
+		t.Fatal("检查时间未持久化到 settings.json")
+	}
+	app2.checkForUpdates(false)
+	waitUpdateIdle(t, app2)
+	if calls != 1 {
+		t.Errorf("重启后间隔内不应重复检查，calls=%d", calls)
+	}
+
+	// 超过 24 小时后自动检查恢复。
+	app2.lastUpdateCheck = time.Now().Add(-25 * time.Hour)
+	app2.checkForUpdates(false)
+	waitUpdateIdle(t, app2)
+	if calls != 2 {
+		t.Errorf("超过间隔应自动检查，calls=%d", calls)
+	}
+
+	// 手动检查不受间隔限制。
+	app2.checkForUpdates(true)
+	waitUpdateIdle(t, app2)
+	if calls != 3 {
+		t.Errorf("手动检查应无视间隔，calls=%d", calls)
 	}
 }

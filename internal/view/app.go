@@ -318,6 +318,7 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.shortcutMsg = ""
 	a.rebuildShortcuts()
 	a.updateIgnored = ""
+	a.lastUpdateCheck = time.Time{}
 
 	// 历史文件是可选数据：缺失不报错，损坏回退空列表并给出提示。
 	hs, err := history.Open(ws.Dir, history.DefaultCap)
@@ -675,6 +676,9 @@ func (a *App) applySettingsData(d settings.Data) {
 	if d.IgnoredVersion != nil {
 		a.updateIgnored = *d.IgnoredVersion
 	}
+	if d.LastUpdateCheck != nil {
+		a.lastUpdateCheck = *d.LastUpdateCheck
+	}
 	a.rememberLayoutSizes()
 }
 
@@ -776,6 +780,10 @@ func (a *App) saveSettings() {
 	if a.updateIgnored != "" {
 		ignored := a.updateIgnored
 		d.IgnoredVersion = &ignored
+	}
+	if !a.lastUpdateCheck.IsZero() {
+		last := a.lastUpdateCheck
+		d.LastUpdateCheck = &last
 	}
 	if err := a.settingsStore.Save(d); err != nil {
 		a.aboutMsg = "设置保存失败：" + err.Error()

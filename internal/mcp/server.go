@@ -13,6 +13,7 @@ import (
 	"io"
 	"time"
 
+	"easy-postman-go/internal/appmeta"
 	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/runner"
@@ -76,7 +77,7 @@ func (s *Server) handle(req request) response {
 		return response{JSONRPC: "2.0", ID: rawID(req.ID), Result: map[string]any{
 			"protocolVersion": "2024-11-05",
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "easy-postman-go", "version": "0.1.0"},
+			"serverInfo":      map[string]any{"name": "easy-postman-go", "version": appmeta.BuildVersion()},
 		}}
 	case "ping":
 		return response{JSONRPC: "2.0", ID: rawID(req.ID), Result: map[string]any{}}

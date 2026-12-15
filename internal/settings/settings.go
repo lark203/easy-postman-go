@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"time"
 
 	"easy-postman-go/internal/storefile"
 )
@@ -44,6 +45,8 @@ type Data struct {
 
 	// IgnoredVersion 用户选择忽略的更新版本号。
 	IgnoredVersion *string `json:"ignoredVersion,omitempty"`
+	// LastUpdateCheck 最近一次自动检查更新的时间（用于跨重启的 24 小时间隔节流）。
+	LastUpdateCheck *time.Time `json:"lastUpdateCheck,omitempty"`
 }
 
 // Store 读写单个工作区的 settings.json。
@@ -71,6 +74,14 @@ func Open(workspaceDir string) (*Store, error) {
 
 // Get 返回当前设置。
 func (s *Store) Get() Data { return s.data }
+
+// MarkUpdateChecked 记录最近一次自动检查时间并单独落盘。
+// 单独写盘避免把主题等偏好顺带标记为「用户已设置」。
+func (s *Store) MarkUpdateChecked(t time.Time) error {
+	d := s.data
+	d.LastUpdateCheck = &t
+	return s.Save(d)
+}
 
 // Save 写盘并更新内存。
 func (s *Store) Save(d Data) error {

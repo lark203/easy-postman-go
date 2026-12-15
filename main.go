@@ -158,6 +158,8 @@ func main() {
 		})
 		app.Attach(win)
 		app.SetDark(mygo.Theme.IsDark())
+		// 启动自动检查更新（24 小时间隔，手动「检查更新」不受限）。
+		app.AutoCheckUpdates()
 
 		_ = win.SetIcon(appIconPNG)
 

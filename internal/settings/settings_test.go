@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func boolPtr(v bool) *bool { return &v }
@@ -101,5 +102,20 @@ func TestRequestSettingsAndShortcutsRoundTrip(t *testing.T) {
 	}
 	if got.IgnoredVersion == nil || *got.IgnoredVersion != "0.2.0" {
 		t.Errorf("忽略版本未持久化: %+v", got.IgnoredVersion)
+	}
+
+	// MarkUpdateChecked 单独更新检查时间（不动其它字段）。
+	checkedAt := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	if err := s2.MarkUpdateChecked(checkedAt); err != nil {
+		t.Fatal(err)
+	}
+	s3, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s3.Get(); got.LastUpdateCheck == nil || !got.LastUpdateCheck.Equal(checkedAt) {
+		t.Errorf("最近更新检查时间未持久化: %+v", got.LastUpdateCheck)
+	} else if got.Shortcuts["tab.save"] != "cmd+alt+s" {
+		t.Errorf("单独记录检查时间不应清掉其它设置: %+v", got.Shortcuts)
 	}
 }

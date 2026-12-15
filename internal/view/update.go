@@ -15,8 +15,9 @@ import (
 // updateCheckTimeout 单次更新检查的等待上限（断网时不至于一直转圈）。
 const updateCheckTimeout = 15 * time.Second
 
-// updateCheckThrottle 自动检查（进入「版本信息」页）的最小间隔。
-const updateCheckThrottle = 10 * time.Minute
+// updateAutoInterval 自动检查更新的最小间隔：启动时触发，24 小时内最多一次；
+// 检查时间持久化在 settings.json，重启不会重新计时。手动「检查更新」不受此限制。
+const updateAutoInterval = 24 * time.Hour
 
 // 写成变量便于测试注入：测试里替换为固定成功/失败/禁用结果，不访问网络。
 var (
@@ -24,13 +25,16 @@ var (
 	updaterCheck   = func(ctx context.Context) (*mygo.Update, error) { return mygo.Updater.Check(ctx) }
 )
 
-// checkForUpdates 在后台检查更新：force=false 受 10 分钟节流（进入版本信息页时自动触发），
+// AutoCheckUpdates 启动时调用：按 24 小时间隔自动检查一次更新（未到间隔直接跳过）。
+func (a *App) AutoCheckUpdates() { a.checkForUpdates(false) }
+
+// checkForUpdates 在后台检查更新：force=false 受 24 小时间隔节流（启动与进入版本信息页时自动触发），
 // force=true 由「检查更新」按钮触发。数据源、下载、验签与就地替换由 mygo 内置 Updater 负责。
 func (a *App) checkForUpdates(force bool) {
 	if a.updateChecking || a.updateInstalling {
 		return
 	}
-	if !force && !a.lastUpdateCheck.IsZero() && time.Since(a.lastUpdateCheck) < updateCheckThrottle {
+	if !force && !a.lastUpdateCheck.IsZero() && time.Since(a.lastUpdateCheck) < updateAutoInterval {
 		return
 	}
 	if force && a.updateIgnored != "" {
@@ -47,9 +51,9 @@ func (a *App) checkForUpdates(force bool) {
 	go func() {
 		if !updaterEnabled() {
 			a.uiUpdate(func() {
-				a.updateChecking = false
-				a.updateDisabled = true
 				a.lastUpdateCheck = time.Now()
+				a.updateDisabled = true
+				a.updateChecking = false
 			})
 			return
 		}
@@ -57,8 +61,9 @@ func (a *App) checkForUpdates(force bool) {
 		defer cancel()
 		up, err := updaterCheck(ctx)
 		a.uiUpdate(func() {
-			a.updateChecking = false
 			a.lastUpdateCheck = time.Now()
+			a.persistUpdateCheckTime()
+			a.updateChecking = false
 			if err != nil {
 				a.updateErr = err.Error()
 				return
@@ -67,6 +72,16 @@ func (a *App) checkForUpdates(force bool) {
 			a.availableUpdate = up
 		})
 	}()
+}
+
+// persistUpdateCheckTime 把自动检查时间单独落盘（跨重启节流），不影响主题等其它偏好。
+func (a *App) persistUpdateCheckTime() {
+	if a.settingsStore == nil || a.lastUpdateCheck.IsZero() {
+		return
+	}
+	if err := a.settingsStore.MarkUpdateChecked(a.lastUpdateCheck); err != nil {
+		a.aboutMsg = "更新检查时间保存失败：" + err.Error()
+	}
 }
 
 // installUpdate 下载并安装检查到的新版本（校验 ed25519 签名、就地替换），完成后重启应用。
@@ -173,7 +188,7 @@ func (a *App) updateSection(c *ui.Context) {
 	case a.updateChecked:
 		ui.Text(c, "已是最新版本（"+appmeta.BuildVersion()+"）").FontSize(11).TextColor(t.TextMuted)
 	default:
-		ui.Text(c, "尚未检查。进入本页会自动检查，也可点击「检查更新」。").
+		ui.Text(c, "尚未检查。启动时会自动检查（每 24 小时最多一次），也可点击「检查更新」。").
 			FontSize(11).TextColor(t.TextMuted)
 	}
 }
