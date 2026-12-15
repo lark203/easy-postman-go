@@ -285,6 +285,6 @@ git push origin v1.2.0
 
 [MIT](LICENSE) © 2026 wangss
 
-应用图标中的海豚图形基于 Twemoji 修改（CC BY 4.0），详见
-[resources/icon-ATTRIBUTION.md](resources/icon-ATTRIBUTION.md)；备用线稿图标见
+主图标中的海豚图形与备用黑白鲸鱼图标均基于 Twemoji 修改（CC BY 4.0），详见
+[resources/icon-ATTRIBUTION.md](resources/icon-ATTRIBUTION.md)；备用黑白鲸鱼图标见
 [resources/icon-line.png](resources/icon-line.png)。
