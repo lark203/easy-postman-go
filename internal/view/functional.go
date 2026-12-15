@@ -1,7 +1,6 @@
 package view
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -9,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/functional"
-	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
 )
 
@@ -44,6 +42,8 @@ func (a *App) funcDisplay(id string) (name, method, url string) {
 func (a *App) loadFuncRows() {
 	a.funcRows = nil
 	a.funcResults = nil
+	a.funcHistory = nil
+	a.funcResultSel = "root"
 	a.funcRunning = false
 	a.funcStop = false
 	a.funcStart = time.Time{}
@@ -145,6 +145,8 @@ func (a *App) removeFuncRow(idx int) {
 func (a *App) clearFuncRows() {
 	a.funcRows = nil
 	a.funcResults = nil
+	a.funcHistory = nil
+	a.funcResultSel = "root"
 	a.funcRunning = false
 	a.funcStop = false
 	a.funcStart = time.Time{}
@@ -175,104 +177,6 @@ func (a *App) refreshFunctional() {
 	}
 	a.funcRows = kept
 	a.persistFuncRows()
-}
-
-// runFunctional 顺序执行勾选的请求，逐条把结果写回表格，并切到结果页。
-func (a *App) runFunctional() {
-	if a.funcRunning {
-		return
-	}
-	var picked []int
-	for i := range a.funcRows {
-		if a.funcRows[i].Selected {
-			picked = append(picked, i)
-		}
-	}
-	if len(picked) == 0 {
-		a.aboutMsg = "先加载并勾选要运行的请求"
-		return
-	}
-
-	a.funcTab = 1
-	a.funcResults = nil
-	a.funcRunning = true
-	a.funcStop = false
-	a.funcStart = time.Now()
-	a.funcLastElapsed = 0
-	a.funcTotal = len(picked)
-	a.funcGen++
-	gen := a.funcGen
-	vars := a.activeVariables()
-	win := a.win
-
-	// 复制要发送的请求，避免异步运行时用户删除行导致越界。
-	jobs := make([]struct {
-		idx int
-		req *model.Request
-	}, 0, len(picked))
-	for _, idx := range picked {
-		var req *model.Request
-		a.ws.Walk(func(n *model.Node) {
-			if req == nil && n.IsRequest() && n.Data.ID == a.funcRows[idx].ID {
-				req = n.Data
-			}
-		})
-		if req != nil {
-			jobs = append(jobs, struct {
-				idx int
-				req *model.Request
-			}{idx: idx, req: req})
-		}
-	}
-
-	go func() {
-		for _, job := range jobs {
-			if a.funcStop || gen != a.funcGen {
-				break
-			}
-			start := time.Now()
-			res, err := httpx.Send(context.Background(), job.req, vars, httpx.Options{Timeout: 30 * time.Second})
-			dur := time.Since(start)
-			if gen != a.funcGen {
-				return
-			}
-			if win != nil {
-				win.Update(func() {
-					if gen != a.funcGen || job.idx >= len(a.funcRows) {
-						return
-					}
-					row := &a.funcRows[job.idx]
-					row.Duration = dur
-					if err != nil {
-						row.Status = 0
-						row.Err = err.Error()
-					} else {
-						row.Status = res.Status
-						row.Err = ""
-					}
-					// 结果页也记录一条，口径与历史一致（变量替换后的实际地址）。
-					entry := HistoryEntry{Time: time.Now(), Method: job.req.Method, URL: resolvedURL(job.req, vars), Duration: dur}
-					if err == nil {
-						entry.Status = res.Status
-						entry.Size = len(res.Body)
-					}
-					a.funcResults = append(a.funcResults, entry)
-				})
-			}
-		}
-		elapsed := time.Since(a.funcStart)
-		if win != nil {
-			win.Update(func() {
-				if gen == a.funcGen {
-					a.funcRunning = false
-					a.funcLastElapsed = elapsed
-				}
-			})
-		} else {
-			a.funcRunning = false
-			a.funcLastElapsed = elapsed
-		}
-	}()
 }
 
 // stopFunctional 停止正在执行的批量请求。

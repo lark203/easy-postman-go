@@ -243,7 +243,7 @@ func (a *App) funcConfigPane(c *ui.Context) {
 			return a.funcRows[row].ID
 		}
 		return row
-	}}
+	}, Selected: &a.funcSelRow}
 	state.CellMenu = func(m *ui.Menu, row, _ int) {
 		if row < 0 || row >= len(a.funcRows) {
 			return
@@ -251,8 +251,11 @@ func (a *App) funcConfigPane(c *ui.Context) {
 		if m.Item("移除此行").Chosen() {
 			a.removeFuncRow(row)
 		}
+		if m.Item("打开请求").Chosen() {
+			a.openFuncRow(row)
+		}
 	}
-	ui.Table(c, state, funcTableColumns(), len(a.funcRows), func(row, col int) {
+	tbl := ui.Table(c, state, funcTableColumns(), len(a.funcRows), func(row, col int) {
 		if row < 0 || row >= len(a.funcRows) {
 			return
 		}
@@ -296,39 +299,10 @@ func (a *App) funcConfigPane(c *ui.Context) {
 			}
 		}
 	}).Grow(1).MinHeight(0)
-}
-
-// funcResultsPane 展示批量运行的逐条记录（变量替换后的实际地址）。
-func (a *App) funcResultsPane(c *ui.Context) {
-	if len(a.funcResults) == 0 {
-		ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Icon(c, iconFlask).Size(44, 44).TextColor(c.Theme().TextMuted)
-			ui.Text(c, "还没有运行记录").FontSize(13).Bold().TextColor(c.Theme().TextMuted)
-			ui.Text(c, "在「请求配置」里勾选请求后，点工具栏的运行按钮").
-				FontSize(11).TextColor(c.Theme().TextMuted)
-		})
-		return
+	// 双击行或选中后回车：打开对应集合请求标签。
+	if tbl.Submitted() {
+		a.openFuncRow(a.funcSelRow)
 	}
-	cols := []ui.TableColumn{
-		{Title: "时间", ID: "time", Width: 150},
-		{Title: "请求", ID: "req"},
-		{Title: "状态", ID: "status", Width: 76},
-		{Title: "耗时", ID: "cost", Width: 90},
-	}
-	ui.Table(c, nil, cols, len(a.funcResults), func(row, col int) {
-		r := a.funcResults[row]
-		switch col {
-		case 0:
-			ui.Text(c, r.Time.Format("2006-01-02 15:04:05")).FontSize(11)
-		case 1:
-			line := r.Method + " " + r.URL
-			ui.Text(c, line).FontSize(12).Tooltip(line).SingleLine()
-		case 2:
-			ui.Text(c, fmt.Sprint(r.Status)).FontSize(12).Bold().TextColor(statusColor(r.Status, c.Theme()))
-		case 3:
-			ui.Text(c, r.Duration.Round(time.Millisecond).String()).FontSize(12)
-		}
-	}).Grow(1).MinHeight(0)
 }
 
 // ---------- 性能测试 ----------

@@ -38,18 +38,24 @@ func (a *App) funcPickDialog(c *ui.Context) {
 							return
 						}
 						key := nodeKey(n)
-						on := a.funcPickSel[key]
 						row := ui.Row(c).Height(26).Gap(6).AlignItems(ui.Center).
 							Padding(0, 4+float32(depth)*14)
 						row.Children(func() {
-							cb := ui.Checkbox(c.Key("pick-"+key), &on, "")
-							if cb.Changed() {
-								a.funcPickSel[key] = on
-							}
 							if n.IsGroup() {
+								// 集合用三态复选框：勾选后全部后代请求立即显示为勾选。
+								state := a.funcPickGroupState(n)
+								cb := ui.CheckboxState(c.Key("pick-"+key), &state, "")
+								if cb.Changed() {
+									a.funcPickSetGroup(n, state == ui.CheckOn)
+								}
 								ui.Icon(c, iconFolder).Size(13, 13).TextColor(t.TextMuted)
 								ui.Text(c, n.Name).FontSize(12).Bold()
 							} else if n.IsRequest() {
+								on := a.funcPickSel[key]
+								cb := ui.Checkbox(c.Key("pick-"+key), &on, "")
+								if cb.Changed() {
+									a.funcPickSel[key] = on
+								}
 								ui.Text(c, n.Data.Method).FontSize(9).Bold().TextColor(methodColor(n.Data.Method)).MinWidth(34)
 								ui.Text(c, n.Data.Name).FontSize(12)
 							}

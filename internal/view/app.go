@@ -88,6 +88,14 @@ type App struct {
 	funcResults []HistoryEntry
 	funcStore   *functional.Store
 
+	// 功能测试结果：一次运行 = 一轮迭代，逐条保存请求/响应快照与断言。
+	funcHistory    *funcRunHistory
+	funcResultSel  string // 结果树选中节点："root" / "iter:<n>" / "req:<n>:<m>"
+	funcDetailTab  int    // 请求详情里的子页签：请求/响应/时间线/事件/测试结果
+	funcResultSplit float32
+	funcSelRow     int // 请求配置表选中的行（-1 表示无）
+	funcTreeOpen   map[string]bool // 执行历史树的展开状态（缺省展开）
+
 	// 环境页
 	envSel int
 	// envSplit 是环境变量 / 全局变量上下分栏的分割线高度（像素）。
@@ -242,6 +250,9 @@ func New(ws *workspace.Workspace) *App {
 		open:            make(map[string]bool),
 		funcPickSel:     make(map[string]bool),
 		funcRows:        nil,
+		funcResultSel:   "root",
+		funcSelRow:      -1,
+		funcTreeOpen:    make(map[string]bool),
 		railW:           72,
 		sideW:           200,
 		editorPct:       46,
@@ -288,6 +299,9 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.open = make(map[string]bool)
 	a.funcPickSel = make(map[string]bool)
 	a.funcPickOpen = false
+	a.funcHistory = nil
+	a.funcResultSel = "root"
+	a.funcSelRow = -1
 	a.funcStore = functional.Open(ws.Dir)
 	a.selectedGroup = nil
 	a.history = nil
