@@ -214,7 +214,8 @@ func (a *App) togglePanel(panel int) {
 func (a *App) consoleView(c *ui.Context) {
 	t := c.Theme()
 
-	ui.Column(c).Height(a.consoleH).Background(t.Surface).Label("控制台面板").
+	// 与响应体面板保持同一种「白色面板」底色（主题 Background），而不是 Surface。
+	ui.Column(c).Height(a.consoleH).Background(t.Background).Label("控制台面板").
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		// 拖拽条贴在面板内侧顶部：它不画线，上边界只由面板自己的 1px 边框提供，
 		// 避免出现“拖拽线 + 边框”两条线。悬停时整条高亮作为可拖提示。
