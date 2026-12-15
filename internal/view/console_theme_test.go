@@ -25,4 +25,10 @@ func TestConsolePanelUsesSurfaceAndFloats(t *testing.T) {
 		t.Errorf("控制台面板底色应为浅灰(Surface #f4f4f5): rgb=(%d,%d,%d) 采样点=(%d,%d) panel=%+v",
 			r>>8, g>>8, b>>8, x, y, panel)
 	}
+	// 面板保持直角：左上角内侧 2 DIP 处也应是 Surface，而不是圆角外的底色/阴影。
+	cr, cg, cb, _ := img.At(int(panel.X+2), int(panel.Y+2)).RGBA()
+	if cr>>8 != 0xf4 || cg>>8 != 0xf4 || cb>>8 != 0xf5 {
+		t.Errorf("控制台面板不应使用圆角: 左上角 rgb=(%d,%d,%d) panel=%+v",
+			cr>>8, cg>>8, cb>>8, panel)
+	}
 }

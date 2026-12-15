@@ -473,6 +473,28 @@ func (a *App) perfStatusView(c *ui.Context) {
 
 func (a *App) perfTop(c *ui.Context) {
 	t := c.Theme()
+	// 场景栏可以拉宽，但不能把右侧负载配置区挤到放不下表单：按窗口实际可用宽度
+	// 动态限制左栏上限，至少给右侧留 330 DIP。右功能面板展开时可用宽度会变小，
+	// 之前固定 460 的上限会让快速设置按钮和表单溢出父卡片。
+	maxSide := float32(460)
+	if w, _ := c.Size(); w > 0 {
+		available := w - a.railW
+		if a.rightPanel != 0 {
+			available -= 260
+		}
+		if !a.rightHidden {
+			available -= 30
+		}
+		if limit := available - 330; limit < maxSide {
+			maxSide = limit
+		}
+	}
+	if maxSide < 240 {
+		maxSide = 240
+	}
+	if a.perfSideW > maxSide {
+		a.perfSideW = maxSide
+	}
 	ui.Split(c, &a.perfSideW, func() {
 		ui.Column(c).Fill().MinHeight(0).MinWidth(0).Background(t.Surface).Padding(8, 10).Gap(6).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -497,7 +519,7 @@ func (a *App) perfTop(c *ui.Context) {
 		ui.Column(c).Fill().MinHeight(0).MinWidth(0).Children(func() {
 			a.perfDetail(c)
 		})
-	}).SplitLimits(ui.SplitLimits{FirstMin: 240, FirstMax: 460}).Fill().MinHeight(0)
+	}).SplitLimits(ui.SplitLimits{FirstMin: 240, FirstMax: maxSide}).Fill().MinHeight(0)
 }
 
 func (a *App) perfScenarioTree(c *ui.Context) {
@@ -770,7 +792,7 @@ func (a *App) perfGroupDetail(c *ui.Context, g *perfplan.Group) {
 			})
 		})
 		perfCardSection(c, "负载配置", t.Warning, func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
 				ui.Text(c, "快速设置").FontSize(11).TextColor(t.TextMuted)
 				for _, preset := range perfPresets {
 					preset := preset
@@ -779,7 +801,6 @@ func (a *App) perfGroupDetail(c *ui.Context, g *perfplan.Group) {
 						a.applyPerfPreset(g, preset)
 					}
 				}
-				ui.Spacer(c)
 			})
 			ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c).Gap(8).Children(func() {

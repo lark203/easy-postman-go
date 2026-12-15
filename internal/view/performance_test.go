@@ -52,6 +52,36 @@ func TestPerformancePresetButtons(t *testing.T) {
 	}
 }
 
+// 右侧面板展开、场景栏拉到最宽时，快速设置按钮应换行，不能溢出负载配置卡片。
+func TestPerformancePresetButtonsWrapInNarrowPanel(t *testing.T) {
+	app := envURLApp(t)
+	app.page = PagePerformance
+	app.perfSel = "group:" + app.perfPlan.Groups[0].ID
+	app.perfSideW = 460
+	app.rightPanel = 1
+	tt := ui.NewTester(app.View, 1000, 640)
+	card, ok := tt.Find("压测分区:负载配置")
+	if !ok {
+		t.Fatalf("找不到负载配置卡片, texts=%q", tt.Texts())
+	}
+	if app.perfSideW > 310.5 {
+		t.Errorf("右侧面板展开时应限制场景栏宽度，实际 %.1f", app.perfSideW)
+	}
+	if card.W < 240 {
+		t.Errorf("负载配置卡片被挤得过窄: %.1f", card.W)
+	}
+	for _, name := range []string{"快速", "标准", "阶梯", "高压"} {
+		btn, ok := tt.Find(name)
+		if !ok {
+			t.Errorf("找不到快速设置按钮 %q", name)
+			continue
+		}
+		if btn.X < card.X-1 || btn.X+btn.W > card.X+card.W+1 {
+			t.Errorf("快速设置按钮 %q 超出父卡片: btn=%+v card=%+v", name, btn, card)
+		}
+	}
+}
+
 func TestPerformanceModeSpecificFields(t *testing.T) {
 	app := envURLApp(t)
 	app.page = PagePerformance

@@ -227,14 +227,14 @@ func (a *App) togglePanel(panel int) {
 func (a *App) consoleView(c *ui.Context) {
 	t := c.Theme()
 
-	// 控制台做成「浮在主内容上方」的卡片：用 Surface + 圆角 + 顶部阴影，和白色
-	// 内容面板 / 右侧面板拉开层次；浅色主题下单独留出边距，避免与响应体连成一片。
+	// 控制台做成「浮在主内容上方」的面板：用 Surface + 顶部留白 + 阴影，和白色
+	// 内容面板 / 右侧面板拉开层次。面板保持直角，避免底部贴边时出现不自然的圆角。
 	shadow := ui.RGBA(0, 0, 0, 0.18)
 	if a.darkMode {
 		shadow = ui.RGBA(0, 0, 0, 0.55)
 	}
 	ui.Column(c).Height(a.consoleH).Margin(8, 0, 0, 0).Background(t.Surface).Label("控制台面板").
-		BorderWidth(1).BorderColor(t.Border).Radius(10).
+		BorderWidth(1).BorderColor(t.Border).
 		Shadow(0, -6, 18, 0, shadow).Children(func() {
 		// 顶部是一枚短横线抓手：悬停时整条加亮并让短横线变成强调色。
 		handle := ui.Row(c).Height(8).FillWidth().Justify(ui.Center).AlignItems(ui.Center).
