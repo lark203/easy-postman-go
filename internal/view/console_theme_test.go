@@ -8,8 +8,8 @@ import (
 	"easy-postman-go/internal/model"
 )
 
-// 控制台做成直角平面面板：使用 Surface 底色、顶部留白，不加圆角与阴影。
-func TestConsolePanelUsesSurfaceWithoutShadowOrRadius(t *testing.T) {
+// 控制台做成直角平面面板：使用 Surface 底色，不加圆角。
+func TestConsolePanelUsesSurfaceColorAndSquareCorners(t *testing.T) {
 	app := appWithTab(t, &model.Request{ID: "r1", Name: "r1", Method: "GET", URL: "https://x.test/a"})
 	app.consoleOpen = true
 	tt := ui.NewTester(app.View, 1000, 640)
@@ -30,11 +30,5 @@ func TestConsolePanelUsesSurfaceWithoutShadowOrRadius(t *testing.T) {
 	if cr>>8 != 0xf4 || cg>>8 != 0xf4 || cb>>8 != 0xf5 {
 		t.Errorf("控制台面板不应使用圆角: 左上角 rgb=(%d,%d,%d) panel=%+v",
 			cr>>8, cg>>8, cb>>8, panel)
-	}
-	// 面板上方留白处应保持主内容底色，不应出现阴影压暗。
-	sr, sg, sb, _ := img.At(int(panel.X+10), int(panel.Y-2)).RGBA()
-	if sr>>8 < 0xfc || sg>>8 < 0xfc || sb>>8 < 0xfc {
-		t.Errorf("控制台面板不应有阴影: 上方 rgb=(%d,%d,%d) panel=%+v",
-			sr>>8, sg>>8, sb>>8, panel)
 	}
 }

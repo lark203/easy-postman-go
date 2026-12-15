@@ -227,9 +227,9 @@ func (a *App) togglePanel(panel int) {
 func (a *App) consoleView(c *ui.Context) {
 	t := c.Theme()
 
-	// 控制台做成「浮在主内容上方」的面板：用 Surface + 顶部留白，和白色内容面板 /
-	// 右侧面板拉开层次。面板保持直角，不加阴影，避免底部贴边时出现额外的浑浊边缘。
-	ui.Column(c).Height(a.consoleH).Margin(8, 0, 0, 0).Background(t.Surface).Label("控制台面板").
+	// 控制台是紧贴在内容区下方的直角平面面板：用 Surface 底色和内容区分开，
+	// 不加圆角、阴影或额外留白，避免控制台上方出现一条空白带。
+	ui.Column(c).Height(a.consoleH).Background(t.Surface).Label("控制台面板").
 		BorderWidth(1).BorderColor(t.Border).Children(func() {
 		// 顶部是一枚短横线抓手：悬停时整条加亮并让短横线变成强调色。
 		handle := ui.Row(c).Height(8).FillWidth().Justify(ui.Center).AlignItems(ui.Center).

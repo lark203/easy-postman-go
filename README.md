@@ -38,7 +38,7 @@
 - 响应体（JSON 高亮、一键格式化）、响应头、测试结果、网络日志、**时间线**（DNS / TCP / TLS / 首包，`httptrace`）
 - 历史记录落盘（`history.json`）：筛选、重放、删除、清空、上限设置；成功 / 失败 / SSE / WS 全链路留痕
 - 持久化 Cookie Jar（`cookies.json`）+ 可编辑 Cookie 管理器
-- 底部控制台采用直角浮层面板样式（Surface 底色、顶部留白、拖拽抓手），可拖动上边缘**调整高度**，显示请求日志与脚本 `console` 输出
+- 底部控制台采用直角平面面板样式（Surface 底色、拖拽抓手），可拖动上边缘**调整高度**，显示请求日志与脚本 `console` 输出
 - 右侧功能栏：代码片段（一键插入后置脚本）、请求概览、请求变量
 
 **脚本与测试**
@@ -243,6 +243,12 @@ go test ./...          # 全部包：界面几何断言（ui.Tester）、本地 
 ```
 
 界面测试用 MyGo 的 `ui.Tester` 在无窗口环境下渲染并断言：标签栏基线、控制台可拖拽、表格末列不被裁切、变量区间计算等。涉及像素级对齐的问题，用「窗口自截图 + 像素探针」核对，而不是靠肉眼。
+
+README 主截图由 `ui.Tester` 离线渲染，可以用下面的命令重新生成：
+
+```bash
+EASYPOSTMAN_UPDATE_SCREENSHOT=1 go test ./internal/view -run TestGenerateReadmeScreenshot -count=1
+```
 
 ### 发布
 
