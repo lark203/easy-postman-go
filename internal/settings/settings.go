@@ -32,6 +32,18 @@ type Data struct {
 	EditorSize *float32 `json:"editorSize,omitempty"`
 	// RestoreTabs 控制启动时是否恢复上次打开的标签（nil 视为开启）。
 	RestoreTabs *bool `json:"restoreTabs,omitempty"`
+
+	// 全局请求设置：单个标签未单独配置时使用（nil 保持默认值）。
+	ReqFollowRedirects *bool   `json:"reqFollowRedirects,omitempty"`
+	ReqVerifyTLS       *bool   `json:"reqVerifyTLS,omitempty"`
+	ReqTimeoutSec      *int    `json:"reqTimeoutSec,omitempty"`
+	ReqProxy           *string `json:"reqProxy,omitempty"`
+
+	// Shortcuts 用户自定义快捷键：动作 id → 键位字符串（没写的用默认，空串表示禁用）。
+	Shortcuts map[string]string `json:"shortcuts,omitempty"`
+
+	// IgnoredVersion 用户选择忽略的更新版本号。
+	IgnoredVersion *string `json:"ignoredVersion,omitempty"`
 }
 
 // Store 读写单个工作区的 settings.json。

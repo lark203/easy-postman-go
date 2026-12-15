@@ -100,6 +100,8 @@ type OpenTab struct {
 	VerifyTLS       bool
 	TimeoutSec      string
 	Proxy           string
+	// reqCustom 为 true 时使用本标签自己的上述请求设置；false（默认）跟随设置中的全局请求设置。
+	reqCustom bool
 
 	// 响应
 	Sending bool

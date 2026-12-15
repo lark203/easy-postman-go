@@ -5,11 +5,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"easy-postman-go/internal/appmeta"
 	"easy-postman-go/internal/model"
 )
 
 // View 是 mygo 的视图函数：每帧根据 App 状态重建整个窗口。
 func (a *App) View(c *ui.Context) {
+	a.handleShortcuts(c)
 	a.applyUIFont(c)
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
@@ -183,7 +185,7 @@ func (a *App) statusBar(c *ui.Context) {
 		}
 		ui.Spacer(c)
 
-		ui.Text(c, "v0.1.0-go").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, "v"+appmeta.BuildVersion()).FontSize(11).TextColor(t.TextMuted)
 		if sizedIconButton(c, themeIcon, themeLabel, 24, 14).Clicked() {
 			a.toggleTheme()
 		}

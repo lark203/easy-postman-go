@@ -13,12 +13,21 @@ import (
 // tabsFileName 是工作区运行时目录里的标签页快照文件名。
 const tabsFileName = "tabs.json"
 
+// tabReqCustom 是标签单独覆盖的请求设置（缺省时跟随全局）。
+type tabReqCustom struct {
+	FollowRedirects bool   `json:"followRedirects"`
+	VerifyTLS       bool   `json:"verifyTLS"`
+	TimeoutSec      string `json:"timeoutSec"`
+	Proxy           string `json:"proxy,omitempty"`
+}
+
 // tabSnapshot 是单个标签的持久化快照：完整请求（当前编辑值，含未保存草稿）+ 页签状态。
 type tabSnapshot struct {
 	Req       *model.Request `json:"req"`
 	Tab       int            `json:"tab,omitempty"`
 	ScriptTab int            `json:"scriptTab,omitempty"`
 	RespTab   int            `json:"respTab,omitempty"`
+	ReqCustom *tabReqCustom  `json:"reqCustom,omitempty"`
 }
 
 // tabsFile 是 tabs.json 的结构：激活位置 + 按显示顺序排列的标签。
@@ -41,9 +50,16 @@ func (a *App) snapshotTabs() tabsFile {
 		if t == nil || t.Req == nil {
 			continue
 		}
-		f.Tabs = append(f.Tabs, tabSnapshot{
+		snap := tabSnapshot{
 			Req: t.modelRequest(), Tab: t.Tab, ScriptTab: t.ScriptTab, RespTab: t.RespTab,
-		})
+		}
+		if t.reqCustom {
+			snap.ReqCustom = &tabReqCustom{
+				FollowRedirects: t.FollowRedirects, VerifyTLS: t.VerifyTLS,
+				TimeoutSec: t.TimeoutSec, Proxy: t.Proxy,
+			}
+		}
+		f.Tabs = append(f.Tabs, snap)
 	}
 	return f
 }
@@ -114,6 +130,13 @@ func (a *App) restoreTabsFromDisk() bool {
 		t.Tab = clampInt(snap.Tab, 0, len(reqTabs)-1)
 		t.ScriptTab = clampInt(snap.ScriptTab, 0, 1)
 		t.RespTab = clampInt(snap.RespTab, 0, 4)
+		if snap.ReqCustom != nil {
+			t.reqCustom = true
+			t.FollowRedirects = snap.ReqCustom.FollowRedirects
+			t.VerifyTLS = snap.ReqCustom.VerifyTLS
+			t.TimeoutSec = snap.ReqCustom.TimeoutSec
+			t.Proxy = snap.ReqCustom.Proxy
+		}
 		if tree := a.ws.FindRequest(snap.Req.ID); tree != nil {
 			// 草稿与树内版本比较：已保存快照按同一套归一化规则（如 BodyLang 默认 JSON）
 			// 从树数据生成，草稿有改动时仍保留未保存圆点，未改动的不误标脏。

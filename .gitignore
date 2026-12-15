@@ -17,3 +17,6 @@ mygo_windows_*.syso
 testdata/demo-workspace/history.json
 testdata/demo-workspace/cookies.json
 testdata/demo-workspace/globals.json
+
+# 更新签名私钥目录（绝不提交）
+/.release-keys/

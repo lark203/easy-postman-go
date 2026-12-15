@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -443,7 +444,7 @@ func (a *App) scriptPane(c *ui.Context, tab *OpenTab) {
 func (a *App) settingsPane(c *ui.Context, tab *OpenTab) {
 	t := c.Theme()
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Gap(10).Children(func() {
+		ui.Column(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
 			sectionTitle(c, "请求设置")
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "协议").FontSize(12).Width(90)
@@ -451,32 +452,98 @@ func (a *App) settingsPane(c *ui.Context, tab *OpenTab) {
 					a.dirty = true
 				}
 			})
-			ui.Checkbox(c, &tab.FollowRedirects, "跟随重定向")
-			ui.Checkbox(c, &tab.VerifyTLS, "校验 TLS 证书")
+			useGlobal := !tab.reqCustom
+			if ui.Checkbox(c, &useGlobal, "使用全局请求设置").Changed() {
+				tab.reqCustom = !useGlobal
+				if tab.reqCustom {
+					// 从当前生效的全局值起步，避免用旧默认值覆盖。
+					tab.FollowRedirects = a.reqFollowRedirects
+					tab.VerifyTLS = a.reqVerifyTLS
+					sec := a.reqTimeoutSec
+					if sec <= 0 {
+						sec = 30
+					}
+					tab.TimeoutSec = strconv.Itoa(sec)
+					tab.Proxy = a.reqProxy
+				}
+				a.dirty = true
+			}
+			follow, verify, timeoutSec, proxy := a.effectiveRequestSettings(tab)
+			if !tab.reqCustom {
+				ui.Text(c, fmt.Sprintf("当前跟随全局：跟随重定向 %s · 校验 TLS %s · 超时 %d 秒 · 代理 %s",
+					boolText(follow), boolText(verify), timeoutSec, proxyText(proxy))).
+					FontSize(10).TextColor(t.TextMuted)
+			}
+			// 跟随全局时展示生效值（只读），单独配置时直接绑定标签字段。
+			f, v := follow, verify
+			ts, px := strconv.Itoa(timeoutSec), proxy
+			fPtr, vPtr, tsPtr, pxPtr := &f, &v, &ts, &px
+			if tab.reqCustom {
+				fPtr, vPtr, tsPtr, pxPtr = &tab.FollowRedirects, &tab.VerifyTLS, &tab.TimeoutSec, &tab.Proxy
+			}
+			disabled := !tab.reqCustom
+			if ui.Checkbox(c, fPtr, "跟随重定向").Disabled(disabled).Changed() {
+				a.dirty = true
+			}
+			if ui.Checkbox(c, vPtr, "校验 TLS 证书").Disabled(disabled).Changed() {
+				a.dirty = true
+			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "超时（秒）").FontSize(12).Width(90)
-				ui.TextInput(c, &tab.TimeoutSec).Width(90).FontSize(12)
+				ui.TextInput(c, tsPtr).Width(90).FontSize(12).Disabled(disabled)
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "代理").FontSize(12).Width(90)
-				ui.TextInput(c, &tab.Proxy).FontSize(12).Grow(1).Placeholder("http://127.0.0.1:7890")
+				ui.TextInput(c, pxPtr).FontSize(12).Grow(1).
+					Placeholder("http://127.0.0.1:7890").Disabled(disabled)
 			})
-			ui.Text(c, "这些设置只影响本次请求，不写入工作区").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, "这些设置只影响本次请求，不写入工作区；取消勾选「使用全局请求设置」后可单独覆盖。").
+				FontSize(11).TextColor(t.TextMuted)
 		})
 	})
 }
 
-// optionsFor 把标签里的请求设置翻成执行选项。
-func (a *App) optionsFor(tab *OpenTab) httpx.Options {
-	sec := 30
-	if v, err := fmt.Sscanf(tab.TimeoutSec, "%d", &sec); err != nil || v != 1 {
+// parseTimeoutSec 解析超时秒数；非法或非正数时回退 fallback（默认 30）。
+func parseTimeoutSec(s string, fallback int) int {
+	var n int
+	if _, err := fmt.Sscanf(strings.TrimSpace(s), "%d", &n); err == nil && n > 0 {
+		return n
+	}
+	if fallback <= 0 {
+		fallback = 30
+	}
+	return fallback
+}
+
+// effectiveRequestSettings 返回标签实际生效的请求设置：
+// 标签未单独配置（reqCustom=false）时使用设置中的全局请求设置。
+func (a *App) effectiveRequestSettings(tab *OpenTab) (followRedirect, verifyTLS bool, timeoutSec int, proxy string) {
+	if tab != nil && tab.reqCustom {
+		return tab.FollowRedirects, tab.VerifyTLS, parseTimeoutSec(tab.TimeoutSec, a.reqTimeoutSec), strings.TrimSpace(tab.Proxy)
+	}
+	sec := a.reqTimeoutSec
+	if sec <= 0 {
 		sec = 30
 	}
+	return a.reqFollowRedirects, a.reqVerifyTLS, sec, strings.TrimSpace(a.reqProxy)
+}
+
+func proxyText(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return "无"
+	}
+	return p
+}
+
+// optionsFor 把标签（或全局）请求设置翻成执行选项。
+func (a *App) optionsFor(tab *OpenTab) httpx.Options {
+	follow, verify, sec, proxy := a.effectiveRequestSettings(tab)
 	opt := httpx.Options{
 		Timeout:         time.Duration(sec) * time.Second,
-		Insecure:        !tab.VerifyTLS,
-		FollowRedirects: tab.FollowRedirects,
-		Proxy:           strings.TrimSpace(tab.Proxy),
+		Insecure:        !verify,
+		FollowRedirects: follow,
+		Proxy:           proxy,
 	}
 	// 用持久化 Jar 替换默认的内存会话：Set-Cookie 自动写盘，下次请求自动带上。
 	// 注意不要把 typed nil 赋给接口（会成为非 nil 接口，调用时 panic）。

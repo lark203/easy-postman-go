@@ -114,6 +114,7 @@ func (a *App) infoPanel(c *ui.Context) {
 		ui.Text(c, "先打开一个请求").FontSize(11).TextColor(t.TextMuted).Padding(10)
 		return
 	}
+	follow, verify, timeoutSec, proxy := a.effectiveRequestSettings(tab)
 	rows := [][2]string{
 		{"方法", tab.Method},
 		{"协议", tab.Protocol},
@@ -121,8 +122,10 @@ func (a *App) infoPanel(c *ui.Context) {
 		{"请求头", fmt.Sprintf("%d 条", len(tab.Headers))},
 		{"查询参数", fmt.Sprintf("%d 条", len(tab.Params))},
 		{"请求体", fmt.Sprintf("%d 字节", len(tab.bodyText()))},
-		{"超时", tab.TimeoutSec + " 秒"},
-		{"跟随重定向", boolText(tab.FollowRedirects)},
+		{"超时", fmt.Sprintf("%d 秒", timeoutSec)},
+		{"跟随重定向", boolText(follow)},
+		{"校验 TLS", boolText(verify)},
+		{"代理", proxyText(proxy)},
 	}
 	ui.Column(c).Fill().Gap(8).Padding(10).Children(func() {
 		for _, r := range rows {

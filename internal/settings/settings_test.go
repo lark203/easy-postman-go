@@ -65,3 +65,41 @@ func TestOpenCorruptReturnsEmpty(t *testing.T) {
 		t.Error("损坏时应回退空设置")
 	}
 }
+
+func TestRequestSettingsAndShortcutsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	follow, verify := false, true
+	timeout := 45
+	proxy := "http://127.0.0.1:7890"
+	ignored := "0.2.0"
+	want := Data{
+		ReqFollowRedirects: &follow, ReqVerifyTLS: &verify,
+		ReqTimeoutSec: &timeout, ReqProxy: &proxy,
+		Shortcuts:      map[string]string{"tab.save": "cmd+alt+s"},
+		IgnoredVersion: &ignored,
+	}
+	if err := s.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s2.Get()
+	if got.ReqFollowRedirects == nil || *got.ReqFollowRedirects ||
+		got.ReqVerifyTLS == nil || !*got.ReqVerifyTLS ||
+		got.ReqTimeoutSec == nil || *got.ReqTimeoutSec != 45 ||
+		got.ReqProxy == nil || *got.ReqProxy != proxy {
+		t.Fatalf("全局请求设置往返不一致: %+v", got)
+	}
+	if got.Shortcuts["tab.save"] != "cmd+alt+s" {
+		t.Errorf("快捷键未持久化: %+v", got.Shortcuts)
+	}
+	if got.IgnoredVersion == nil || *got.IgnoredVersion != "0.2.0" {
+		t.Errorf("忽略版本未持久化: %+v", got.IgnoredVersion)
+	}
+}

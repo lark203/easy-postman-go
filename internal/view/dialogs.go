@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"easy-postman-go/internal/appmeta"
 	"easy-postman-go/internal/history"
 )
 
@@ -23,6 +24,11 @@ type settingsDraft struct {
 	editorSize string
 	// 启动时是否恢复上次打开的标签（默认开）。
 	restoreTabs bool
+	// 全局请求设置草稿（标签未单独配置时使用）。
+	reqFollowRedirects bool
+	reqVerifyTLS       bool
+	reqTimeoutSec      string
+	reqProxy           string
 }
 
 // settingsDialog 参照原版：左侧分类导航 + 右侧分组设置 + 底部「取消 / 应用 / 保存」。
@@ -48,10 +54,16 @@ func (a *App) settingsDialog(c *ui.Context) {
 		if editorSize <= 0 {
 			editorSize = 13
 		}
+		reqTimeout := a.reqTimeoutSec
+		if reqTimeout <= 0 {
+			reqTimeout = 30
+		}
 		a.draft = settingsDraft{
 			dark: a.darkMode, railLabels: a.railLabels, layoutSide: a.layoutSide,
 			historyCap: capOpt, uiFont: uiFont, editorFont: editorFont,
 			editorSize: strconv.Itoa(int(editorSize)), restoreTabs: a.restoreTabs,
+			reqFollowRedirects: a.reqFollowRedirects, reqVerifyTLS: a.reqVerifyTLS,
+			reqTimeoutSec: strconv.Itoa(reqTimeout), reqProxy: a.reqProxy,
 		}
 		a.settingsDraftInited = true
 	}
@@ -153,6 +165,10 @@ func (a *App) settingsNav(c *ui.Context) {
 						}
 						if row.Clicked() {
 							a.settingsSection = item
+							a.shortcutCapture = ""
+							if item == "版本信息" {
+								a.checkForUpdates(false)
+							}
 						}
 					}
 				}
@@ -172,23 +188,26 @@ func (a *App) settingsBody(c *ui.Context) {
 			switch a.settingsSection {
 			case "请求设置":
 				ui.Text(c, "请求设置").FontSize(13).Bold()
-				ui.Text(c, "跟随重定向、校验 TLS、超时与代理都在「请求设置」页签里按请求配置。").
+				ui.Text(c, "全局生效：单个请求标签没有单独设置（默认跟随全局）时使用这里的配置。").
 					FontSize(11).TextColor(t.TextMuted)
-			case "快捷键":
-				ui.Text(c, "快捷键").FontSize(13).Bold()
-				ui.Column(c).Gap(8).Children(func() {
-					for _, kv := range [][2]string{
-						{"重命名", "回车或点击别处提交"},
-						{"关闭标签", "鼠标中键 / 标签上的 ×"},
-						{"调整控制台高度", "拖动控制台上边缘"},
-					} {
-						kv := kv
-						ui.Row(c).Gap(12).Children(func() {
-							ui.Text(c, kv[0]).FontSize(11).Width(140).TextColor(t.TextMuted)
-							ui.Text(c, kv[1]).FontSize(11)
-						})
-					}
+				ui.Column(c).Gap(12).Children(func() {
+					ui.Checkbox(c, &a.draft.reqFollowRedirects, "跟随重定向")
+					ui.Checkbox(c, &a.draft.reqVerifyTLS, "校验 TLS 证书")
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "超时（秒）").FontSize(12).Width(160)
+						ui.TextInput(c.Key("set-req-timeout"), &a.draft.reqTimeoutSec).
+							Width(120).FontSize(12).Label("全局请求超时")
+					})
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "代理").FontSize(12).Width(160)
+						ui.TextInput(c.Key("set-req-proxy"), &a.draft.reqProxy).
+							FontSize(12).Grow(1).Placeholder("http://127.0.0.1:7890")
+					})
+					ui.Text(c, "在请求标签的「设置」页签里，取消勾选「使用全局请求设置」后可为单个请求单独覆盖；超过 600 秒按 600 秒处理。").
+						FontSize(10).TextColor(t.TextMuted)
 				})
+			case "快捷键":
+				a.shortcutSettingsSection(c)
 			case "工作区":
 				ui.Text(c, "工作区").FontSize(13).Bold()
 				ui.Column(c).Gap(8).Children(func() {
@@ -234,17 +253,26 @@ func (a *App) settingsBody(c *ui.Context) {
 			case "版本信息":
 				ui.Text(c, "版本信息").FontSize(13).Bold()
 				ui.Column(c).Gap(10).Children(func() {
-					for _, kv := range [][2]string{
-						{"版本", "0.1.0-go"},
+					rows := [][2]string{
+						{"版本", appmeta.BuildVersion()},
+						{"作者", appmeta.Author},
+						{"邮箱", appmeta.Email},
+						{"项目地址", appmeta.GitHub},
+						{"原版项目", appmeta.OriginalProject},
+						{"赞助支持", appmeta.Sponsor},
+						{"开源协议", appmeta.License},
 						{"运行时", "Go + mygo 原生界面"},
 						{"工作区格式", "与原版 EasyPostman 1:1 兼容"},
-					} {
+					}
+					for _, kv := range rows {
 						kv := kv
 						ui.Column(c).Gap(2).Children(func() {
 							ui.Text(c, kv[0]).FontSize(10).TextColor(t.TextMuted)
-							ui.Text(c, kv[1]).FontSize(12).SingleLine()
+							ui.Text(c, kv[1]).FontSize(12).Selectable().SingleLine()
 						})
 					}
+					ui.Divider(c)
+					a.updateSection(c)
 				})
 			default:
 				ui.Text(c, "通用设置").FontSize(13).Bold().Label("分区标题")
@@ -374,6 +402,10 @@ func (a *App) applySettingsDraft() {
 	}
 	a.editorSize = parseEditorSize(a.draft.editorSize)
 	a.restoreTabs = a.draft.restoreTabs
+	a.reqFollowRedirects = a.draft.reqFollowRedirects
+	a.reqVerifyTLS = a.draft.reqVerifyTLS
+	a.reqTimeoutSec = clampInt(parseTimeoutSec(a.draft.reqTimeoutSec, 30), 1, 600)
+	a.reqProxy = strings.TrimSpace(a.draft.reqProxy)
 	a.invalidateEditorStates()
 	a.saveSettings()
 }

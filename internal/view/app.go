@@ -21,6 +21,7 @@ import (
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
 	"easy-postman-go/internal/settings"
+	"easy-postman-go/internal/shortcut"
 	"easy-postman-go/internal/workspace"
 	"easy-postman-go/internal/workspaces"
 )
@@ -180,6 +181,30 @@ type App struct {
 	editorFont string
 	editorSize float32
 
+	// 全局请求设置：标签未单独配置（reqCustom=false）时使用。
+	reqFollowRedirects bool
+	reqVerifyTLS       bool
+	reqTimeoutSec      int
+	reqProxy           string
+
+	// 自定义快捷键：overrides 是持久化的用户覆盖（动作 id → 键位串），
+	// shortcuts 是解析后的运行时绑定；shortcutCapture 非空表示正在设置页录制键位。
+	shortcutOverrides map[string]string
+	shortcuts         map[string]shortcut.Binding
+	shortcutCapture   string
+	shortcutMsg       string
+
+	// 软件更新（mygo.Updater：GitHub Release + ed25519 签名校验）。
+	updateChecking   bool
+	updateDisabled   bool
+	updateChecked    bool
+	availableUpdate  *mygo.Update
+	updateErr        string
+	updateInstalling bool
+	updateProgress   float64
+	lastUpdateCheck  time.Time
+	updateIgnored    string
+
 	// 文档页（接口描述）：0 分屏 / 1 编辑 / 2 预览；mdOpts 供 Markdown 渲染复用。
 	docMode int
 	docPct  float32
@@ -282,6 +307,17 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.restoreTabs = true
 	a.docPct = 50
 	a.docMode = 0
+	// 全局请求设置默认值：跟随重定向、校验 TLS、超时 30 秒、无代理。
+	a.reqFollowRedirects = true
+	a.reqVerifyTLS = true
+	a.reqTimeoutSec = 30
+	a.reqProxy = ""
+	// 快捷键先回到默认绑定，随后由该工作区 settings.json 的覆盖项合并。
+	a.shortcutOverrides = nil
+	a.shortcutCapture = ""
+	a.shortcutMsg = ""
+	a.rebuildShortcuts()
+	a.updateIgnored = ""
 
 	// 历史文件是可选数据：缺失不报错，损坏回退空列表并给出提示。
 	hs, err := history.Open(ws.Dir, history.DefaultCap)
@@ -620,6 +656,25 @@ func (a *App) applySettingsData(d settings.Data) {
 	if d.RestoreTabs != nil {
 		a.restoreTabs = *d.RestoreTabs
 	}
+	if d.ReqFollowRedirects != nil {
+		a.reqFollowRedirects = *d.ReqFollowRedirects
+	}
+	if d.ReqVerifyTLS != nil {
+		a.reqVerifyTLS = *d.ReqVerifyTLS
+	}
+	if d.ReqTimeoutSec != nil {
+		a.reqTimeoutSec = clampInt(*d.ReqTimeoutSec, 1, 600)
+	}
+	if d.ReqProxy != nil {
+		a.reqProxy = strings.TrimSpace(*d.ReqProxy)
+	}
+	if len(d.Shortcuts) > 0 {
+		a.shortcutOverrides = cloneStringMap(d.Shortcuts)
+	}
+	a.rebuildShortcuts()
+	if d.IgnoredVersion != nil {
+		a.updateIgnored = *d.IgnoredVersion
+	}
 	a.rememberLayoutSizes()
 }
 
@@ -640,6 +695,18 @@ func (a *App) invalidateEditorStates() {
 	for _, t := range a.tabs {
 		t.DocState, t.BodyState, t.PreState, t.PostState, t.RespState = nil, nil, nil, nil, nil
 	}
+}
+
+// cloneStringMap 复制字符串映射，空映射返回 nil（JSON omitempty）。
+func cloneStringMap(m map[string]string) map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
 
 func clampF(v, lo, hi float32) float32 {
@@ -697,11 +764,18 @@ func (a *App) saveSettings() {
 	ch, es, sw, rp := a.consoleH, a.envSplit, a.sideW, a.reqPercent
 	uiFont, editorFont, editorSize := a.uiFont, a.editorFont, a.editorSize
 	restoreTabs := a.restoreTabs
+	rf, rv, rt, rproxy := a.reqFollowRedirects, a.reqVerifyTLS, a.reqTimeoutSec, a.reqProxy
 	d := settings.Data{
 		Dark: &dark, RailLabels: &rail, LayoutSide: &side, ConsoleOpen: &console,
 		ConsoleH: &ch, EnvSplit: &es, SideW: &sw, ReqPercent: &rp,
 		UIFont: &uiFont, EditorFont: &editorFont, EditorSize: &editorSize,
-		RestoreTabs: &restoreTabs,
+		RestoreTabs:        &restoreTabs,
+		ReqFollowRedirects: &rf, ReqVerifyTLS: &rv, ReqTimeoutSec: &rt, ReqProxy: &rproxy,
+		Shortcuts: cloneStringMap(a.shortcutOverrides),
+	}
+	if a.updateIgnored != "" {
+		ignored := a.updateIgnored
+		d.IgnoredVersion = &ignored
 	}
 	if err := a.settingsStore.Save(d); err != nil {
 		a.aboutMsg = "设置保存失败：" + err.Error()

@@ -1,0 +1,104 @@
+# 三平台自动发版：GitHub 同时充当代码镜像与更新源。
+#
+# 触发：推送形如 v0.1.0 的 tag（tag 必须等于 mygo.json 的 "v" + version）。
+# 产物：三平台安装包/归档 + update-<target>.json（ed25519 签名清单），上传到 draft release。
+# 发布：三平台完成后人工把 draft 转正式：gh release edit v0.1.0 --draft=false --latest
+#
+# 所需 Secret：MYGO_UPDATER_PRIVATE_KEY = .release-keys/mygo-update.key 的完整内容（base64 单行）。
+# 对应公钥已固化在 mygo.json 的 updates.publicKey 中。
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  prepare:
+    name: Prepare draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag matches mygo.json version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="$(python3 -c 'import json;print(json.load(open("mygo.json",encoding="utf-8-sig"))["version"])')"
+          echo "tag=${tag} mygo.json version=${version}"
+          if [ "${tag}" != "v${version}" ]; then
+            echo "::error::tag ${tag} 与 mygo.json 的 version ${version} 不匹配（期望 v${version}）。请先改 mygo.json 并提交，再打 tag。"
+            exit 1
+          fi
+
+      - name: Create draft release if absent
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "release ${tag} 已存在，复用（重跑时资产会被覆盖）"
+          else
+            gh release create "${tag}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --draft \
+              --title "${tag}" \
+              --generate-notes \
+              --latest=false
+          fi
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: '0'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows/amd64
+          - os: macos-latest
+            platform: darwin/universal
+          - os: ubuntu-latest
+            platform: linux/amd64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check update signing key
+        shell: bash
+        env:
+          KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ -z "${KEY}" ]; then
+            echo "::error::缺少 MYGO_UPDATER_PRIVATE_KEY secret。没有签名私钥时 mygo 不会产出 update-*.json，客户端无法更新。"
+            exit 1
+          fi
+
+      - name: Build and upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform ${{ matrix.platform }} -upload
