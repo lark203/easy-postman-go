@@ -111,7 +111,8 @@ func (a *App) settingsNav(c *ui.Context) {
 		title string
 		items []string
 	}{
-		{"外观", []string{"通用设置", "导航与布局"}},
+		// 原「导航与布局」分区与通用设置内容重复，已合并进通用设置。
+		{"外观", []string{"通用设置"}},
 		{"请求", []string{"请求设置", "快捷键"}},
 		{"数据", []string{"工作区", "历史记录"}},
 		{"关于", []string{"版本信息"}},
@@ -169,21 +170,6 @@ func (a *App) settingsBody(c *ui.Context) {
 		ui.Column(c).Justify(ui.Start).AlignItems(ui.Stretch).Gap(18).
 			Label("设置内容").Children(func() {
 			switch a.settingsSection {
-			case "导航与布局":
-				ui.Text(c, "导航与布局").FontSize(13).Bold()
-				ui.Column(c).Gap(12).Children(func() {
-					ui.Checkbox(c, &a.draft.railLabels, "显示左侧导航文字")
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "请求/响应排列").FontSize(12).Width(160)
-						layout := "上下"
-						if a.draft.layoutSide {
-							layout = "左右"
-						}
-						if ui.Select(c.Key("set-layout"), &layout, []string{"上下", "左右"}).Width(240).Changed() {
-							a.draft.layoutSide = layout == "左右"
-						}
-					})
-				})
 			case "请求设置":
 				ui.Text(c, "请求设置").FontSize(13).Bold()
 				ui.Text(c, "跟随重定向、校验 TLS、超时与代理都在「请求设置」页签里按请求配置。").

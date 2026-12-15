@@ -3,6 +3,7 @@ package view
 import (
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/workspace"
@@ -285,6 +286,33 @@ func (a *App) switchWorkspace(w workspaces.Workspace) {
 	}
 	a.loadWorkspace(ws)
 	a.wsSel = w.ID
-	a.page = PageWorkspaces
+	// 主题按工作区隔离：新工作区没有设置过主题时默认亮色，不沿用上一个工作区的主题。
+	if !a.themeSaved {
+		a.darkMode = false
+	}
+	if a.win != nil {
+		if a.darkMode {
+			mygo.Theme.SetSource(mygo.ThemeDark)
+		} else {
+			mygo.Theme.SetSource(mygo.ThemeLight)
+		}
+		a.darkMode = mygo.Theme.IsDark()
+	}
 	a.aboutMsg = "已切换到工作区「" + w.Name + "」"
+}
+
+// switchWorkspaceByName 供标题栏下拉按工作区名称快速切换。
+func (a *App) switchWorkspaceByName(name string) {
+	if a.wsreg == nil {
+		return
+	}
+	if cur := a.wsreg.Current(); cur.Name == name {
+		return
+	}
+	for _, w := range a.wsreg.List() {
+		if w.Name == name {
+			a.switchWorkspace(w)
+			return
+		}
+	}
 }

@@ -89,14 +89,21 @@ func (a *App) syncTabsPersist() {
 
 // restoreTabsFromDisk 按 tabs.json 重建上次打开的标签（含未保存草稿与页签状态）。
 // 返回 false 表示没有可用快照（由调用方回退到「打开第一个请求」）。
+// 快照合法但标签为空（上次关闭了所有标签）时返回 true 且不打开任何标签。
 func (a *App) restoreTabsFromDisk() bool {
 	buf, err := os.ReadFile(a.tabsPath)
 	if err != nil || len(buf) == 0 {
 		return false
 	}
 	var f tabsFile
-	if err := json.Unmarshal(buf, &f); err != nil || len(f.Tabs) == 0 {
+	if err := json.Unmarshal(buf, &f); err != nil {
 		return false
+	}
+	if len(f.Tabs) == 0 {
+		a.tabs = nil
+		a.active = 0
+		a.tabsSavedJSON = a.tabsSnapshotJSON()
+		return true
 	}
 	tabs := make([]*OpenTab, 0, len(f.Tabs))
 	for _, snap := range f.Tabs {

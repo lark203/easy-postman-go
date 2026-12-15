@@ -2,6 +2,7 @@ package view
 
 import (
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/history"
+	"easy-postman-go/internal/httpx"
 	"easy-postman-go/internal/model"
 )
 
@@ -55,7 +57,46 @@ func (a *App) replayHistory(e history.Entry) {
 	}
 	a.tabs = append(a.tabs, newTab(r))
 	a.active = len(a.tabs) - 1
+	// 历史里保存了响应（状态 / 响应头 / 响应体 / 耗时）：重放时一并回填，
+	// 直接能看到上次的响应，而不只是请求。旧记录没有 Response 时保持「尚未发送」。
+	if e.Response != nil {
+		rec := e.Response
+		hdr := make(http.Header, len(rec.Headers))
+		for k, vs := range rec.Headers {
+			for _, v := range vs {
+				hdr.Add(k, v)
+			}
+		}
+		ct := rec.ContentType
+		if ct == "" {
+			ct = hdr.Get("Content-Type")
+		}
+		tab := a.Cur()
+		tab.Resp = &httpx.Result{
+			Status:   rec.Status,
+			Headers:  hdr,
+			Body:     []byte(rec.Body),
+			Duration: time.Duration(e.DurationMs) * time.Millisecond,
+		}
+		tab.RespLang = respLangForContentType(ct)
+		tab.invalidateResponseEditor()
+	}
 	a.page = PageCollections
+}
+
+// respLangForContentType 按响应 Content-Type 推断展示语言（JSON / HTML / XML / Text）。
+func respLangForContentType(ct string) string {
+	l := strings.ToLower(ct)
+	switch {
+	case strings.Contains(l, "json"):
+		return "JSON"
+	case strings.Contains(l, "html"):
+		return "HTML"
+	case strings.Contains(l, "xml"):
+		return "XML"
+	default:
+		return "Text"
+	}
 }
 
 // askHistoryConfirm 打开删除 / 清空的二次确认。

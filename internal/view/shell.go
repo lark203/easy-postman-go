@@ -2,7 +2,6 @@ package view
 
 import (
 	"fmt"
-	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
 
@@ -98,10 +97,6 @@ func (a *App) rail(c *ui.Context) {
 func (a *App) titleBar(c *ui.Context) {
 	t := c.Theme()
 	bar := c.TitleBar()
-	wsName := a.wsName
-	if wsName == "" {
-		wsName = filepath.Base(a.ws.Dir)
-	}
 	// 标题栏固定 34：原生标题栏高度（40+）在隐藏式标题栏下显得偏高。
 	const h float32 = 34
 	ui.Row(c).Height(h).Padding(0, bar.Right+12, 0, bar.Left+12).
@@ -115,13 +110,46 @@ func (a *App) titleBar(c *ui.Context) {
 		ui.Spacer(c)
 
 		// 标题栏里的下拉不加边框：与标题栏同底，靠悬停与箭头表达可点。
-		ui.Select(c, &wsName, []string{wsName}).Width(150).
-			BorderWidth(0).Background(ui.RGBA(0, 0, 0, 0))
+		// 展示工作区名称（不是目录名）；多工作区时下拉可直接切换。
+		wsChoice := a.currentWorkspaceName()
+		if ui.Select(c, &wsChoice, a.workspaceSwitchOptions()).
+			Label("工作区切换").Width(150).
+			BorderWidth(0).Background(ui.RGBA(0, 0, 0, 0)).Changed() {
+			a.switchWorkspaceByName(wsChoice)
+		}
 		if ui.Select(c, &a.envName, a.envNames).Width(130).
 			BorderWidth(0).Background(ui.RGBA(0, 0, 0, 0)).Changed() {
 			a.applyEnvironment()
 		}
 	})
+}
+
+// currentWorkspaceName 返回标题栏展示的工作区名称：多工作区取注册表名称，
+// 单工作区模式用本地工作区名称（不展示目录名）。
+func (a *App) currentWorkspaceName() string {
+	if a.wsreg != nil {
+		return a.wsreg.Current().Name
+	}
+	if a.wsName != "" {
+		return a.wsName
+	}
+	return "本地工作区"
+}
+
+// workspaceSwitchOptions 返回标题栏工作区下拉的候选项（去重，当前工作区在前）。
+func (a *App) workspaceSwitchOptions() []string {
+	cur := a.currentWorkspaceName()
+	out := []string{cur}
+	seen := map[string]bool{cur: true}
+	if a.wsreg != nil {
+		for _, w := range a.wsreg.List() {
+			if !seen[w.Name] {
+				seen[w.Name] = true
+				out = append(out, w.Name)
+			}
+		}
+	}
+	return out
 }
 
 // statusBar：左侧两个开关（导航文字 / 控制台），右侧版本号与主题、设置、布局、Cookie。

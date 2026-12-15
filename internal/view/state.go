@@ -32,10 +32,10 @@ var pageNav = []struct {
 }{
 	{PageCollections, "集合", iconGrid},
 	{PageEnvironments, "环境", iconGlobe},
+	{PageWorkspaces, "工作区", iconFolder},
 	{PageFunctional, "功能测试", iconFlask},
 	{PagePerformance, "性能测试", iconGauge},
 	{PageHistory, "历史", iconClock},
-	{PageWorkspaces, "工作区", iconFolder},
 }
 
 // TestResult 是一条断言结果。

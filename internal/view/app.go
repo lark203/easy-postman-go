@@ -258,6 +258,22 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.tabMenuOpen = false
 	a.historyQuery, a.historyMethod, a.historyStatus = "", "全部方法", "全部状态"
 
+	// 界面偏好按工作区隔离：先回到默认值，再由该工作区的 settings.json 覆盖，
+	// 避免切换后把上一个工作区的主题 / 布局 / 字体带过来。
+	a.darkMode = false
+	a.themeSaved = false
+	a.railLabels = true
+	a.layoutSide = false
+	a.consoleOpen = false
+	a.consoleH = 170
+	a.envSplit = 280
+	a.sideW = 200
+	a.reqPercent = 50
+	a.uiFont = ""
+	a.editorFont = ""
+	a.editorSize = 0
+	a.restoreTabs = true
+
 	// 历史文件是可选数据：缺失不报错，损坏回退空列表并给出提示。
 	hs, err := history.Open(ws.Dir, history.DefaultCap)
 	if err != nil {
@@ -330,6 +346,8 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 			a.OpenRequest(first)
 		}
 	}
+	// 选中集合跟随当前激活标签所在的集合（而不是永远停在第一个集合）。
+	a.syncSelectedGroupToActive()
 }
 
 // Attach 绑定窗口，供异步任务回写状态。
@@ -349,12 +367,43 @@ func (a *App) OpenRequest(r *model.Request) {
 		if t.Req != nil && t.Req.ID == r.ID {
 			a.active = i
 			a.page = PageCollections
+			a.syncSelectedGroupToActive()
 			return
 		}
 	}
 	a.tabs = append(a.tabs, newTab(r))
 	a.active = len(a.tabs) - 1
 	a.page = PageCollections
+	a.syncSelectedGroupToActive()
+}
+
+// findParentGroup 找到请求直接所属的集合节点。
+func findParentGroup(nodes []*model.Node, reqID string) *model.Node {
+	for _, n := range nodes {
+		if n == nil || !n.IsGroup() {
+			continue
+		}
+		for _, ch := range n.Children {
+			if ch != nil && ch.IsRequest() && ch.Data != nil && ch.Data.ID == reqID {
+				return n
+			}
+		}
+		if g := findParentGroup(n.Children, reqID); g != nil {
+			return g
+		}
+	}
+	return nil
+}
+
+// syncSelectedGroupToActive 把选中集合对齐到当前激活标签所在的集合。
+func (a *App) syncSelectedGroupToActive() {
+	cur := a.Cur()
+	if cur == nil || cur.Req == nil || a.ws == nil {
+		return
+	}
+	if g := findParentGroup(a.ws.Collections, cur.Req.ID); g != nil {
+		a.selectedGroup = g
+	}
 }
 
 // CloseTab 关闭一个标签。
