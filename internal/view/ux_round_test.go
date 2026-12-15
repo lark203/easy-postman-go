@@ -62,7 +62,7 @@ func TestFormDataTableColumnsLayout(t *testing.T) {
 		{Enabled: true, Key: "name", Value: "wangss", Type: "Text"},
 		{Enabled: true, Key: "file", Value: "C:/tmp/a.pdf", Type: "File"},
 	}
-	tt := ui.NewTester(app.View, 1000, 640)
+	tt := ui.NewTester(app.View, 1200, 900)
 
 	table, ok := tt.Find("表单字段表")
 	if !ok {
@@ -79,8 +79,12 @@ func TestFormDataTableColumnsLayout(t *testing.T) {
 	if typ.X+typ.W > val.X+0.5 {
 		t.Errorf("类型列被值列覆盖: type={X:%.1f W:%.1f} value={X:%.1f}", typ.X, typ.W, val.X)
 	}
-	if typ.W < 60 {
-		t.Errorf("类型列控件过窄: %.1f", typ.W)
+	// 类型下拉实际宽度不能被 mygo Select 默认 140 最小宽度撑爆（否则右箭头被裁切）。
+	if typ.W < 88 {
+		t.Errorf("类型列控件过窄或被裁切: %.1f", typ.W)
+	}
+	if typ.W > 110 {
+		t.Errorf("类型下拉过宽超出列宽: %.1f", typ.W)
 	}
 	del, ok := tt.Find("删除该行")
 	if !ok {

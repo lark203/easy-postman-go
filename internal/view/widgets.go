@@ -148,10 +148,10 @@ func (a *App) formDataTable(c *ui.Context, rows *[]model.KV, height float32) int
 	pending := -1
 	cols := []ui.TableColumn{
 		{Title: " ", Width: 30},
-		{Title: "键", Width: 150},
-		{Title: "类型", Width: 92},
+		{Title: "键", Width: 140},
+		{Title: "类型", Width: 110},
 		{Title: "值", MinWidth: 120},
-		{Title: "说明", Width: 130},
+		{Title: "说明", Width: 120},
 		{Title: "", Width: 44},
 	}
 	ui.Table(c, nil, cols, len(*rows), func(row, col int) {
@@ -170,8 +170,10 @@ func (a *App) formDataTable(c *ui.Context, rows *[]model.KV, height float32) int
 				typ = "File"
 			}
 			ui.Row(c.Key(key + "-tbox")).FillWidth().Children(func() {
+				// Select 默认最小宽度是 140 DIP（t.Space(35)），必须显式覆盖 MinWidth，
+				// 否则 Width 被 min-width 压住，控件比单元格宽、右箭头会被裁掉。
 				if ui.Select(c.Key(key+"-type"), &typ, []string{"Text", "File"}).
-					Width(76).Label(fmt.Sprintf("表单类型:%d", row)).Changed() {
+					Width(92).MinWidth(92).Label(fmt.Sprintf("表单类型:%d", row)).Changed() {
 					kv.Type = typ
 				}
 			})
