@@ -272,8 +272,11 @@ func (a *App) tabBar(c *ui.Context) {
 					// Label 只用于无障碍与测试定位（"标签:<标题>"），不参与绘制。
 					item := ui.Row(c).Height(26).Gap(6).Padding(0, 8).Radius(5).
 						AlignItems(ui.Center).Label("标签:" + tab.Title)
-					if i == a.active {
-						item.Background(t.Background)
+					active := i == a.active
+					if active {
+						// 选中态：强调色 tint 底 + 底部强调线 + 名称加粗；暗色模式下与 Surface 对比明显。
+						item.Background(selectionTint(t)).
+							BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
 						if a.tabScrollPending {
 							item.ScrollIntoView(ui.ScrollIntoViewOptions{
 								Block: ui.ScrollCenter, Inline: ui.ScrollCenter,
@@ -282,10 +285,16 @@ func (a *App) tabBar(c *ui.Context) {
 					}
 					// 关闭按钮只在鼠标停在标签上时构建：既省空间，也不干扰阅读。
 					hovered := item.Hovered()
+					if hovered && !active {
+						item.Background(t.SurfaceHover)
+					}
 					closed := false
 					item.Children(func() {
 						methodBadge(c, tab.Method)
-						ui.Text(c, tab.Title).FontSize(12).SingleLine()
+						name := ui.Text(c, tab.Title).FontSize(12).SingleLine()
+						if active {
+							name.Bold()
+						}
 						if hovered {
 							if closeHit(c) {
 								closed = true
