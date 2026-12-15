@@ -93,8 +93,11 @@ type App struct {
 	funcResultSel  string // 结果树选中节点："root" / "iter:<n>" / "req:<n>:<m>"
 	funcDetailTab  int    // 请求详情里的子页签：请求/响应/时间线/事件/测试结果
 	funcResultSplit float32
-	funcSelRow     int // 请求配置表选中的行（-1 表示无）
-	funcTreeOpen   map[string]bool // 执行历史树的展开状态（缺省展开）
+	funcSelRow      int // 请求配置表选中的行（-1 表示无）
+	funcTreeOpen    map[string]bool // 执行历史树的展开状态（缺省展开）
+	// 两个表格的列宽/列序：由 Table 随用户拖拽更新，随视图每帧重建而保留。
+	funcCols       ui.TableLayout
+	funcResultCols ui.TableLayout
 
 	// 环境页
 	envSel int

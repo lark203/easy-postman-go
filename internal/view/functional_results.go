@@ -37,7 +37,11 @@ func (a *App) funcResultsPane(c *ui.Context) {
 		a.funcResultSplit = 300
 	}
 	ui.Split(c, &a.funcResultSplit, func() {
-		a.funcHistoryTree(c)
+		// 左侧面板 + 右缘一条细分隔线（与内容区隔开）。
+		ui.Row(c).Fill().Children(func() {
+			a.funcHistoryTree(c)
+			ui.Column(c).Width(1).FillHeight().Background(t.Border).Label("执行历史分隔线")
+		})
 	}, func() {
 		a.funcResultDetail(c)
 	}).SplitLimits(ui.SplitLimits{FirstMin: 250, FirstMax: 460}).SplitGap(14).
@@ -250,11 +254,13 @@ func (a *App) funcOverview(c *ui.Context) {
 	totalReq, pass, fail := 0, 0, 0
 	totalCost := time.Duration(0)
 	cards := make([]funcRequestResult, 0)
-	for _, it := range a.funcHistory.Iterations {
+	cardIters := make([]int, 0) // 与 cards 平行：记录每行实际所属迭代轮次（从 0 起）。
+	for ii, it := range a.funcHistory.Iterations {
 		totalCost += it.End.Sub(it.Start)
 		for _, r := range it.Results {
 			totalReq++
 			cards = append(cards, r)
+			cardIters = append(cardIters, ii)
 			switch r.Assertion {
 			case funcAssertPass:
 				pass++
@@ -311,18 +317,22 @@ func (a *App) funcOverview(c *ui.Context) {
 
 		cols := []ui.TableColumn{
 			{Title: "迭代", ID: "iter", Width: 70},
-			{Title: "请求名称", ID: "name", Width: 170},
+			{Title: "请求名称", ID: "name"}, // Width 0：吸收剩余宽度，填满表格。
 			{Title: "方法", ID: "method", Width: 76},
 			{Title: "状态", ID: "status", Width: 76},
 			{Title: "耗时", ID: "cost", Width: 90},
 			{Title: "结果", ID: "result", Width: 80},
 		}
-		state := &ui.ListState{Selected: &a.funcSelRow}
+		state := &ui.ListState{Selected: &a.funcSelRow, Columns: a.funcResultCols}
 		table := ui.Table(c, state, cols, len(cards), func(row, col int) {
 			r := cards[row]
 			switch col {
 			case 0:
-				ui.Text(c, fmt.Sprintf("#%d", findIterIndex(a.funcHistory, r.ID)+1)).FontSize(11)
+				iter := 0
+				if row < len(cardIters) {
+					iter = cardIters[row]
+				}
+				ui.Text(c, fmt.Sprintf("#%d", iter+1)).FontSize(11)
 			case 1:
 				ui.Text(c, r.Name).FontSize(11).SingleLine().Tooltip(r.Name)
 			case 2:
@@ -342,21 +352,11 @@ func (a *App) funcOverview(c *ui.Context) {
 				}
 			}
 		}).Grow(1).MinHeight(0)
+		a.funcResultCols = state.Columns
 		if table.Submitted() && a.funcSelRow >= 0 && a.funcSelRow < len(cards) {
 			a.openFuncRowByID(cards[a.funcSelRow].ID)
 		}
 	})
-}
-
-func findIterIndex(h *funcRunHistory, reqID string) int {
-	for i, it := range h.Iterations {
-		for _, r := range it.Results {
-			if r.ID == reqID {
-				return i
-			}
-		}
-	}
-	return 0
 }
 
 // funcIterationDetail Java 版「迭代详情」：批次、开始时间、执行时长、请求数量。

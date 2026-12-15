@@ -204,7 +204,7 @@ func (a *App) funcProgress() string {
 func funcTableColumns() []ui.TableColumn {
 	return []ui.TableColumn{
 		{Title: "", ID: "sel", Width: 42, Fixed: true},
-		{Title: "名称", ID: "name", Width: 150},
+		{Title: "名称", ID: "name", Width: 220},
 		{Title: "URL", ID: "url"},
 		{Title: "方法", ID: "method", Width: 76},
 		{Title: "状态", ID: "status", Width: 70},

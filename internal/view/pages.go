@@ -191,7 +191,9 @@ func (a *App) globalsSection(c *ui.Context) {
 // functionalPage 与 Java 版一致：页签（请求配置 / 执行结果）+ 工具栏 + 表格。
 func (a *App) functionalPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(8).Padding(12).Children(func() {
+	// MinHeight(0) 是关键：否则表格数据一多就把 Column 撑高，连带挤压底部控制台
+	// （实测 20 行时控制台 170 → 34）。约束高度后由表格自身滚动。
+	ui.Column(c).Fill().Gap(8).Padding(12).MinHeight(0).Children(func() {
 		// 工具栏：加载 / 运行 / 停止 / 刷新 / 清空 + 耗时 + 进度。
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, iconImport, "加载请求（从集合多选）").Clicked() {
@@ -243,7 +245,7 @@ func (a *App) funcConfigPane(c *ui.Context) {
 			return a.funcRows[row].ID
 		}
 		return row
-	}, Selected: &a.funcSelRow}
+	}, Selected: &a.funcSelRow, Columns: a.funcCols}
 	state.CellMenu = func(m *ui.Menu, row, _ int) {
 		if row < 0 || row >= len(a.funcRows) {
 			return
@@ -299,7 +301,8 @@ func (a *App) funcConfigPane(c *ui.Context) {
 			}
 		}
 	}).Grow(1).MinHeight(0)
-	// 双击行或选中后回车：打开对应集合请求标签。
+	// 列宽/列序拖拽后写回持久 state；双击行或回车打开对应集合请求标签。
+	a.funcCols = state.Columns
 	if tbl.Submitted() {
 		a.openFuncRow(a.funcSelRow)
 	}
