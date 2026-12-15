@@ -24,22 +24,34 @@ func (a *App) visibleHistory() []history.Entry {
 	return a.hstore.List(history.ToFilter(a.historyQuery, a.historyMethod, a.historyStatus))
 }
 
-// replayHistory 用一条历史打开新标签：method / url / headers 回填。
-// 重放是临时标签，不写进工作区集合树；新 ID 保证不会复用已打开的标签。
+// replayHistory 用一条历史打开新标签：优先把记录的完整请求（请求体/表单/参数/头/认证/
+// 脚本/协议/请求体类型与语言）全部回填；旧记录没有完整请求时回退到 Method/URL/头/体摘要。
+// 重放是临时标签（replay-* ID），不写进集合树；点「保存」时会自动建档到当前集合。
 func (a *App) replayHistory(e history.Entry) {
 	name := e.URL
 	if len(name) > 48 {
 		name = name[:48] + "…"
 	}
-	r := &model.Request{
-		ID:       fmt.Sprintf("replay-%d", time.Now().UnixNano()),
-		Name:     "重放 " + e.Method + " " + name,
-		Method:   e.Method,
-		URL:      e.URL,
-		BodyType: "none",
-	}
-	for _, h := range e.ReqHeaders {
-		r.Headers = append(r.Headers, model.KV{Enabled: true, Key: h.Key, Value: h.Value})
+	var r *model.Request
+	if e.Request != nil {
+		cp := *e.Request
+		cp.ID = fmt.Sprintf("replay-%d", time.Now().UnixNano())
+		cp.Name = "重放 " + e.Method + " " + name
+		r = &cp
+	} else {
+		r = &model.Request{
+			ID:       fmt.Sprintf("replay-%d", time.Now().UnixNano()),
+			Name:     "重放 " + e.Method + " " + name,
+			Method:   e.Method,
+			URL:      e.URL,
+			BodyType: "none",
+		}
+		for _, h := range e.ReqHeaders {
+			r.Headers = append(r.Headers, model.KV{Enabled: true, Key: h.Key, Value: h.Value})
+		}
+		if e.ReqBody != "" {
+			r.BodyType, r.Body = "raw", e.ReqBody
+		}
 	}
 	a.tabs = append(a.tabs, newTab(r))
 	a.active = len(a.tabs) - 1

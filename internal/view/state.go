@@ -2,6 +2,7 @@ package view
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -11,7 +12,7 @@ import (
 	"easy-postman-go/internal/model"
 )
 
-// Page 是左侧导航栏的五种页面。
+// Page 是左侧导航栏的页面。
 type Page int
 
 const (
@@ -20,6 +21,7 @@ const (
 	PageFunctional
 	PagePerformance
 	PageHistory
+	PageWorkspaces
 )
 
 // pageNav 是导航栏的顺序与文案，和原版一致。
@@ -33,6 +35,7 @@ var pageNav = []struct {
 	{PageFunctional, "功能测试", iconFlask},
 	{PagePerformance, "性能测试", iconGauge},
 	{PageHistory, "历史", iconClock},
+	{PageWorkspaces, "工作区", iconFolder},
 }
 
 // TestResult 是一条断言结果。
@@ -140,7 +143,7 @@ func newTab(r *model.Request) *OpenTab {
 		Urlencoded:    append([]model.KV(nil), r.Urlencoded...),
 		PathVariables: append([]model.KV(nil), r.PathVariables...),
 		BodyType:      r.BodyType,
-		BodyLang:      "json",
+		BodyLang:      normalizeBodyLang(r.BodyLang),
 		Body:          r.Body,
 		// 打开时把历史/异常写盘值收敛到 Java 常量：早期界面写过「无」这类
 		// 本地化文案，原版会当成 Inherit，语义是错的。
@@ -153,7 +156,7 @@ func newTab(r *model.Request) *OpenTab {
 		AuthKeyPlace:    model.NormalizePlacement(r.AuthKeyPlace),
 		Prescript:       r.Prescript,
 		Postscript:      r.Postscript,
-		Protocol:        "HTTP",
+		Protocol:        protocolOf(r.Protocol),
 		FollowRedirects: true,
 		VerifyTLS:       true,
 		TimeoutSec:      "30",
@@ -172,6 +175,33 @@ func newTab(r *model.Request) *OpenTab {
 	}
 	t.markSaved()
 	return t
+}
+
+// protocolOf 收敛协议名；旧数据没有 protocol 字段时默认 HTTP。
+func protocolOf(p string) string {
+	switch strings.ToLower(strings.TrimSpace(p)) {
+	case "sse":
+		return "SSE"
+	case "websocket", "ws", "wss":
+		return "WebSocket"
+	default:
+		return "HTTP"
+	}
+}
+
+// normalizeBodyLang 把请求体语言收敛到界面选项（JSON / Text / XML / HTML）。
+// 旧数据没有 bodyLang 字段时回退 JSON，避免下拉框值与选项对不上。
+func normalizeBodyLang(lang string) string {
+	switch strings.ToLower(strings.TrimSpace(lang)) {
+	case "text":
+		return "Text"
+	case "xml":
+		return "XML"
+	case "html":
+		return "HTML"
+	default:
+		return "JSON"
+	}
 }
 
 // snapshotOf 把请求序列化成可比对的字符串。
@@ -206,6 +236,7 @@ func (t *OpenTab) modelRequest() *model.Request {
 		FormData:      append([]model.KV(nil), t.FormData...),
 		Urlencoded:    append([]model.KV(nil), t.Urlencoded...),
 		BodyType:      t.BodyType,
+		BodyLang:      t.BodyLang,
 		Body:          t.bodyText(),
 		AuthType:      t.AuthType,
 		AuthToken:     t.AuthToken,

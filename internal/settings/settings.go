@@ -30,6 +30,8 @@ type Data struct {
 	UIFont     *string  `json:"uiFont,omitempty"`
 	EditorFont *string  `json:"editorFont,omitempty"`
 	EditorSize *float32 `json:"editorSize,omitempty"`
+	// RestoreTabs 控制启动时是否恢复上次打开的标签（nil 视为开启）。
+	RestoreTabs *bool `json:"restoreTabs,omitempty"`
 }
 
 // Store 读写单个工作区的 settings.json。

@@ -74,6 +74,8 @@ type Request struct {
 
 	BodyType string `json:"bodyType,omitempty"`
 	Body     string `json:"body,omitempty"`
+	// BodyLang 是 raw 请求体的语言（JSON / Text / XML / HTML），决定高亮与 Content-Type。
+	BodyLang string `json:"bodyLang,omitempty"`
 
 	AuthType     string `json:"authType,omitempty"`
 	AuthToken    string `json:"authToken,omitempty"`

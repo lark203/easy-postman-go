@@ -657,9 +657,9 @@ func TestWorkspaceFillsToStatusBar(t *testing.T) {
 	app := view.New(ws)
 	tt := ui.NewTester(app.View, 1000, 640)
 
-	w, ok := tt.Find("工作区")
+	w, ok := tt.Find("请求工作区")
 	if !ok {
-		t.Fatalf("找不到工作区，texts=%q", tt.Texts())
+		t.Fatalf("找不到请求工作区，texts=%q", tt.Texts())
 	}
 	// 状态栏高 34：工作区底边应落在 640-34=606 附近。
 	split, ok := tt.Find("主分割")

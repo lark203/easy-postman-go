@@ -124,7 +124,7 @@ func TestSSEWritesHistory(t *testing.T) {
 // 历史页刷新后立即能看到刚写入的记录（视图快照与 store 同步）。
 func TestHistoryPageShowsRecord(t *testing.T) {
 	app := appWithTab(t, &model.Request{ID: "r1", Name: "r1", Method: "GET", URL: "https://x.test/a"})
-	app.recordHistory(time.Now(), app.Cur().modelRequest(), "", 200, 12*time.Millisecond, 42, "", "application/json")
+	app.recordHistory(time.Now(), app.Cur().modelRequest(), "", nil, 200, 12*time.Millisecond, 42, "", "application/json")
 	app.page = PageHistory
 
 	tt := ui.NewTester(app.View, 1000, 640)

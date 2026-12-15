@@ -1,0 +1,290 @@
+package view
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"easy-postman-go/internal/workspace"
+	"easy-postman-go/internal/workspaces"
+)
+
+// workspacesPage：本地工作区管理（列表 + 基本信息），交互与环境菜单一致（无搜索框）。
+func (a *App) workspacesPage(c *ui.Context) {
+	if a.wsreg == nil {
+		// 单工作区模式（-workspace 启动）：只展示当前工作区信息。
+		a.workspaceDetail(c)
+		return
+	}
+	ui.Split(c, &a.sideW, func() { a.workspaceList(c) }, func() { a.workspaceDetail(c) }).
+		SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).Fill()
+}
+
+// workspaceList：工作区列表，标题行最右是加号新建；右键重命名 / 删除，悬停或选中显示快捷删除。
+func (a *App) workspaceList(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
+		ui.Row(c).Height(headerRowH).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "工作区").FontSize(12).Bold()
+			ui.Spacer(c)
+			if iconButton(c, iconPlus, "新建工作区").Clicked() {
+				a.newWorkspace()
+			}
+		})
+		ui.Scroll(c).Grow(1).Padding(4).Children(func() {
+			if a.wsreg == nil {
+				return
+			}
+			cur := a.wsreg.Current()
+			for _, w := range a.wsreg.List() {
+				w := w
+				isCurrent := w.ID == cur.ID
+				row := ui.Row(c).Height(26).Padding(4, 8).Radius(4).AlignItems(ui.Center).Gap(6).
+					Label("工作区:" + w.Name)
+				if w.ID == a.wsSel {
+					row.Background(t.SurfacePressed)
+				}
+
+				// 右键「重命名」进入行内编辑（默认工作区不可重命名）。
+				if a.wsRenameID == w.ID {
+					var input ui.Element
+					row.Children(func() {
+						input = ui.TextInput(c, &a.wsRenameText).Label("工作区重命名输入").
+							FontSize(12).Grow(1).AutoFocus()
+					})
+					if input.Focused() {
+						a.wsRenameSeen = true
+					}
+					if input.Submitted() || (a.wsRenameSeen && !input.FocusWithin()) {
+						a.CommitWSRename()
+					}
+					continue
+				}
+
+				hovered := row.Hovered()
+				quickDel := false
+				row.Children(func() {
+					ui.Icon(c, iconFolder).Size(13, 13).TextColor(t.TextMuted)
+					ui.Text(c, w.Name).FontSize(12)
+					if isCurrent {
+						ui.Badge(c, "当前").FontSize(9)
+					}
+					ui.Spacer(c)
+					if (hovered || w.ID == a.wsSel) && !workspaces.IsDefault(w) {
+						if tinyIconButton(c, iconTrash, "删除工作区").Clicked() {
+							quickDel = true
+						}
+					}
+				})
+				row.ContextMenu(func(m *ui.Menu) {
+					if m.Item("重命名").Disabled(workspaces.IsDefault(w)).Chosen() {
+						a.StartWSRename(w)
+					}
+					m.Separator()
+					if m.Item("删除").Disabled(workspaces.IsDefault(w)).Chosen() {
+						a.RequestDeleteWS(w)
+					}
+				})
+				switch {
+				case quickDel:
+					a.RequestDeleteWS(w)
+				case row.Clicked():
+					a.wsSel = w.ID
+				}
+			}
+		})
+	})
+}
+
+// workspaceDetail：右侧「基本信息」+「切换到此工作区」按钮（当前工作区只展示状态）。
+func (a *App) workspaceDetail(c *ui.Context) {
+	t := c.Theme()
+	w, ok := a.selectedWorkspace()
+	if !ok {
+		ui.Text(c, "还没有工作区").FontSize(12).TextColor(t.TextMuted).Padding(12)
+		return
+	}
+	curID := ""
+	if a.wsreg != nil {
+		curID = a.wsreg.Current().ID
+	} else if a.ws != nil {
+		curID = w.ID
+	}
+	isCurrent := w.ID == curID
+
+	wsType := "本地工作区"
+	if w.Type != "" && w.Type != workspaces.TypeLocal {
+		wsType = w.Type
+	}
+	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(12).Children(func() {
+		ui.Column(c).Gap(12).Children(func() {
+			ui.Text(c, "基本信息").FontSize(12).Bold()
+			for _, kv := range [][2]string{
+				{"名称", w.Name},
+				{"类型", wsType},
+				{"路径", w.Path},
+				{"描述", w.Description},
+				{"创建时间", w.CreatedAt.Format("2006-01-02 15:04:05")},
+			} {
+				kv := kv
+				ui.Column(c).Gap(2).Children(func() {
+					ui.Text(c, kv[0]).FontSize(10).TextColor(t.TextMuted)
+					ui.Text(c, kv[1]).FontSize(12).SingleLine()
+				})
+			}
+			if isCurrent {
+				ui.Text(c, "当前工作区").FontSize(11).TextColor(t.TextMuted)
+				return
+			}
+			if ui.PrimaryButton(c, "切换到此工作区").FontSize(11).Clicked() {
+				a.switchWorkspace(w)
+			}
+			ui.Text(c, "切换后集合、环境、全局变量、历史、Cookie、设置与打开的标签都会随工作区切换。").
+				FontSize(10).TextColor(t.TextMuted)
+		})
+	})
+}
+
+// selectedWorkspace 返回详情面板要展示的工作区：优先 wsSel，找不到用当前工作区。
+func (a *App) selectedWorkspace() (workspaces.Workspace, bool) {
+	if a.wsreg == nil {
+		if a.ws == nil {
+			return workspaces.Workspace{}, false
+		}
+		return workspaces.Workspace{
+			ID: "local", Name: workspaceBaseName(a.ws.Dir), Path: a.ws.Dir,
+			Type: workspaces.TypeLocal, Description: "单工作区模式（-workspace）",
+		}, true
+	}
+	if w, ok := a.wsreg.Get(a.wsSel); ok {
+		return w, true
+	}
+	return a.wsreg.Current(), true
+}
+
+// workspaceBaseName 取路径最后一段作为单工作区模式下的展示名。
+func workspaceBaseName(dir string) string {
+	if dir == "" {
+		return "本地工作区"
+	}
+	dir = strings.TrimRight(dir, `/\`)
+	if i := strings.LastIndexAny(dir, `/\`); i >= 0 && i+1 < len(dir) {
+		return dir[i+1:]
+	}
+	return dir
+}
+
+// newWorkspace 新建本地工作区（新目录 + 注册表）并选中它；不自动切换。
+func (a *App) newWorkspace() {
+	if a.wsreg == nil {
+		return
+	}
+	w, err := a.wsreg.Create("新工作区")
+	if err != nil {
+		a.aboutMsg = "新建工作区失败：" + err.Error()
+		return
+	}
+	a.wsSel = w.ID
+	a.aboutMsg = "已新建工作区「" + w.Name + "」"
+}
+
+// StartWSRename 让工作区行进入重命名态（默认工作区不可重命名）。
+func (a *App) StartWSRename(w workspaces.Workspace) {
+	if workspaces.IsDefault(w) {
+		a.aboutMsg = workspaces.ErrDefaultProtected.Error()
+		return
+	}
+	a.wsRenameID = w.ID
+	a.wsRenameText = w.Name
+	a.wsRenameSeen = false
+}
+
+// CancelWSRename 退出工作区重命名态。
+func (a *App) CancelWSRename() {
+	a.wsRenameID, a.wsRenameText, a.wsRenameSeen = "", "", false
+}
+
+// CommitWSRename 提交工作区重命名并写盘。
+func (a *App) CommitWSRename() {
+	id := a.wsRenameID
+	name := strings.TrimSpace(a.wsRenameText)
+	a.CancelWSRename()
+	if a.wsreg == nil || id == "" || name == "" {
+		return
+	}
+	if w, ok := a.wsreg.Get(id); ok && w.Name == name {
+		return
+	}
+	if err := a.wsreg.Rename(id, name); err != nil {
+		a.aboutMsg = "重命名失败：" + err.Error()
+		return
+	}
+	a.aboutMsg = "已重命名为「" + name + "」"
+}
+
+// RequestDeleteWS 打开工作区删除确认（默认工作区不可删除）。
+func (a *App) RequestDeleteWS(w workspaces.Workspace) {
+	if workspaces.IsDefault(w) {
+		a.aboutMsg = workspaces.ErrDefaultProtected.Error()
+		return
+	}
+	a.pendingWS = &w
+	a.confirmOpen = true
+}
+
+// deletePendingWS 执行工作区删除；若删的是当前工作区，自动切回默认工作区。
+func (a *App) deletePendingWS() {
+	w := a.pendingWS
+	a.pendingWS = nil
+	a.confirmOpen = false
+	if w == nil || a.wsreg == nil {
+		return
+	}
+	if workspaces.IsDefault(*w) {
+		a.aboutMsg = workspaces.ErrDefaultProtected.Error()
+		return
+	}
+	wasCurrent := a.wsreg.Current().ID == w.ID
+	if wasCurrent {
+		a.flushTabs()
+	}
+	if err := a.wsreg.Delete(w.ID); err != nil {
+		a.aboutMsg = "删除工作区失败：" + err.Error()
+		return
+	}
+	if a.wsSel == w.ID {
+		a.wsSel = a.wsreg.Current().ID
+	}
+	if wasCurrent {
+		if def, err := a.wsreg.EnsureDefault(); err == nil {
+			a.switchWorkspace(def)
+		}
+	}
+	a.aboutMsg = "已删除工作区「" + w.Name + "」"
+}
+
+// switchWorkspace 切换当前工作区：先落盘当前标签，再按新工作区重载
+// 集合 / 环境 / 全局变量 / 历史 / Cookie / 设置 / 标签（工作区、环境、变量联动）。
+func (a *App) switchWorkspace(w workspaces.Workspace) {
+	if a.wsreg != nil {
+		if cur := a.wsreg.Current(); cur.ID == w.ID && a.ws != nil && a.ws.Dir == w.Path {
+			a.wsSel = w.ID
+			return
+		}
+		if err := a.wsreg.SetCurrent(w.ID); err != nil {
+			a.aboutMsg = "切换工作区失败：" + err.Error()
+			return
+		}
+	}
+	// 当前工作区的标签快照先写盘，避免切换时丢掉未保存草稿。
+	a.flushTabs()
+	ws, err := workspace.Open(w.Path)
+	if err != nil {
+		a.aboutMsg = "打开工作区失败：" + err.Error()
+		return
+	}
+	a.loadWorkspace(ws)
+	a.wsSel = w.ID
+	a.page = PageWorkspaces
+	a.aboutMsg = "已切换到工作区「" + w.Name + "」"
+}

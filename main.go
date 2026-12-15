@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -29,6 +30,7 @@ import (
 	"easy-postman-go/internal/script"
 	"easy-postman-go/internal/view"
 	"easy-postman-go/internal/workspace"
+	"easy-postman-go/internal/workspaces"
 )
 
 //go:embed resources/icon.png
@@ -45,10 +47,29 @@ func main() {
 	)
 	flag.Parse()
 
-	// 不带 -workspace 时用用户数据目录，避免把运行数据写进仓库的 testdata。
+	// 不带 -workspace 时用用户数据目录（与 Java 版一致：<home>/EasyPostman/workspaces/default），
+	// 并启用多工作区注册表（<root>/workspaces.json）；显式 -workspace 时保持单工作区模式。
 	wsDir := *dir
+	var wreg *workspaces.Registry
 	if wsDir == "" {
-		wsDir = defaultWorkspaceDir()
+		root := defaultDataRoot()
+		reg, err := workspaces.Open(root)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "读取工作区列表失败:", err)
+			os.Exit(1)
+		}
+		// 一次性迁移：旧默认工作区（%APPDATA%\EasyPostman\workspace 等）→ workspaces/default。
+		if migrated, err := workspaces.MigrateDefault(reg.DefaultPath(), legacyWorkspaceDirs()...); err != nil {
+			fmt.Fprintln(os.Stderr, "迁移旧工作区失败:", err)
+		} else if migrated {
+			fmt.Fprintln(os.Stderr, "已把旧默认工作区数据迁移到", reg.DefaultPath())
+		}
+		if _, err := reg.EnsureDefault(); err != nil {
+			fmt.Fprintln(os.Stderr, "初始化默认工作区失败:", err)
+			os.Exit(1)
+		}
+		wsDir = reg.Current().Path
+		wreg = reg
 	}
 	created, err := workspace.Ensure(wsDir)
 	if err != nil {
@@ -112,6 +133,9 @@ func main() {
 
 	view.SetAppIcon(appIconPNG)
 	app := view.New(ws)
+	if wreg != nil {
+		app.SetWorkspaceRegistry(wreg)
+	}
 	mygo.App.WhenReady(func() {
 		// 恢复上次保存的主题；没选过则跟随系统。
 		if app.HasSavedTheme() {
@@ -157,17 +181,34 @@ func main() {
 	}
 }
 
-// defaultWorkspaceDir 返回不带 -workspace 时的默认工作区目录。
-// 放在用户数据目录下，避免运行时数据写进源码仓库（尤其是 testdata/）。
-func defaultWorkspaceDir() string {
-	if base, err := os.UserConfigDir(); err == nil && base != "" {
-		return filepath.Join(base, "EasyPostman", "workspace")
+// defaultDataRoot 返回用户数据根目录（与 Java 版一致：<用户主目录>/EasyPostman）。
+// 可用 EASYPOSTMAN_HOME 覆盖（测试 / 便携场景）。
+func defaultDataRoot() string {
+	if v := strings.TrimSpace(os.Getenv("EASYPOSTMAN_HOME")); v != "" {
+		return v
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return "easypostman-workspace"
+		return "EasyPostman"
 	}
-	return filepath.Join(home, ".easypostman", "workspace")
+	return filepath.Join(home, "EasyPostman")
+}
+
+// defaultWorkspaceDir 返回默认工作区目录（<root>/workspaces/default，与 Java 版一致）。
+func defaultWorkspaceDir() string {
+	return filepath.Join(defaultDataRoot(), "workspaces", "default")
+}
+
+// legacyWorkspaceDirs 返回旧版本的默认工作区目录，用于一次性迁移到 workspaces/default。
+func legacyWorkspaceDirs() []string {
+	var out []string
+	if base, err := os.UserConfigDir(); err == nil && base != "" {
+		out = append(out, filepath.Join(base, "EasyPostman", "workspace"))
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		out = append(out, filepath.Join(home, ".easypostman", "workspace"))
+	}
+	return out
 }
 
 // seedDemoWorkspace 首次启动时若仓库里带演示工作区，复制一份到用户目录，

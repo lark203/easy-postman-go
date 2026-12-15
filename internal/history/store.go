@@ -4,7 +4,7 @@
 //   - 原子写（临时文件 + rename），进程崩溃不会留下半个 JSON；
 //   - 默认上限 500 条，按时间裁剪最旧；上限 0 表示不限；
 //   - 文件损坏时回退空列表并另存现场，绝不让应用启动失败；
-//   - 只存摘要（headers 必存、body 默认不存），避免文件膨胀。
+//   - 记录完整请求（继承后的最终请求）与响应摘要；请求体/响应体单条按 MaxBodyBytes 截断。
 package history
 
 import (
@@ -17,7 +17,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/storefile"
 )
 
@@ -33,6 +35,30 @@ type KV struct {
 	Value string `json:"value"`
 }
 
+// MaxBodyBytes 是单条历史里请求体 / 响应体各自保存的最大字节数，超出截断并置 Truncated 标记。
+const MaxBodyBytes = 256 * 1024
+
+// CapBody 把文本截到 MaxBodyBytes 以内（按 UTF-8 边界安全回退），返回结果与是否发生截断。
+func CapBody(s string) (string, bool) {
+	if len(s) <= MaxBodyBytes {
+		return s, false
+	}
+	b := []byte(s)[:MaxBodyBytes]
+	for len(b) > 0 && !utf8.Valid(b) {
+		b = b[:len(b)-1]
+	}
+	return string(b), true
+}
+
+// RespRecord 是历史里保存的响应：状态、响应头、响应体（截断后）与类型。
+type RespRecord struct {
+	Status      int                 `json:"status"`
+	Headers     map[string][]string `json:"headers,omitempty"`
+	Body        string              `json:"body,omitempty"`
+	ContentType string              `json:"contentType,omitempty"`
+	Truncated   bool                `json:"truncated,omitempty"`
+}
+
 // Entry 是一条历史记录。Status 为 0 表示发送失败，Error 存错误摘要。
 type Entry struct {
 	ID              string    `json:"id"`
@@ -46,6 +72,11 @@ type Entry struct {
 	ReqBody         string    `json:"reqBody,omitempty"`
 	RespContentType string    `json:"respContentType,omitempty"`
 	Error           string    `json:"error,omitempty"`
+	// Request / Response 是完整记录（新版本）；旧记录这两个字段为空，
+	// 重放时回退到上面的摘要字段，保证老历史仍可用。
+	Request      *model.Request `json:"request,omitempty"`
+	ReqTruncated bool           `json:"reqTruncated,omitempty"`
+	Response     *RespRecord    `json:"response,omitempty"`
 }
 
 // file 是落盘结构。cap 一并持久化，重启后上限不会回退到默认值。

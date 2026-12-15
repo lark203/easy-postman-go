@@ -233,7 +233,7 @@ func (a *App) workspaceArea(c *ui.Context) {
 		a.emptyState(c)
 		return
 	}
-	ui.Column(c).Fill().Label("工作区").Children(func() {
+	ui.Column(c).Fill().Label("请求工作区").Children(func() {
 		a.tabBar(c)
 		if a.layoutSide {
 			ui.SplitPercent(c, &a.reqPercent,

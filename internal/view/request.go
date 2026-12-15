@@ -386,12 +386,12 @@ func hasHeader(list []model.KV, key string) bool {
 }
 
 func contentTypeFor(lang string) string {
-	switch lang {
-	case "XML":
+	switch strings.ToLower(strings.TrimSpace(lang)) {
+	case "xml":
 		return "application/xml"
-	case "HTML":
+	case "html":
 		return "text/html"
-	case "Text":
+	case "text":
 		return "text/plain"
 	default:
 		return "application/json"

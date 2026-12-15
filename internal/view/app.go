@@ -21,6 +21,7 @@ import (
 	"easy-postman-go/internal/perf"
 	"easy-postman-go/internal/settings"
 	"easy-postman-go/internal/workspace"
+	"easy-postman-go/internal/workspaces"
 )
 
 // App 是窗口的全部状态：导航页、打开的标签、布局尺寸。
@@ -177,12 +178,26 @@ type App struct {
 	uiFont     string
 	editorFont string
 	editorSize float32
+
+	// 标签页恢复：restoreTabs 对应设置项（默认开）；tabsPath 是 tabs.json，
+	// tabsSavedJSON 是上次写入内容（避免无变化时重复写盘）。
+	restoreTabs   bool
+	tabsPath      string
+	tabsSavedJSON string
+	tabsCheckedAt time.Time
+
+	// 多工作区（本地）：wsreg 由 main 注入；nil 表示单工作区模式（-workspace 启动 / 测试）。
+	wsreg        *workspaces.Registry
+	wsSel        string
+	wsRenameID   string
+	wsRenameText string
+	wsRenameSeen bool
+	pendingWS    *workspaces.Workspace
 }
 
 // New 创建工作区对应的界面状态。
 func New(ws *workspace.Workspace) *App {
 	a := &App{
-		ws:              ws,
 		open:            make(map[string]bool),
 		funcSel:         make(map[string]bool),
 		railW:           72,
@@ -204,7 +219,44 @@ func New(ws *workspace.Workspace) *App {
 		exportFormat:    "Postman v2.1",
 		historyMethod:   "全部方法",
 		historyStatus:   "全部状态",
+		restoreTabs:     true,
 	}
+	a.loadWorkspace(ws)
+	return a
+}
+
+// SetWorkspaceRegistry 注入本地工作区注册表（main 在默认启动方式下调用）。
+// 为 nil 时工作区页只展示单工作区信息，不做多工作区管理（-workspace 启动 / 测试）。
+func (a *App) SetWorkspaceRegistry(reg *workspaces.Registry) {
+	a.wsreg = reg
+	if reg != nil {
+		a.wsSel = reg.Current().ID
+	}
+}
+
+// loadWorkspace 把界面状态绑定到指定工作区：重开历史 / Cookie / 全局变量 / 设置 / 标签快照，
+// 并重置与上一个工作区相关的选择状态。New 与切换工作区共用这条路径。
+func (a *App) loadWorkspace(ws *workspace.Workspace) {
+	a.ws = ws
+	a.tabs = nil
+	a.active = 0
+	a.dirty = false
+	a.open = make(map[string]bool)
+	a.funcSel = make(map[string]bool)
+	a.selectedGroup = nil
+	a.history = nil
+	a.historyWarn = ""
+	a.gvars = nil
+	a.gWarn = ""
+	a.envSel = 0
+	a.envName = "无环境"
+	a.envNames = nil
+	a.tabsSavedJSON = ""
+	a.tabsCheckedAt = time.Time{}
+	a.wsRenameID, a.wsRenameText, a.wsRenameSeen = "", "", false
+	a.pendingWS = nil
+	a.tabMenuOpen = false
+	a.historyQuery, a.historyMethod, a.historyStatus = "", "全部方法", "全部状态"
 
 	// 历史文件是可选数据：缺失不报错，损坏回退空列表并给出提示。
 	hs, err := history.Open(ws.Dir, history.DefaultCap)
@@ -263,16 +315,21 @@ func New(ws *workspace.Workspace) *App {
 		}
 	})
 
-	if first := ws.FirstRequest(); first != nil {
-		a.OpenRequest(first)
-	}
-
 	// 恢复上次保存的界面偏好（主题 / 布局开关与尺寸）；文件缺失或损坏时保持默认。
 	if st, err := settings.Open(ws.Dir); err == nil {
 		a.settingsStore = st
 		a.applySettingsData(st.Get())
+	} else {
+		a.settingsStore = nil
 	}
-	return a
+
+	// 恢复上次打开的标签（默认开，含未保存草稿）；无快照或关闭选项时打开第一个请求。
+	a.tabsPath = tabsPathFor(ws)
+	if !a.restoreTabs || !a.restoreTabsFromDisk() {
+		if first := ws.FirstRequest(); first != nil {
+			a.OpenRequest(first)
+		}
+	}
 }
 
 // Attach 绑定窗口，供异步任务回写状态。
@@ -502,6 +559,9 @@ func (a *App) applySettingsData(d settings.Data) {
 	if d.EditorSize != nil {
 		a.editorSize = clampF(*d.EditorSize, 10, 24)
 	}
+	if d.RestoreTabs != nil {
+		a.restoreTabs = *d.RestoreTabs
+	}
 	a.rememberLayoutSizes()
 }
 
@@ -578,10 +638,12 @@ func (a *App) saveSettings() {
 	dark, rail, side, console := a.darkMode, a.railLabels, a.layoutSide, a.consoleOpen
 	ch, es, sw, rp := a.consoleH, a.envSplit, a.sideW, a.reqPercent
 	uiFont, editorFont, editorSize := a.uiFont, a.editorFont, a.editorSize
+	restoreTabs := a.restoreTabs
 	d := settings.Data{
 		Dark: &dark, RailLabels: &rail, LayoutSide: &side, ConsoleOpen: &console,
 		ConsoleH: &ch, EnvSplit: &es, SideW: &sw, ReqPercent: &rp,
 		UIFont: &uiFont, EditorFont: &editorFont, EditorSize: &editorSize,
+		RestoreTabs: &restoreTabs,
 	}
 	if err := a.settingsStore.Save(d); err != nil {
 		a.aboutMsg = "设置保存失败：" + err.Error()
@@ -645,6 +707,11 @@ func (a *App) TabCount() int { return len(a.tabs) }
 func (a *App) Save() error {
 	for _, t := range a.tabs {
 		t.writeBack()
+		// 重放等临时标签不在集合树里：保存时自动挂进当前集合，
+		// 否则改动只留在内存，重开工作区就丢了。
+		if t.Req != nil && a.ws.FindRequest(t.Req.ID) == nil {
+			a.attachTempRequest(t)
+		}
 	}
 	if err := a.ws.Save(); err != nil {
 		a.aboutMsg = "保存失败：" + err.Error()
@@ -662,6 +729,39 @@ func (a *App) Save() error {
 	}
 	a.aboutMsg = fmt.Sprintf("已保存到 %s", a.ws.Dir)
 	return nil
+}
+
+// attachTempRequest 把不在集合树里的标签请求（重放产生的临时请求）挂进当前选中集合，
+// 分配稳定 ID；没有集合时新建一个「我的集合」。挂入后标签与节点共享同一个 *model.Request，
+// 后续保存继续写回同一节点，不会重复建档。
+func (a *App) attachTempRequest(t *OpenTab) {
+	target := a.selectedGroup
+	if target == nil || !target.IsGroup() {
+		target = nil
+		for _, n := range a.ws.Collections {
+			if n != nil && n.IsGroup() {
+				target = n
+				break
+			}
+		}
+	}
+	if target == nil {
+		target = &model.Node{Type: "group", ID: newID("col"), Name: "我的集合"}
+		a.ws.Collections = append(a.ws.Collections, target)
+	}
+	r := t.Req
+	// 重放 ID 是临时的（replay-*），入树后换稳定唯一 ID，避免与下次重放冲突。
+	if r.ID == "" || strings.HasPrefix(r.ID, "replay-") {
+		r.ID = newID("req")
+	}
+	target.Children = append(target.Children, &model.Node{Type: "request", Data: r})
+	if target.ID != "" {
+		a.open[target.ID] = true
+	}
+	a.dirty = true
+	if target.Name != "" {
+		a.aboutMsg = "已保存到集合「" + target.Name + "」"
+	}
 }
 
 // persistStructure 把结构变更（新增/删除/重命名集合与请求、新建环境）立即落盘。

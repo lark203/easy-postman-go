@@ -104,7 +104,7 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 				tab.RespErr = err.Error()
 				a.log(tab, fmt.Sprintf("失败 %s %s · %s", req.Method, target, err.Error()))
 				// 失败也要留痕：status=0 + 错误摘要，否则历史会「报喜不报忧」。
-				a.recordHistory(started, req, target, 0, time.Since(started), 0, err.Error(), "")
+				a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, err.Error(), "")
 				// 结束标志放在状态写完之后：测试与界面看到 Sending=false 时，
 				// Resp / Log / Tests / 历史必然已经完整（否则会读到半成品）。
 				tab.Sending = false
@@ -114,7 +114,7 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 			tab.invalidateResponseEditor()
 			a.log(tab, fmt.Sprintf("%s %s → %d · %s", req.Method, target, res.Status, res.Duration.Round(time.Millisecond)))
 			a.runPostScript(tab, req.Postscript, vars, res)
-			a.recordHistory(started, req, target, res.Status, res.Duration, len(res.Body), "", res.Headers.Get("Content-Type"))
+			a.recordHistory(started, req, target, res, res.Status, res.Duration, len(res.Body), "", res.Headers.Get("Content-Type"))
 			tab.Sending = false
 		})
 	}()
@@ -144,7 +144,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 		a.uiUpdate(func() {
 			if err != nil && !strings.Contains(err.Error(), "context deadline exceeded") && err != context.Canceled {
 				tab.RespErr = err.Error()
-				a.recordHistory(started, req, target, 0, time.Since(started), sb.Len(), err.Error(), "text/event-stream")
+				a.recordHistory(started, req, target, nil, 0, time.Since(started), sb.Len(), err.Error(), "text/event-stream")
 				tab.Sending = false
 				return
 			}
@@ -153,7 +153,7 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 				tab.invalidateResponseEditor()
 			}
 			// SSE 正常结束（含首包）记一条 200；超时视为正常收流结束，不记为失败。
-			a.recordHistory(started, req, target, 200, time.Since(started), sb.Len(), "", "text/event-stream")
+			a.recordHistory(started, req, target, tab.Resp, 200, time.Since(started), sb.Len(), "", "text/event-stream")
 			tab.Sending = false
 		})
 	}()
@@ -174,7 +174,7 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 			a.uiUpdate(func() {
 				tab.RespErr = err.Error()
 				a.log(tab, "WebSocket 连接失败："+err.Error())
-				a.recordHistory(started, req, target, 0, time.Since(started), 0, err.Error(), "")
+				a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, err.Error(), "")
 				tab.Sending = false
 			})
 			return
@@ -197,7 +197,7 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 			if err != nil {
 				a.uiUpdate(func() {
 					a.log(tab, "WebSocket 已断开："+err.Error())
-					a.recordHistory(started, req, target, 101, time.Since(started), 0, "", "")
+					a.recordHistory(started, req, target, nil, 101, time.Since(started), 0, "", "")
 					tab.Sending = false
 				})
 				return
@@ -247,11 +247,17 @@ func (a *App) uiUpdate(fn func()) {
 	fn()
 }
 
-// recordHistory 写一条历史并刷新视图快照。只存请求头摘要，body 默认不存，
-// 避免大请求体把 history.json 撑大（与 P0 清单的风险处置一致）。
-func (a *App) recordHistory(started time.Time, req *model.Request, target string, status int, d time.Duration, size int, errMsg, contentType string) {
+// recordHistory 写一条历史并刷新视图快照。
+//
+// 记录完整请求（发送时的最终请求，含 BodyType/BodyLang/请求体/表单/参数/头/认证/脚本；
+// 请求体超过 history.MaxBodyBytes 会截断并置 ReqTruncated）与完整响应
+// （状态 / 头 / 体 / Content-Type；响响应体同样按上限截断），供重放完整回填。
+func (a *App) recordHistory(started time.Time, req *model.Request, target string, res *httpx.Result, status int, d time.Duration, size int, errMsg, contentType string) {
 	if a.hstore == nil {
 		return
+	}
+	if req == nil {
+		req = &model.Request{}
 	}
 	if target == "" {
 		target = req.URL
@@ -265,6 +271,26 @@ func (a *App) recordHistory(started time.Time, req *model.Request, target string
 		if h.Enabled && h.Key != "" {
 			e.ReqHeaders = append(e.ReqHeaders, history.KV{Key: h.Key, Value: h.Value})
 		}
+	}
+	// 完整请求：浅拷贝一份再截断 body，不改发送中的对象。
+	rq := *req
+	body, truncated := history.CapBody(rq.Body)
+	rq.Body = body
+	e.ReqTruncated = truncated
+	e.Request = &rq
+	e.ReqBody = body
+
+	if res != nil {
+		rec := &history.RespRecord{
+			Status: res.Status, ContentType: res.Headers.Get("Content-Type"),
+		}
+		if res.Headers != nil {
+			rec.Headers = map[string][]string(res.Headers)
+		}
+		respBody, resTrunc := history.CapBody(string(res.Body))
+		rec.Body = respBody
+		rec.Truncated = resTrunc
+		e.Response = rec
 	}
 	if err := a.hstore.Append(e); err != nil {
 		a.aboutMsg = "历史写入失败：" + err.Error()

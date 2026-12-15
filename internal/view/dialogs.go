@@ -21,6 +21,8 @@ type settingsDraft struct {
 	uiFont     string
 	editorFont string
 	editorSize string
+	// 启动时是否恢复上次打开的标签（默认开）。
+	restoreTabs bool
 }
 
 // settingsDialog 参照原版：左侧分类导航 + 右侧分组设置 + 底部「取消 / 应用 / 保存」。
@@ -49,7 +51,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 		a.draft = settingsDraft{
 			dark: a.darkMode, railLabels: a.railLabels, layoutSide: a.layoutSide,
 			historyCap: capOpt, uiFont: uiFont, editorFont: editorFont,
-			editorSize: strconv.Itoa(int(editorSize)),
+			editorSize: strconv.Itoa(int(editorSize)), restoreTabs: a.restoreTabs,
 		}
 		a.settingsDraftInited = true
 	}
@@ -290,6 +292,7 @@ func (a *App) settingsBody(c *ui.Context) {
 						}
 					})
 					ui.Checkbox(c, &a.consoleOpen, "启动后显示控制台")
+					ui.Checkbox(c, &a.draft.restoreTabs, "启动时恢复上次打开的标签")
 					ui.Text(c, "这些设置立即作用于界面并自动保存（.easypostman/settings.json），重启后保留。").
 						FontSize(10).TextColor(t.TextMuted)
 				})
@@ -384,6 +387,7 @@ func (a *App) applySettingsDraft() {
 		a.editorFont = f
 	}
 	a.editorSize = parseEditorSize(a.draft.editorSize)
+	a.restoreTabs = a.draft.restoreTabs
 	a.invalidateEditorStates()
 	a.saveSettings()
 }

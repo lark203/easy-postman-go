@@ -59,7 +59,7 @@ func TestFunctionalCurrentURLResolved(t *testing.T) {
 func TestHistoryShowsYear(t *testing.T) {
 	app := envURLApp(t)
 	app.recordHistory(time.Date(2025, 3, 4, 5, 6, 7, 0, time.Local), app.Cur().modelRequest(),
-		"https://api.test/users", 200, 10*time.Millisecond, 12, "", "")
+		"https://api.test/users", nil, 200, 10*time.Millisecond, 12, "", "")
 	app.page = PageHistory
 	tt := ui.NewTester(app.View, 1000, 640)
 	if !tt.HasText("2025-03-04 05:06:07") {

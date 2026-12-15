@@ -42,6 +42,8 @@ func (a *App) View(c *ui.Context) {
 	// 拖拽类布局尺寸（控制台高度 / 环境分栏 / 集合栏宽 / 左右布局比例）由控件直接改，
 	// 这里逐帧对比已落盘值，有变化就防抖写盘。
 	a.syncLayoutSizes()
+	// 标签页快照（含未保存草稿）：每 300ms 检查一次，有变化才写 tabs.json。
+	a.syncTabsPersist()
 }
 
 // rail：左侧图标导航栏。
@@ -237,6 +239,8 @@ func (a *App) content(c *ui.Context) {
 		a.performancePage(c)
 	case PageHistory:
 		a.historyPage(c)
+	case PageWorkspaces:
+		a.workspacesPage(c)
 	default:
 		a.collectionsPage(c)
 	}
@@ -254,6 +258,22 @@ func (a *App) applyEnvironment() {
 
 // confirmDialog 是删除前的确认框；Esc 或「取消」都不执行删除。
 func (a *App) confirmDialog(c *ui.Context) {
+	// 工作区删除：删除会连同目录与其中数据一起移除，需二次确认。
+	if a.pendingWS != nil {
+		w := a.pendingWS
+		title := fmt.Sprintf("删除工作区「%s」？", w.Name)
+		msg := "将删除该工作区目录及其中全部集合、环境、历史等数据，无法撤销。"
+		switch ui.AlertDialog(c, &a.confirmOpen, title, msg, "取消", "删除") {
+		case 1:
+			a.deletePendingWS()
+		case ui.AlertDismissed:
+			a.pendingWS = nil
+		}
+		if !a.confirmOpen {
+			a.pendingWS = nil
+		}
+		return
+	}
 	// 环境删除：与集合同一套确认框，只是待删对象不同。
 	if a.pendingEnv != nil {
 		env := a.pendingEnv
