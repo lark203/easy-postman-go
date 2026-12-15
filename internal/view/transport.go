@@ -75,6 +75,15 @@ func resolvedURL(req *model.Request, vars map[string]string) string {
 	return target
 }
 
+// displayURL 返回信息展示用的实际地址：按当前变量作用域（全局 < 环境 < 集合）替换 {{变量}}
+// 并合并查询参数。请求地址输入框与保存仍用模板 tab.URL，只有展示用替换后的值。
+func (a *App) displayURL(tab *OpenTab) string {
+	if tab == nil {
+		return ""
+	}
+	return resolvedURL(tab.modelRequest(), a.activeVariables())
+}
+
 func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string) {
 	if tab.BodyType == "raw" && strings.TrimSpace(req.Body) != "" && !hasHeader(req.Headers, "Content-Type") {
 		req.Headers = append(req.Headers, model.KV{

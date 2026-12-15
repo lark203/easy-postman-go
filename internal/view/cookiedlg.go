@@ -184,10 +184,10 @@ func (a *App) selectedCookie() (CookieView, bool) {
 	return CookieView{}, false
 }
 
-// suggestCookieDomain 从当前标签 URL 推断域名，方便手动新增。
+// suggestCookieDomain 从当前标签的实际 URL（变量替换后）推断域名，方便手动新增。
 func (a *App) suggestCookieDomain() string {
 	if tab := a.Cur(); tab != nil {
-		if u, err := url.Parse(tab.URL); err == nil && u.Hostname() != "" {
+		if u, err := url.Parse(a.displayURL(tab)); err == nil && u.Hostname() != "" {
 			return u.Hostname()
 		}
 	}

@@ -231,7 +231,7 @@ func (a *App) funcDetail(c *ui.Context) {
 		if a.funcTab == 0 {
 			ui.Text(c, "勾选左侧的请求后点击「运行选中」，按工作区顺序执行并记录结果。").FontSize(12).TextColor(c.Theme().TextMuted)
 			if tab != nil {
-				ui.Text(c, fmt.Sprintf("当前打开的请求：%s %s", tab.Method, tab.URL)).FontSize(12)
+				ui.Text(c, fmt.Sprintf("当前打开的请求：%s %s", tab.Method, a.displayURL(tab))).FontSize(12)
 			}
 			return
 		}
@@ -278,7 +278,8 @@ func (a *App) runFunctional() {
 			res, err := httpx.Send(context.Background(), r, vars, httpx.Options{Timeout: 30 * time.Second})
 			if win != nil {
 				win.Update(func() {
-					e := HistoryEntry{Time: time.Now(), Method: r.Method, URL: r.URL}
+					// 结果表展示的是实际请求地址（变量替换后），与历史/日志口径一致。
+					e := HistoryEntry{Time: time.Now(), Method: r.Method, URL: resolvedURL(r, vars)}
 					if err == nil {
 						e.Status, e.Duration, e.Size = res.Status, res.Duration, len(res.Body)
 					}
@@ -338,7 +339,7 @@ func (a *App) perfTop(c *ui.Context) {
 				ui.TextInput(c, &a.perfDuration).Width(90).FontSize(12)
 			})
 			if tab := a.Cur(); tab != nil {
-				ui.Text(c, "压测目标："+tab.Method+" "+tab.URL).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, "压测目标："+tab.Method+" "+a.displayURL(tab)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			}
 			if a.perfStats != nil {
 				st := a.perfStats
@@ -454,14 +455,14 @@ func (a *App) historyPage(c *ui.Context) {
 		}
 
 		cols := []ui.TableColumn{
-			{Title: "时间", Width: 130}, {Title: "方法", Width: 70}, {Title: "URL"},
+			{Title: "时间", Width: 160}, {Title: "方法", Width: 70}, {Title: "URL"},
 			{Title: "状态", Width: 70}, {Title: "耗时", Width: 90}, {Title: "操作", Width: 140},
 		}
 		ui.Table(c, nil, cols, len(rows), func(row, col int) {
 			h := rows[row]
 			switch col {
 			case 0:
-				ui.Text(c, h.Time.Format("01-02 15:04:05")).FontSize(12)
+				ui.Text(c, h.Time.Format("2006-01-02 15:04:05")).FontSize(12)
 			case 1:
 				methodBadge(c, h.Method)
 			case 2:

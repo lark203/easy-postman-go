@@ -117,7 +117,7 @@ func (a *App) infoPanel(c *ui.Context) {
 	rows := [][2]string{
 		{"方法", tab.Method},
 		{"协议", tab.Protocol},
-		{"URL", tab.URL},
+		{"URL", a.displayURL(tab)},
 		{"请求头", fmt.Sprintf("%d 条", len(tab.Headers))},
 		{"查询参数", fmt.Sprintf("%d 条", len(tab.Params))},
 		{"请求体", fmt.Sprintf("%d 字节", len(tab.bodyText()))},
