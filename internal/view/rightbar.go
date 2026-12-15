@@ -16,11 +16,12 @@ import (
 var codeSnippets = []struct {
 	Name string
 	Code string
+	Kind string
 }{
-	{"断言状态码 200", "pm.test('status is 200', function () {\n    pm.response.to.have.status(200);\n});"},
-	{"断言响应包含文本", "pm.test('body contains', function () {\n    pm.expect(pm.response.text()).to.include('ok');\n});"},
-	{"断言 JSON 字段", "var body = pm.response.json();\npm.test('code is 0', function () {\n    pm.expect(body.code).to.eql(0);\n});"},
-	{"把响应字段写入变量", "pm.environment.set('token', pm.response.json().token);"},
+	{"断言状态码 200", "pm.test('status is 200', function () {\n    pm.response.to.have.status(200);\n});", "断言"},
+	{"断言响应包含文本", "pm.test('body contains', function () {\n    pm.expect(pm.response.text()).to.include('ok');\n});", "断言"},
+	{"断言 JSON 字段", "var body = pm.response.json();\npm.test('code is 0', function () {\n    pm.expect(body.code).to.eql(0);\n});", "断言"},
+	{"把响应字段写入变量", "pm.environment.set('token', pm.response.json().token);", "变量"},
 }
 
 // rightRail 是最右侧的功能栏：代码片段、请求概览与请求变量。
@@ -60,11 +61,14 @@ func (a *App) rightRail(c *ui.Context) {
 func (a *App) rightPanelView(c *ui.Context) {
 	t := c.Theme()
 	title := "代码片段"
+	icon := iconCode
 	switch a.rightPanel {
 	case 2:
 		title = "请求概览"
+		icon = iconInfo
 	case 3:
 		title = "请求变量"
+		icon = iconVariable
 	}
 	// 固定宽度、不参与压缩：面板内容不完整时也不牺牲面板自身宽度；空间由中间内容区让出。
 	ui.Column(c).Width(260).FillHeight().Shrink(0).Label("右侧功能面板").Background(t.Surface).
@@ -73,7 +77,9 @@ func (a *App) rightPanelView(c *ui.Context) {
 		// 用独立 Divider 会落在下一行，交界处出现 1px 台阶。
 		ui.Row(c).Height(headerRowH).Padding(0, 10).Gap(6).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, title).FontSize(12).Bold()
+			// 三个面板用各自的图标 + 标题区分，标题字号比正文大一档。
+			ui.Icon(c, icon).Size(14, 14).TextColor(t.Accent)
+			ui.Text(c, title).FontSize(13).Bold().TextColor(t.Text)
 			ui.Spacer(c)
 			// 与设置/Cookie/导出等工作区弹窗一致：无边框图标按钮，悬停才出现浅底。
 			if plainIconButton(c, iconClose, "关闭面板", 24, 13) {
@@ -94,17 +100,34 @@ func (a *App) rightPanelView(c *ui.Context) {
 func (a *App) snippetsPanel(c *ui.Context) {
 	t := c.Theme()
 	tab := a.Cur()
-	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(8).Gap(6).Children(func() {
+	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(10).Gap(8).Children(func() {
 		if tab == nil {
-			ui.Text(c, "先打开一个请求").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, "先打开一个请求").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		ui.Text(c, "点击插入到后置脚本").FontSize(10).TextColor(t.TextMuted)
+		ui.Text(c, "点击插入到后置脚本").FontSize(11).TextColor(t.TextMuted)
 		for _, sn := range codeSnippets {
 			sn := sn
-			row := ui.Row(c).Padding(6, 8).Radius(6).Background(t.Background).Gap(4)
+			accent := t.Success
+			if sn.Kind == "变量" {
+				accent = t.Accent
+			}
+			row := ui.Row(c).FillWidth().Padding(8, 10).Radius(6).Background(t.Background).
+				BorderWidth(1).BorderColor(t.Border).Gap(8).AlignItems(ui.Center)
+			hovered := row.Hovered()
+			if hovered {
+				row.Background(selectionTint(t)).BorderColor(t.Accent)
+			}
 			row.Children(func() {
-				ui.Text(c, sn.Name).FontSize(11).SingleLine()
+				ui.Row(c).Width(3).Height(30).Radius(2).Background(accent)
+				ui.Column(c).Grow(1).Gap(2).Children(func() {
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, sn.Name).FontSize(12).TextColor(t.Text).SingleLine().Grow(1)
+						ui.RichText(c, panelChipSpan(sn.Kind, accent)).FontSize(10)
+					})
+					ui.Text(c, snippetPreview(sn.Code)).FontSize(11).Font("monospace").
+						TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(sn.Code)
+				})
 			})
 			if row.Clicked() {
 				// 先把编辑器里的内容同步回字段，再追加片段，避免覆盖用户已写的脚本。
@@ -118,24 +141,100 @@ func (a *App) snippetsPanel(c *ui.Context) {
 	})
 }
 
-// panelHeading 是右侧面板里的小节标题。
-func panelHeading(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(10).Bold().TextColor(c.Theme().TextMuted)
+// panelTint 按主题在浅色 / 深色两套色值间选择，保证右侧面板的强调色在两种主题下都清晰。
+func panelTint(t *ui.Theme, light, dark string) ui.Color {
+	if t.Dark {
+		return ui.Hex(dark)
+	}
+	return ui.Hex(light)
 }
 
-// panelLine 是面板里的一行文本：自动换行，悬停提示全文。
+func panelPurple(t *ui.Theme) ui.Color { return panelTint(t, "#6d28d9", "#c4b5fd") }
+func panelTeal(t *ui.Theme) ui.Color   { return panelTint(t, "#0f766e", "#5eead4") }
+
+// panelBoolColor 让「是 / 否」这类开关值也有直观的视觉区分。
+func panelBoolColor(v bool, t *ui.Theme) ui.Color {
+	if v {
+		return t.Success
+	}
+	return t.TextMuted
+}
+
+// panelSourceColor 让变量来源有一致的颜色：集合绿、环境蓝、全局紫、动态橙。
+func panelSourceColor(t *ui.Theme, source string) ui.Color {
+	switch source {
+	case "集合变量":
+		return t.Success
+	case "环境变量":
+		return t.Accent
+	case "全局变量":
+		return panelPurple(t)
+	case "动态变量":
+		return t.Warning
+	default:
+		return t.TextMuted
+	}
+}
+
+// panelChipSpan 是面板里的小标签（断言 / 变量 / 来源），用低透明度底色和加粗文字区分类型。
+func panelChipSpan(text string, color ui.Color) ui.Span {
+	return ui.Span{
+		Text: text, Size: 10, Weight: 600, Color: color,
+		Background: ui.RGBA(color.R, color.G, color.B, 0.14), Radius: 4, PaddingX: 4, PaddingY: 1,
+	}
+}
+
+// panelSection 是右侧面板的数据分区：圆角卡片 + 左侧色条 + 小节标题。
+// 不同数据区用不同强调色，避免所有内容都呈现为同一片黑色小字。
+func panelSection(c *ui.Context, title string, accent ui.Color, build func()) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Gap(6).Padding(8, 10).Background(t.Background).
+		BorderWidth(1).BorderColor(t.Border).Radius(6).Label("面板分区:" + title).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Width(3).Height(12).Radius(2).Background(accent)
+			ui.Text(c, title).FontSize(12).Bold().TextColor(t.Text)
+		})
+		build()
+	})
+}
+
+// panelField 是「标签 / 值」两列：标签小一号且弱化，值按数据含义着色并加粗一档。
+func panelField(c *ui.Context, label, value string, color ui.Color) {
+	t := c.Theme()
+	ui.Row(c).AlignItems(ui.Start).Gap(8).Children(func() {
+		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).Width(72).Shrink(0)
+		ui.Text(c, value).FontSize(12).TextColor(color).FontWeight(500).Grow(1).Tooltip(value)
+	})
+}
+
+// panelLine 是面板里的一行正文：字号 12，悬停提示全文。
 func panelLine(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(10).Tooltip(text)
+	ui.Text(c, text).FontSize(12).TextColor(c.Theme().Text).FontWeight(500).Tooltip(text)
 }
 
 // panelMuted 是面板里的次要说明文本。
 func panelMuted(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(10).TextColor(c.Theme().TextMuted)
+	ui.Text(c, text).FontSize(11).TextColor(c.Theme().TextMuted)
 }
 
-// panelKV 是一行「键：值」，值可能很长，自动换行并带悬停全文。
-func panelKV(c *ui.Context, key, value string) {
-	panelLine(c, key+": "+value)
+// panelKVLine 是「键 = 值」一行：键用分区强调色加粗，值保持正文色，可自动换行。
+func panelKVLine(c *ui.Context, key, value string, keyColor ui.Color) {
+	t := c.Theme()
+	ui.RichText(c,
+		ui.Span{Text: key, Color: keyColor, Weight: 600},
+		ui.Span{Text: " = ", Color: t.TextMuted},
+		ui.Span{Text: value, Color: t.Text},
+	).FontSize(12).FontWeight(500).Tooltip(key + " = " + value)
+}
+
+// snippetPreview 取片段第一行作为代码预览，避免只看到名称和一块同样的白底。
+func snippetPreview(code string) string {
+	for _, line := range strings.Split(code, "\n") {
+		if s := strings.TrimSpace(line); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // infoPanel 是请求概览：基本信息 + 实际请求头/查询参数/请求体/认证与 Token/Cookie。
@@ -155,26 +254,21 @@ func (a *App) infoPanel(c *ui.Context) {
 	follow, verify, timeoutSec, proxy := a.effectiveRequestSettings(tab)
 
 	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(10).Children(func() {
-		ui.Column(c).Gap(8).Children(func() {
-			// 基本信息
-			base := [][2]string{
-				{"方法", tab.Method},
-				{"协议", tab.Protocol},
-				{"URL", a.displayURL(tab)},
-				{"Cookie Jar", boolText(tab.CookieJar)},
-				{"超时", fmt.Sprintf("%d 秒", timeoutSec)},
-				{"跟随重定向", boolText(follow)},
-				{"校验 TLS", boolText(verify)},
-				{"代理", proxyText(proxy)},
-			}
-			ui.Column(c).Gap(4).Children(func() {
-				for _, r := range base {
-					r := r
-					ui.Column(c).Gap(1).Children(func() {
-						ui.Text(c, r[0]).FontSize(10).TextColor(t.TextMuted)
-						ui.Text(c, r[1]).FontSize(11).Tooltip(r[1])
-					})
+		ui.Column(c).Gap(10).Children(func() {
+			// 基本信息：标签弱化、值按含义着色（方法 / URL / 开关）。
+			panelSection(c, "基本信息", t.Accent, func() {
+				panelField(c, "方法", tab.Method, methodColor(tab.Method))
+				panelField(c, "协议", tab.Protocol, t.Text)
+				panelField(c, "URL", a.displayURL(tab), t.Accent)
+				panelField(c, "Cookie Jar", boolText(tab.CookieJar), panelBoolColor(tab.CookieJar, t))
+				panelField(c, "超时", fmt.Sprintf("%d 秒", timeoutSec), t.Text)
+				panelField(c, "跟随重定向", boolText(follow), panelBoolColor(follow, t))
+				panelField(c, "校验 TLS", boolText(verify), panelBoolColor(verify, t))
+				proxyColor := t.Text
+				if text := proxyText(proxy); text == "无" {
+					proxyColor = t.TextMuted
 				}
+				panelField(c, "代理", proxyText(proxy), proxyColor)
 			})
 
 			// 查询参数
@@ -184,13 +278,15 @@ func (a *App) infoPanel(c *ui.Context) {
 					params = append(params, kv)
 				}
 			}
-			panelHeading(c, fmt.Sprintf("查询参数（%d）", len(params)))
-			if len(params) == 0 {
-				panelMuted(c, "无")
-			}
-			for _, kv := range params {
-				panelKV(c, resolve(kv.Key), resolve(kv.Value))
-			}
+			panelSection(c, fmt.Sprintf("查询参数（%d）", len(params)), panelTeal(t), func() {
+				if len(params) == 0 {
+					panelMuted(c, "无")
+					return
+				}
+				for _, kv := range params {
+					panelKVLine(c, resolve(kv.Key), resolve(kv.Value), panelTeal(t))
+				}
+			})
 
 			// 请求头（含集合级继承后的实际请求头）
 			var headers []model.KV
@@ -199,32 +295,36 @@ func (a *App) infoPanel(c *ui.Context) {
 					headers = append(headers, kv)
 				}
 			}
-			panelHeading(c, fmt.Sprintf("请求头（%d）", len(headers)))
-			if len(headers) == 0 {
-				panelMuted(c, "无")
-			}
-			for _, kv := range headers {
-				panelKV(c, resolve(kv.Key), resolve(kv.Value))
-			}
+			panelSection(c, fmt.Sprintf("请求头（%d）", len(headers)), panelPurple(t), func() {
+				if len(headers) == 0 {
+					panelMuted(c, "无")
+					return
+				}
+				for _, kv := range headers {
+					panelKVLine(c, resolve(kv.Key), resolve(kv.Value), panelPurple(t))
+				}
+			})
 
 			// 请求体
 			bodyTitle, bodyText := requestBodyPreview(req, resolve)
-			panelHeading(c, "请求体")
-			panelMuted(c, bodyTitle)
-			if strings.TrimSpace(bodyText) == "" {
-				panelMuted(c, "无")
-			} else {
-				ui.Column(c).Height(120).FillWidth().Background(t.Background).
+			panelSection(c, "请求体", t.Success, func() {
+				panelMuted(c, bodyTitle)
+				if strings.TrimSpace(bodyText) == "" {
+					panelMuted(c, "无")
+					return
+				}
+				ui.Column(c).Height(120).FillWidth().Background(t.Surface).
 					BorderWidth(1).BorderColor(t.Border).Radius(4).Children(func() {
 					ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(6).Children(func() {
-						ui.Text(c, bodyText).FontSize(10).Font("monospace").Tooltip(bodyText)
+						ui.Text(c, bodyText).FontSize(11).Font("monospace").TextColor(t.Text).Tooltip(bodyText)
 					})
 				})
-			}
+			})
 
 			// 认证 / Token
-			panelHeading(c, "认证 / Token")
-			panelAuthInfo(c, req, resolve)
+			panelSection(c, "认证 / Token", t.Warning, func() {
+				panelAuthInfo(c, req, resolve)
+			})
 
 			// Cookie（本次 URL 实际会携带的）
 			a.panelCookieSection(c, tab)
@@ -240,25 +340,25 @@ func panelAuthInfo(c *ui.Context, req *model.Request, resolve func(string) strin
 	}
 	switch strings.ToLower(typ) {
 	case "bearer token", "bearer":
-		panelKV(c, "类型", "Bearer Token")
-		panelKV(c, "Token", resolve(req.AuthToken))
+		panelField(c, "类型", "Bearer Token", c.Theme().Warning)
+		panelField(c, "Token", resolve(req.AuthToken), c.Theme().Text)
 	case "basic auth", "basic":
-		panelKV(c, "类型", "Basic Auth")
-		panelKV(c, "用户名", resolve(req.AuthUser))
-		panelKV(c, "密码", resolve(req.AuthPass))
+		panelField(c, "类型", "Basic Auth", c.Theme().Warning)
+		panelField(c, "用户名", resolve(req.AuthUser), c.Theme().Text)
+		panelField(c, "密码", resolve(req.AuthPass), c.Theme().Text)
 	case "digest auth", "digest":
-		panelKV(c, "类型", "Digest Auth")
-		panelKV(c, "用户名", resolve(req.AuthUser))
-		panelKV(c, "密码", resolve(req.AuthPass))
+		panelField(c, "类型", "Digest Auth", c.Theme().Warning)
+		panelField(c, "用户名", resolve(req.AuthUser), c.Theme().Text)
+		panelField(c, "密码", resolve(req.AuthPass), c.Theme().Text)
 	case "api key":
-		panelKV(c, "类型", "API Key")
-		panelKV(c, "放置位置", model.NormalizePlacement(req.AuthKeyPlace))
-		panelKV(c, "名称", resolve(req.AuthKeyName))
-		panelKV(c, "值", resolve(req.AuthKeyValue))
+		panelField(c, "类型", "API Key", c.Theme().Warning)
+		panelField(c, "放置位置", model.NormalizePlacement(req.AuthKeyPlace), c.Theme().Text)
+		panelField(c, "名称", resolve(req.AuthKeyName), c.Theme().Text)
+		panelField(c, "值", resolve(req.AuthKeyValue), c.Theme().Text)
 	case "no auth":
-		panelKV(c, "类型", "No Auth（不附加认证信息）")
+		panelField(c, "类型", "No Auth（不附加认证信息）", c.Theme().TextMuted)
 	default:
-		panelKV(c, "类型", typ)
+		panelField(c, "类型", typ, c.Theme().Text)
 	}
 }
 
@@ -324,20 +424,31 @@ func (a *App) matchedRequestCookies(tab *OpenTab) []string {
 
 // panelCookieSection 展示本次请求会携带的 Cookie（或 Cookie Jar 关闭提示）。
 func (a *App) panelCookieSection(c *ui.Context, tab *OpenTab) {
-	panelHeading(c, "Cookie")
-	if !tab.CookieJar {
-		panelMuted(c, "Cookie Jar 已关闭（不自动携带）")
-		return
-	}
-	lines := a.matchedRequestCookies(tab)
-	if len(lines) == 0 {
-		panelMuted(c, "无匹配本次 URL 的 Cookie")
-		return
-	}
-	panelMuted(c, fmt.Sprintf("Cookie Jar 开启 · 匹配 %d 条", len(lines)))
-	for _, line := range lines {
-		panelLine(c, line)
-	}
+	t := c.Theme()
+	panelSection(c, "Cookie", panelTeal(t), func() {
+		if !tab.CookieJar {
+			panelMuted(c, "Cookie Jar 已关闭（不自动携带）")
+			return
+		}
+		lines := a.matchedRequestCookies(tab)
+		if len(lines) == 0 {
+			panelMuted(c, "无匹配本次 URL 的 Cookie")
+			return
+		}
+		panelMuted(c, fmt.Sprintf("Cookie Jar 开启 · 匹配 %d 条", len(lines)))
+		for _, line := range lines {
+			parts := strings.SplitN(line, "=", 2)
+			if len(parts) != 2 {
+				panelLine(c, line)
+				continue
+			}
+			ui.RichText(c,
+				ui.Span{Text: parts[0], Color: panelTeal(t), Weight: 600},
+				ui.Span{Text: "=", Color: t.TextMuted},
+				ui.Span{Text: parts[1], Color: t.Text},
+			).FontSize(12).FontWeight(500).Tooltip(line)
+		}
+	})
 }
 
 // variablesPanel 是「请求变量」面板：本次请求引用的变量及来源、局部/环境/全局变量和 Cookie。
@@ -349,40 +460,57 @@ func (a *App) variablesPanel(c *ui.Context) {
 		return
 	}
 	ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(10).Children(func() {
-		ui.Column(c).Gap(8).Children(func() {
+		ui.Column(c).Gap(10).Children(func() {
 			// 1) 本次请求实际引用到的 {{变量}}
 			names := requestVarNames(tab)
-			panelHeading(c, fmt.Sprintf("引用的变量（%d）", len(names)))
-			if len(names) == 0 {
-				panelMuted(c, "本请求没有使用 {{变量}}")
-			}
-			for _, name := range names {
-				if vars.IsDynamic(name) {
-					panelLine(c, name+" · 动态变量（发送时生成）")
-					continue
+			panelSection(c, fmt.Sprintf("引用的变量（%d）", len(names)), t.Warning, func() {
+				if len(names) == 0 {
+					panelMuted(c, "本请求没有使用 {{变量}}")
+					return
 				}
-				source, value, ok := a.varSource(name)
-				if !ok {
-					ui.Text(c, name+" · 未定义").FontSize(10).TextColor(ui.Hex("#c98a12"))
-					continue
+				for _, name := range names {
+					if vars.IsDynamic(name) {
+						ui.RichText(c,
+							ui.Span{Text: name, Color: t.Warning, Weight: 600},
+							ui.Span{Text: " · ", Color: t.TextMuted},
+							panelChipSpan("动态变量", t.Warning),
+							ui.Span{Text: " 发送时生成", Color: t.TextMuted},
+						).FontSize(12).FontWeight(500).Tooltip(name + " · 动态变量（发送时生成）")
+						continue
+					}
+					source, value, ok := a.varSource(name)
+					if !ok {
+						ui.RichText(c,
+							ui.Span{Text: name, Color: t.Danger, Weight: 600},
+							ui.Span{Text: " · ", Color: t.TextMuted},
+							ui.Span{Text: "未定义", Color: t.Danger, Weight: 600},
+						).FontSize(12).FontWeight(500).Tooltip(name + " · 未定义")
+						continue
+					}
+					col := panelSourceColor(t, source)
+					ui.RichText(c,
+						ui.Span{Text: name, Color: col, Weight: 600},
+						ui.Span{Text: " = ", Color: t.TextMuted},
+						ui.Span{Text: value, Color: t.Text},
+						ui.Span{Text: " "},
+						panelChipSpan(source, col),
+					).FontSize(12).FontWeight(500).Tooltip(fmt.Sprintf("%s = %s  [%s]", name, value, source))
 				}
-				line := fmt.Sprintf("%s = %s  [%s]", name, value, source)
-				ui.Text(c, line).FontSize(10).Tooltip(line)
-			}
+			})
 
 			// 2) 局部变量（集合祖先链）
 			var local map[string]string
 			if tab.Req != nil {
 				local = a.ws.CollectionVariables(tab.Req.ID)
 			}
-			panelVarsSection(c, "局部变量（集合变量）", local)
+			panelVarsSection(c, "局部变量（集合变量）", local, t.Success)
 
 			// 3) 环境变量（当前激活环境）
 			var envVars map[string]string
 			if a.envName != "无环境" {
 				envVars = a.ws.ActiveVariables()
 			}
-			panelVarsSection(c, "环境变量（"+a.envName+"）", envVars)
+			panelVarsSection(c, "环境变量（"+a.envName+"）", envVars, t.Accent)
 
 			// 4) 全局变量
 			globals := make(map[string]string)
@@ -391,7 +519,7 @@ func (a *App) variablesPanel(c *ui.Context) {
 					globals[kv.Key] = kv.Value
 				}
 			}
-			panelVarsSection(c, "全局变量", globals)
+			panelVarsSection(c, "全局变量", globals, panelPurple(t))
 
 			// 5) 本次请求会携带的 Cookie
 			a.panelCookieSection(c, tab)
@@ -400,21 +528,21 @@ func (a *App) variablesPanel(c *ui.Context) {
 }
 
 // panelVarsSection 列出某个来源的全部变量（按键排序）。
-func panelVarsSection(c *ui.Context, title string, rows map[string]string) {
-	panelHeading(c, fmt.Sprintf("%s（%d）", title, len(rows)))
-	if len(rows) == 0 {
-		panelMuted(c, "无")
-		return
-	}
-	keys := make([]string, 0, len(rows))
-	for k := range rows {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		line := k + " = " + rows[k]
-		ui.Text(c, line).FontSize(10).Tooltip(line)
-	}
+func panelVarsSection(c *ui.Context, title string, rows map[string]string, accent ui.Color) {
+	panelSection(c, fmt.Sprintf("%s（%d）", title, len(rows)), accent, func() {
+		if len(rows) == 0 {
+			panelMuted(c, "无")
+			return
+		}
+		keys := make([]string, 0, len(rows))
+		for k := range rows {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			panelKVLine(c, k, rows[k], accent)
+		}
+	})
 }
 
 // requestVarNames 按请求字段顺序收集本次请求引用的 {{变量}} 名称（去重）。
