@@ -67,7 +67,8 @@ func (a *App) rightPanelView(c *ui.Context) {
 			BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			ui.Text(c, title).FontSize(12).Bold()
 			ui.Spacer(c)
-			if iconButton(c, iconClose, "关闭面板").Clicked() {
+			// 与设置/Cookie/导出等工作区弹窗一致：无边框图标按钮，悬停才出现浅底。
+			if plainIconButton(c, iconClose, "关闭面板", 24, 13) {
 				a.rightPanel = 0
 			}
 		})
