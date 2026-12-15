@@ -57,6 +57,9 @@ type pmBody struct {
 	Raw        string `json:"raw"`
 	URLEncoded []pmKV `json:"urlencoded"`
 	FormData   []pmKV `json:"formdata"`
+	File       *struct {
+		Src string `json:"src"`
+	} `json:"file"`
 }
 
 type pmAuthWrap struct {
@@ -175,6 +178,11 @@ func convertItem(it pmItem, warns *[]string) *model.Node {
 				r.FormData = append(r.FormData, model.KV{
 					Enabled: !f.Disabled, Key: f.Key, Value: val, Type: typ, Description: pmDesc(f.Description),
 				})
+			}
+		case "file":
+			r.BodyType = "binary"
+			if b.File != nil {
+				r.Body = b.File.Src
 			}
 		case "", "none":
 			r.BodyType = "none"

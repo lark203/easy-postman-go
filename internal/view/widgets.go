@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -112,6 +113,93 @@ func (a *App) kvTable(c *ui.Context, rows *[]model.KV, height float32, onChange 
 				d.TextRanges(varRanges(kv.Description, varColor(a.darkMode))...)
 			})
 		case 4:
+			ui.Row(c.Key(key + "-del")).Center().Children(func() {
+				if iconButton(c, iconTrash, "删除该行").Clicked() {
+					pending = row
+				}
+			})
+		}
+	}).Height(height).FillWidth()
+	return pending
+}
+
+// openBodyFile 用系统文件对话框选请求体文件（form-data 文件行 / binary 请求体共用）。
+// 写成变量便于测试替换，不弹真实对话框。
+var openBodyFile = func(title string) (string, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Title:   title,
+		Filters: []mygo.FileFilter{{Name: "所有文件", Extensions: []string{"*"}}},
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(paths) == 0 {
+		return "", nil // 用户取消
+	}
+	return paths[0], nil
+}
+
+// pickBodyFile 调起文件选择（测试通过替换 openBodyFile 注入固定路径）。
+func pickBodyFile(title string) (string, error) { return openBodyFile(title) }
+
+// formDataTable 是 form-data 专用表格：在 kvTable 基础上多一列「类型（Text/File）」，
+// File 行在值输入框右侧提供「选择…」按钮直接选本地文件。
+func (a *App) formDataTable(c *ui.Context, rows *[]model.KV, height float32) int {
+	pending := -1
+	cols := []ui.TableColumn{
+		{Title: " ", Width: 30},
+		{Title: "键", Width: 170},
+		{Title: "类型", Width: 76},
+		{Title: "值", MinWidth: 180},
+		{Title: "说明", Width: 140},
+		{Title: "", Width: 36},
+	}
+	ui.Table(c, nil, cols, len(*rows), func(row, col int) {
+		kv := &(*rows)[row]
+		key := fmt.Sprintf("fd-%d-%d", row, col)
+		switch col {
+		case 0:
+			ui.Checkbox(c.Key(key+"-cb"), &kv.Enabled, "")
+		case 1:
+			ui.Row(c.Key(key + "-kbox")).FillWidth().Children(func() {
+				ui.TextInput(c.Key(key+"-k"), &kv.Key).FontSize(12).Fill()
+			})
+		case 2:
+			typ := "Text"
+			if strings.EqualFold(strings.TrimSpace(kv.Type), "File") {
+				typ = "File"
+			}
+			ui.Row(c.Key(key + "-tbox")).FillWidth().Children(func() {
+				if ui.Select(c.Key(key+"-type"), &typ, []string{"Text", "File"}).Width(68).Changed() {
+					kv.Type = typ
+				}
+			})
+		case 3:
+			file := strings.EqualFold(strings.TrimSpace(kv.Type), "File")
+			ui.Row(c.Key(key + "-vbox")).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+				v := ui.TextInput(c.Key(key+"-v"), &kv.Value).FontSize(12).Fill()
+				if file {
+					v.Placeholder("文件路径")
+				}
+				v.TextRanges(varRanges(kv.Value, varColor(a.darkMode))...)
+				if file {
+					if ui.Button(c, "选择…").FontSize(10).
+						Label(fmt.Sprintf("选择表单文件:%d", row)).Clicked() {
+						if p, err := pickBodyFile("选择表单文件"); err != nil {
+							a.aboutMsg = "选择文件失败：" + err.Error()
+						} else if p != "" {
+							kv.Value = p
+						}
+					}
+				}
+			})
+		case 4:
+			ui.Row(c.Key(key + "-dbox")).FillWidth().Children(func() {
+				d := ui.TextInput(c.Key(key+"-d"), &kv.Description).FontSize(12).
+					TextColor(c.Theme().TextMuted).Fill()
+				d.TextRanges(varRanges(kv.Description, varColor(a.darkMode))...)
+			})
+		case 5:
 			ui.Row(c.Key(key + "-del")).Center().Children(func() {
 				if iconButton(c, iconTrash, "删除该行").Clicked() {
 					pending = row

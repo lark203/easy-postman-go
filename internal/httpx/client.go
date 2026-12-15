@@ -11,10 +11,14 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptrace"
+	"net/textproto"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -74,8 +78,14 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 		return nil, fmt.Errorf("构造请求失败: %w", err)
 	}
 	applyHeaders(httpReq, req, scope)
-	if contentType != "" && httpReq.Header.Get("Content-Type") == "" {
-		httpReq.Header.Set("Content-Type", contentType)
+	if contentType != "" {
+		// form-data 的 boundary 必须与 body 一致：即使请求头里已有 Content-Type
+		// （如原版导入的 multipart/form-data，不带 boundary），也必须用生成的替换，
+		// 否则服务端拿不到 boundary，解析不出任何字段。
+		existing := httpReq.Header.Get("Content-Type")
+		if existing == "" || strings.HasPrefix(strings.ToLower(contentType), "multipart/form-data") {
+			httpReq.Header.Set("Content-Type", contentType)
+		}
 	}
 	applyAuth(httpReq, req, scope)
 
@@ -224,17 +234,78 @@ func buildBody(req *model.Request, scope map[string]string) (io.Reader, string, 
 		var buf bytes.Buffer
 		w := multipart.NewWriter(&buf)
 		for _, f := range req.FormData {
-			if !f.Enabled || f.Key == "" || strings.EqualFold(f.Type, "File") {
-				continue // 文件字段尚未支持上传，先跳过而不是塞空值
+			if !f.Enabled || strings.TrimSpace(f.Key) == "" {
+				continue
 			}
-			_ = w.WriteField(vars.Resolve(f.Key, scope), vars.Resolve(f.Value, scope))
+			field := vars.Resolve(f.Key, scope)
+			if strings.EqualFold(strings.TrimSpace(f.Type), "File") {
+				path := strings.TrimSpace(vars.Resolve(f.Value, scope))
+				if path == "" {
+					continue // 还没选文件的文件行跳过
+				}
+				if err := writeFormFile(w, field, path); err != nil {
+					return nil, "", err
+				}
+				continue
+			}
+			if err := w.WriteField(field, vars.Resolve(f.Value, scope)); err != nil {
+				return nil, "", err
+			}
 		}
 		if err := w.Close(); err != nil {
 			return nil, "", err
 		}
 		return &buf, w.FormDataContentType(), nil
+
+	case "binary":
+		path := strings.TrimSpace(vars.Resolve(req.Body, scope))
+		if path == "" {
+			return nil, "", nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, "", fmt.Errorf("读取请求体文件失败: %w", err)
+		}
+		return bytes.NewReader(data), detectContentType(path), nil
 	}
 	return nil, "", nil
+}
+
+// quoteEscaper 按 multipart 头部的规则转义引号与反斜杠。
+var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
+
+func escapeQuotes(s string) string { return quoteEscaper.Replace(s) }
+
+// detectContentType 按文件扩展名推断 MIME，未知时退回 application/octet-stream。
+func detectContentType(path string) string {
+	if ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(path))); ct != "" {
+		return ct
+	}
+	return "application/octet-stream"
+}
+
+// ContentTypeForFile 按扩展名推断文件 MIME（界面切到 binary / 选择文件时同步请求头用）。
+func ContentTypeForFile(path string) string { return detectContentType(path) }
+
+// writeFormFile 把一个本地文件作为 multipart 文件段写入（同名多行即多文件）。
+func writeFormFile(w *multipart.Writer, field, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("打开上传文件失败: %w", err)
+	}
+	defer f.Close()
+	h := make(textproto.MIMEHeader)
+	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`,
+		escapeQuotes(field), escapeQuotes(filepath.Base(path))))
+	h.Set("Content-Type", detectContentType(path))
+	part, err := w.CreatePart(h)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(part, f); err != nil {
+		return fmt.Errorf("读取上传文件失败: %w", err)
+	}
+	return nil
 }
 
 func applyHeaders(r *http.Request, req *model.Request, scope map[string]string) {

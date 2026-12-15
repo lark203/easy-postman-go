@@ -82,6 +82,10 @@ func Curl(r *model.Request) string {
 			}
 			parts = append(parts, "-F", shellQuote(kv.Key+"="+v))
 		}
+	case "binary":
+		if r.Body != "" {
+			parts = append(parts, "--data-binary", shellQuote("@"+r.Body))
+		}
 	}
 
 	return strings.Join(parts, " ")

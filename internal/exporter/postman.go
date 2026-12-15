@@ -50,10 +50,16 @@ type pmReq struct {
 }
 
 type pmBody struct {
-	Mode       string `json:"mode"`
-	Raw        string `json:"raw,omitempty"`
-	URLEncoded []pmKV `json:"urlencoded,omitempty"`
-	FormData   []pmKV `json:"formdata,omitempty"`
+	Mode       string  `json:"mode"`
+	Raw        string  `json:"raw,omitempty"`
+	URLEncoded []pmKV  `json:"urlencoded,omitempty"`
+	FormData   []pmKV  `json:"formdata,omitempty"`
+	File       *pmFile `json:"file,omitempty"`
+}
+
+// pmFile 是 Postman v2.1 的 binary 请求体（mode=file）。
+type pmFile struct {
+	Src string `json:"src,omitempty"`
 }
 
 // pmKV 同时用于 header / urlencoded / formdata / auth 的键值列表。
@@ -191,6 +197,8 @@ func bodyOf(r *model.Request, warns *[]string) *pmBody {
 		return &pmBody{Mode: "urlencoded", URLEncoded: kvsOf(r.Urlencoded, false)}
 	case "form-data":
 		return &pmBody{Mode: "formdata", FormData: formOf(r.FormData)}
+	case "binary":
+		return &pmBody{Mode: "file", File: &pmFile{Src: r.Body}}
 	case "", "none":
 		return nil
 	default:

@@ -2,6 +2,8 @@ package view
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -14,7 +16,7 @@ import (
 var (
 	httpMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 	reqTabs     = []string{"文档", "参数", "授权", "请求头", "请求体", "脚本", "设置"}
-	bodyKinds   = []string{"none", "raw", "form-data", "x-www-form-urlencoded"}
+	bodyKinds   = []string{"none", "raw", "form-data", "x-www-form-urlencoded", "binary"}
 	bodyLangs   = []string{"JSON", "Text", "XML", "HTML"}
 )
 
@@ -258,11 +260,13 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 			sectionTitle(c, "类型")
 			if ui.Select(c, &tab.BodyType, bodyKinds).Width(220).Changed() {
 				tab.BodyState = nil
+				a.syncContentTypeHeader(tab)
 				a.dirty = true
 			}
 			if tab.BodyType == "raw" {
 				if ui.Select(c, &tab.BodyLang, bodyLangs).Width(120).Changed() {
 					tab.BodyState = nil
+					a.syncContentTypeHeader(tab)
 					a.dirty = true
 				}
 			}
@@ -275,12 +279,28 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 		})
 		switch tab.BodyType {
 		case "form-data":
-			if del := a.kvTable(c, &tab.FormData, 240); del >= 0 {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				sectionTitle(c, "表单字段")
+				ui.Spacer(c)
+				if ui.Button(c, "添加一行").FontSize(11).Clicked() {
+					tab.FormData = append(tab.FormData, model.KV{Enabled: true, Type: "Text"})
+					a.dirty = true
+				}
+			})
+			if del := a.formDataTable(c, &tab.FormData, 210); del >= 0 {
 				tab.FormData = append(tab.FormData[:del], tab.FormData[del+1:]...)
 				a.dirty = true
 			}
 		case "x-www-form-urlencoded":
-			if del := a.kvTable(c, &tab.Urlencoded, 240); del >= 0 {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				sectionTitle(c, "表单字段")
+				ui.Spacer(c)
+				if ui.Button(c, "添加一行").FontSize(11).Clicked() {
+					tab.Urlencoded = append(tab.Urlencoded, model.KV{Enabled: true})
+					a.dirty = true
+				}
+			})
+			if del := a.kvTable(c, &tab.Urlencoded, 210); del >= 0 {
 				tab.Urlencoded = append(tab.Urlencoded[:del], tab.Urlencoded[del+1:]...)
 				a.dirty = true
 			}
@@ -289,9 +309,81 @@ func (a *App) bodyPane(c *ui.Context, tab *OpenTab) {
 				tab.Body = tab.bodyText()
 			}
 			a.codeView(c, &tab.BodyState, tab.Body, languageFile(strings.ToLower(tab.BodyLang)), false, false)
+		case "binary":
+			a.binaryBodyPane(c, tab)
 		default:
 			ui.Text(c, "该请求没有请求体").FontSize(12).TextColor(c.Theme().TextMuted)
 		}
+	})
+}
+
+// syncContentTypeHeader 在界面切换请求体类型 / 原始语言 / 选择二进制文件时，
+// 自动更新请求头里的 Content-Type（与原版一致，避免切换类型后残留旧类型头）。
+func (a *App) syncContentTypeHeader(tab *OpenTab) {
+	switch strings.ToLower(strings.TrimSpace(tab.BodyType)) {
+	case "none":
+		removeHeader(&tab.Headers, "Content-Type")
+	case "raw":
+		setOrUpdateHeader(&tab.Headers, "Content-Type", contentTypeFor(tab.BodyLang))
+	case "form-data":
+		setOrUpdateHeader(&tab.Headers, "Content-Type", "multipart/form-data")
+	case "x-www-form-urlencoded":
+		setOrUpdateHeader(&tab.Headers, "Content-Type", "application/x-www-form-urlencoded")
+	case "binary":
+		setOrUpdateHeader(&tab.Headers, "Content-Type", httpx.ContentTypeForFile(strings.TrimSpace(tab.Body)))
+	}
+}
+
+func setOrUpdateHeader(rows *[]model.KV, key, value string) {
+	for i := range *rows {
+		if strings.EqualFold(strings.TrimSpace((*rows)[i].Key), key) {
+			(*rows)[i].Value = value
+			(*rows)[i].Enabled = true
+			return
+		}
+	}
+	*rows = append(*rows, model.KV{Enabled: true, Key: key, Value: value})
+}
+
+func removeHeader(rows *[]model.KV, key string) {
+	out := (*rows)[:0]
+	for _, r := range *rows {
+		if strings.EqualFold(strings.TrimSpace(r.Key), key) {
+			continue
+		}
+		out = append(out, r)
+	}
+	*rows = out
+}
+
+// binaryBodyPane：二进制请求体，Body 存文件路径（与原版一致），发送时读取文件原始字节。
+func (a *App) binaryBodyPane(c *ui.Context, tab *OpenTab) {
+	t := c.Theme()
+	ui.Column(c).Gap(8).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			sectionTitle(c, "二进制文件")
+			ui.Spacer(c)
+			if ui.Button(c, "选择文件…").Label("选择请求体文件").FontSize(11).Clicked() {
+				if p, err := pickBodyFile("选择请求体文件"); err != nil {
+					a.aboutMsg = "选择文件失败：" + err.Error()
+				} else if p != "" {
+					tab.Body = p
+					a.syncContentTypeHeader(tab)
+					a.dirty = true
+				}
+			}
+		})
+		ui.TextInput(c, &tab.Body).FontSize(12).Fill().Placeholder("文件路径，支持 {{变量}}")
+		if p := strings.TrimSpace(tab.Body); p != "" {
+			if info, err := os.Stat(p); err == nil {
+				ui.Text(c, fmt.Sprintf("%s · %s", filepath.Base(p), humanSize(int(info.Size())))).
+					FontSize(11).TextColor(t.TextMuted)
+			} else {
+				ui.Text(c, "文件不存在："+p).FontSize(11).TextColor(ui.Hex("#d0453b"))
+			}
+		}
+		ui.Text(c, "发送时按文件原始字节上传，Content-Type 默认按扩展名识别（可在请求头里覆盖）。").
+			FontSize(10).TextColor(t.TextMuted)
 	})
 }
 
