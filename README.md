@@ -283,9 +283,9 @@ git push origin v1.2.0
 
 ## 图标资源
 
-| 主图标 | 备用线稿海豚 | 备用黑白鲸鱼 | 新增简笔画海豚 |
-| --- | --- | --- | --- |
-| <img src="resources/icon.png" width="96" alt="主图标"> | <img src="resources/icon-line.png" width="96" alt="备用线稿海豚"> | <img src="resources/icon-whale.png" width="96" alt="备用黑白鲸鱼"> | <img src="resources/icon-dolphin-bw.png" width="96" alt="新增白底黑线简笔画海豚"> |
+| 主图标 | 备用线稿海豚 | 备用黑白鲸鱼 | 新增简笔画海豚 | 彩绘喷水鲸鱼 |
+| --- | --- | --- | --- | --- |
+| <img src="resources/icon.png" width="96" alt="主图标"> | <img src="resources/icon-line.png" width="96" alt="备用线稿海豚"> | <img src="resources/icon-whale.png" width="96" alt="备用黑白鲸鱼"> | <img src="resources/icon-dolphin-bw.png" width="96" alt="新增白底黑线简笔画海豚"> | <img src="resources/icon-whale-spout.png" width="96" alt="彩绘喷水鲸鱼"> |
 
 ## 许可
 
