@@ -88,24 +88,47 @@ func (a *App) cookieManagerDialog(c *ui.Context) {
 							FontSize(11).TextColor(t.TextMuted)
 					})
 				} else {
+					// 表头与行用同一套列宽：值列自适应，其余固定；过期时间精确到秒，Secure 单独一列。
+					const (
+						ckNameW    float32 = 110
+						ckDomainW  float32 = 120
+						ckPathW    float32 = 45
+						ckExpiresW float32 = 150
+						ckSecureW  float32 = 44
+					)
+					ui.Row(c).Height(28).Padding(0, 26).Gap(8).AlignItems(ui.Center).
+						BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+						ui.Text(c, "名称").FontSize(10).TextColor(t.TextMuted).Width(ckNameW)
+						ui.Text(c, "值").FontSize(10).TextColor(t.TextMuted).Grow(1)
+						ui.Text(c, "域名").FontSize(10).TextColor(t.TextMuted).Width(ckDomainW)
+						ui.Text(c, "路径").FontSize(10).TextColor(t.TextMuted).Width(ckPathW)
+						ui.Text(c, "过期时间").FontSize(10).TextColor(t.TextMuted).Width(ckExpiresW)
+						ui.Text(c, "HTTPS").FontSize(10).TextColor(t.TextMuted).Width(ckSecureW)
+					})
 					// Scroll 默认垂直居中，Justify(Start) 让列表贴顶。
 					ui.Scroll(c).Grow(1).Justify(ui.Start).Padding(10, 16).Children(func() {
 						ui.Column(c).Gap(6).Children(func() {
 							for _, ck := range matched {
 								ck := ck
-								row := ui.Row(c).Height(32).Padding(0, 10).Radius(6).Gap(10).
+								row := ui.Row(c).Height(32).Padding(0, 10).Radius(6).Gap(8).
 									AlignItems(ui.Center).Background(t.Surface).Label("Cookie:" + ck.Name)
 								if a.cookieSel == ck.key() {
 									row.Background(selectionTint(t))
 								}
 								row.Children(func() {
-									ui.Text(c, ck.Name).FontSize(12).Width(140).SingleLine()
-									ui.Text(c, ck.Value).FontSize(12).Grow(1).SingleLine()
-									ui.Text(c, ck.Domain).FontSize(11).TextColor(t.TextMuted).Width(150).SingleLine()
-									ui.Text(c, ck.Path).FontSize(11).TextColor(t.TextMuted).Width(60).SingleLine()
-									if ck.Session {
-										ui.Badge(c, "会话").FontSize(9)
-									}
+									ui.Text(c, ck.Name).FontSize(12).Width(ckNameW).SingleLine().Tooltip(ck.Name)
+									ui.Text(c, ck.Value).FontSize(12).Grow(1).SingleLine().Tooltip(ck.Value)
+									ui.Text(c, ck.Domain).FontSize(11).TextColor(t.TextMuted).Width(ckDomainW).SingleLine().Tooltip(ck.Domain)
+									ui.Text(c, ck.Path).FontSize(11).TextColor(t.TextMuted).Width(ckPathW).SingleLine().Tooltip(ck.Path)
+									exp := cookieExpiresLabel(ck)
+									ui.Row(c).Width(ckExpiresW).AlignItems(ui.Center).
+										Label("Cookie过期:" + ck.Name).Children(func() {
+										ui.Text(c, exp).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(exp)
+									})
+									ui.Row(c).Width(ckSecureW).AlignItems(ui.Center).
+										Label("Cookie安全:" + ck.Name).Children(func() {
+										ui.Text(c, boolText(ck.Secure)).FontSize(11)
+									})
 								})
 								if row.Clicked() {
 									a.cookieSel = ck.key()
@@ -167,7 +190,8 @@ func (a *App) cookieFormPane(c *ui.Context) {
 		})
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Checkbox(c, &a.cookieForm.Secure, "仅 HTTPS")
-			ui.Text(c, "过期时间可填 2026-12-31 或 RFC3339").FontSize(10).TextColor(t.TextMuted)
+			ui.Text(c, "过期时间支持 2026-12-31 23:59:59、2026-12-31 或 RFC3339，留空表示不过期").
+				FontSize(10).TextColor(t.TextMuted)
 		})
 	})
 }
@@ -210,7 +234,7 @@ func (a *App) editSelectedCookie() {
 		Name: v.Name, Value: v.Value, Domain: v.Domain, Path: v.Path, Secure: v.Secure,
 	}
 	if !v.Expires.IsZero() {
-		a.cookieForm.Expires = v.Expires.Format("2006-01-02")
+		a.cookieForm.Expires = v.Expires.Local().Format("2006-01-02 15:04:05")
 	}
 	a.cookieEditKey = v.key()
 	a.cookieMsg = ""
@@ -247,6 +271,17 @@ func (a *App) deleteCookie(v CookieView) {
 	a.cookieMsg = "已删除 Cookie"
 }
 
+// cookieExpiresLabel 返回列表里的过期时间展示：会话 / 不过期 / 本地时间（精确到秒）。
+func cookieExpiresLabel(v CookieView) string {
+	if v.Session {
+		return "会话"
+	}
+	if v.Expires.IsZero() {
+		return "不过期"
+	}
+	return v.Expires.Local().Format("2006-01-02 15:04:05")
+}
+
 // saveCookieForm 校验并写入 store；编辑时先删旧条目，再以新值覆盖。
 func (a *App) saveCookieForm() {
 	if a.cookieStore == nil {
@@ -273,14 +308,19 @@ func (a *App) saveCookieForm() {
 	}
 	var exp time.Time
 	if s := strings.TrimSpace(f.Expires); s != "" {
-		for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02"} {
-			if v, err := time.Parse(layout, s); err == nil {
-				exp = v
-				break
-			}
+		if v, err := time.Parse(time.RFC3339, s); err == nil {
+			exp = v
+		} else if v, err := time.ParseInLocation("2006-01-02 15:04:05", s, time.Local); err == nil {
+			exp = v
+		} else if v, err := time.ParseInLocation("2006-01-02", s, time.Local); err == nil {
+			exp = v
 		}
 		if exp.IsZero() {
-			a.cookieMsg = "过期时间格式不对，请用 2026-12-31 或 RFC3339"
+			a.cookieMsg = "过期时间格式不对，请用 2026-12-31 23:59:59、2026-12-31 或 RFC3339"
+			return
+		}
+		if !exp.After(time.Now()) {
+			a.cookieMsg = "过期时间必须晚于当前时间"
 			return
 		}
 	}

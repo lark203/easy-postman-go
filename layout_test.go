@@ -215,7 +215,7 @@ func TestRenameRequestUpdatesTab(t *testing.T) {
 	}
 }
 
-// 选中集合后，标签栏的“+”应把新请求建到该集合下。
+// 选中集合后，标签下拉里的「新建请求」应把新请求建到该集合下。
 func TestNewRequestUsesSelectedGroup(t *testing.T) {
 	ws := tempWorkspace(t)
 	app := view.New(ws)
@@ -235,8 +235,12 @@ func TestNewRequestUsesSelectedGroup(t *testing.T) {
 			before[n.Data.ID] = true
 		}
 	})
-	if err := tt.Click("新建请求"); err != nil {
-		t.Fatalf("点击新建请求失败: %v", err)
+	// 标签栏已移除独立的「+」按钮：从标签下拉面板底部的「新建请求」进入。
+	if err := tt.Click("标签列表"); err != nil {
+		t.Fatalf("打开标签下拉失败: %v", err)
+	}
+	if err := tt.Click("下拉新建请求"); err != nil {
+		t.Fatalf("点击下拉新建请求失败: %v", err)
 	}
 	t.Logf("点击后 selectedGroup=%v tabs=%d", app.SelectedGroup().Name, app.TabCount())
 	var created *model.Request

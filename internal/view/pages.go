@@ -251,7 +251,8 @@ func (a *App) funcResultsPane(c *ui.Context) {
 		r := a.funcResults[row]
 		switch col {
 		case 0:
-			ui.Text(c, r.Method+" "+r.URL).FontSize(12).SingleLine()
+			line := r.Method + " " + r.URL
+			ui.Text(c, line).FontSize(12).Tooltip(line)
 		case 1:
 			ui.Text(c, fmt.Sprint(r.Status)).FontSize(12).Bold().TextColor(statusColor(r.Status, c.Theme()))
 		default:
@@ -468,7 +469,7 @@ func (a *App) historyPage(c *ui.Context) {
 			case 1:
 				methodBadge(c, h.Method)
 			case 2:
-				ui.Text(c, h.URL).FontSize(12).SingleLine()
+				ui.Text(c, h.URL).FontSize(12).Tooltip(h.URL)
 			case 3:
 				if h.Status > 0 {
 					ui.Text(c, fmt.Sprint(h.Status)).FontSize(12).TextColor(statusColor(h.Status, t))

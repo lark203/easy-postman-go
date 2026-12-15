@@ -20,6 +20,7 @@ func TestRightPanelCloseButtonBorderlessAndCloses(t *testing.T) {
 	}{
 		{"代码片段", 1},
 		{"请求概览", 2},
+		{"请求变量", 3},
 	} {
 		if err := tt.Click(open.label); err != nil {
 			t.Fatalf("点击 %s 失败: %v", open.label, err)

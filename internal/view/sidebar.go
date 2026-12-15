@@ -356,10 +356,6 @@ func (a *App) tabBar(c *ui.Context) {
 			a.tabMenuOpen = !a.tabMenuOpen
 		}
 		ui.Popover(c, menu, &a.tabMenuOpen, func() { a.tabMenuPanel(c) })
-
-		if iconButton(c, iconPlus, "新建请求").Clicked() {
-			a.newRequestForSelection()
-		}
 	})
 }
 

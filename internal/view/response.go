@@ -173,14 +173,16 @@ func (a *App) responseHeaders(c *ui.Context, tab *OpenTab) {
 	}
 	sort.Strings(keys)
 
-	cols := []ui.TableColumn{{Title: "名称", Width: 240}, {Title: "值"}}
+	cols := []ui.TableColumn{{Title: "名称", Width: 200}, {Title: "值"}}
 	ui.Table(c, nil, cols, len(keys), func(row, col int) {
 		k := keys[row]
 		switch col {
 		case 0:
-			ui.Text(c, k).FontSize(12).SingleLine()
+			ui.Text(c, k).FontSize(12).SingleLine().Tooltip(k)
 		default:
-			ui.Text(c, strings.Join(tab.Resp.Headers[k], ", ")).FontSize(12).SingleLine()
+			val := strings.Join(tab.Resp.Headers[k], ", ")
+			// 长响应头（Set-Cookie / Location 等）自动换行，悬停看完整值。
+			ui.Text(c, val).FontSize(12).Tooltip(val)
 		}
 	}).Grow(1)
 }
@@ -191,12 +193,13 @@ func (a *App) responseTests(c *ui.Context, tab *OpenTab) {
 		ui.Text(c, "没有断言结果（在后置脚本里写 pm.test 触发）").FontSize(12).TextColor(t.TextMuted)
 		return
 	}
-	cols := []ui.TableColumn{{Title: "名称"}, {Title: "结果", Width: 90}, {Title: "异常信息", Width: 280}}
+	// 名称列限宽，异常信息吃满剩余宽度并自动换行；两列都带悬停全文提示。
+	cols := []ui.TableColumn{{Title: "名称", Width: 200}, {Title: "结果", Width: 72}, {Title: "异常信息"}}
 	ui.Table(c, nil, cols, len(tab.Tests), func(row, col int) {
 		tr := tab.Tests[row]
 		switch col {
 		case 0:
-			ui.Text(c, tr.Name).FontSize(12).SingleLine()
+			ui.Text(c, tr.Name).FontSize(12).SingleLine().Tooltip(tr.Name)
 		case 1:
 			if tr.Passed {
 				ui.Text(c, "通过").FontSize(12).Bold().TextColor(ui.Hex("#1f9d55"))
@@ -204,7 +207,7 @@ func (a *App) responseTests(c *ui.Context, tab *OpenTab) {
 				ui.Text(c, "失败").FontSize(12).Bold().TextColor(ui.Hex("#d0453b"))
 			}
 		default:
-			ui.Text(c, tr.Message).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, tr.Message).FontSize(12).TextColor(t.TextMuted).Tooltip(tr.Message)
 		}
 	}).Grow(1)
 }
@@ -217,7 +220,7 @@ func (a *App) responseLog(c *ui.Context, tab *OpenTab) {
 	}
 	ui.Scroll(c).Grow(1).Children(func() {
 		for _, line := range tab.Log {
-			ui.Text(c, line).Font("monospace").FontSize(11).SingleLine().Padding(2, 0)
+			ui.Text(c, line).Font("monospace").FontSize(11).SingleLine().Padding(2, 0).Tooltip(line)
 		}
 	})
 }
