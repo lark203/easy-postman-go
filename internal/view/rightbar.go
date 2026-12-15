@@ -26,7 +26,8 @@ var codeSnippets = []struct {
 // rightRail 是最右侧的功能栏：代码片段、请求概览与请求变量。
 func (a *App) rightRail(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Width(30).FillHeight().Gap(8).Padding(8, 0).AlignItems(ui.Center).
+	// 固定宽度、不参与压缩：右侧面板展开时仍保持完整可见，不被中间内容挤到窗口外。
+	ui.Column(c).Width(30).FillHeight().Shrink(0).Label("右侧功能栏").Gap(8).Padding(8, 0).AlignItems(ui.Center).
 		Background(t.Surface).BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
 		item := func(ic *ui.SVG, label string, panel int) {
 			active := a.rightPanel == panel
@@ -65,7 +66,8 @@ func (a *App) rightPanelView(c *ui.Context) {
 	case 3:
 		title = "请求变量"
 	}
-	ui.Column(c).Width(260).FillHeight().Background(t.Surface).
+	// 固定宽度、不参与压缩：面板内容不完整时也不牺牲面板自身宽度；空间由中间内容区让出。
+	ui.Column(c).Width(260).FillHeight().Shrink(0).Label("右侧功能面板").Background(t.Surface).
 		BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
 		// 底边线画在行内（BorderWidth），与标签栏的底边落在同一像素行；
 		// 用独立 Divider 会落在下一行，交界处出现 1px 台阶。

@@ -240,12 +240,16 @@ func (a *App) funcConfigPane(c *ui.Context) {
 		})
 		return
 	}
-	state := &ui.ListState{Key: func(row int) any {
+	// 复用同一个 ListState：行滚动位置与选中态绑在它上面，不能每帧新建。
+	state := &a.funcConfigList
+	state.Key = func(row int) any {
 		if row >= 0 && row < len(a.funcRows) {
 			return a.funcRows[row].ID
 		}
 		return row
-	}, Selected: &a.funcSelRow, Columns: a.funcCols}
+	}
+	state.Selected = &a.funcSelRow
+	state.Columns = a.funcCols
 	state.CellMenu = func(m *ui.Menu, row, _ int) {
 		if row < 0 || row >= len(a.funcRows) {
 			return
@@ -448,16 +452,16 @@ func (a *App) historyPage(c *ui.Context) {
 	ui.Column(c).Fill().MinHeight(0).Padding(12).Gap(8).Children(func() {
 		// 工具条：搜索 / 方法 / 状态段三个条件可组合，右侧显示命中数。
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "请求历史").FontSize(14).Bold()
+			ui.Text(c, "请求历史").FontSize(14).Bold().SingleLine().Shrink(0)
 			ui.SearchField(c, &a.historyQuery).Label("历史搜索").
-				Placeholder("搜索 URL").Width(200)
+				Placeholder("搜索 URL").Grow(1).MinWidth(120).MaxWidth(200)
 			ui.Select(c, &a.historyMethod, history.MethodOptions).
-				Label("历史方法筛选").Width(120)
+				Label("历史方法筛选").Width(110).MinWidth(110)
 			ui.Select(c, &a.historyStatus, history.StatusOptions).
-				Label("历史状态筛选").Width(120)
+				Label("历史状态筛选").Width(110).MinWidth(110)
 			ui.Spacer(c)
 			ui.Text(c, fmt.Sprintf("%d / %d 条", len(rows), len(a.history))).
-				FontSize(11).TextColor(t.TextMuted)
+				FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(0)
 			if ui.Button(c, "清空").FontSize(11).Clicked() {
 				a.askHistoryConfirm("clear", "确定清空全部历史记录？此操作无法撤销。")
 			}

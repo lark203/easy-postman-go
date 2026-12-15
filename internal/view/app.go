@@ -98,6 +98,10 @@ type App struct {
 	// 两个表格的列宽/列序：由 Table 随用户拖拽更新，随视图每帧重建而保留。
 	funcCols       ui.TableLayout
 	funcResultCols ui.TableLayout
+	// 两个表格的列表状态必须跨帧复用：Table 的行滚动位置绑在 ListState 上，
+	// 每帧新建 &ui.ListState{} 会把它当成一张全新的表，滚轮一滚就回到顶部。
+	funcConfigList ui.ListState
+	funcResultList ui.ListState
 
 	// 环境页
 	envSel int
@@ -305,6 +309,8 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.funcHistory = nil
 	a.funcResultSel = "root"
 	a.funcSelRow = -1
+	a.funcConfigList = ui.ListState{}
+	a.funcResultList = ui.ListState{}
 	a.funcStore = functional.Open(ws.Dir)
 	a.selectedGroup = nil
 	a.history = nil

@@ -323,7 +323,10 @@ func (a *App) funcOverview(c *ui.Context) {
 			{Title: "耗时", ID: "cost", Width: 90},
 			{Title: "结果", ID: "result", Width: 80},
 		}
-		state := &ui.ListState{Selected: &a.funcSelRow, Columns: a.funcResultCols}
+		// 复用同一个 ListState，滚轮滚动位置才能跨帧保留。
+		state := &a.funcResultList
+		state.Selected = &a.funcSelRow
+		state.Columns = a.funcResultCols
 		table := ui.Table(c, state, cols, len(cards), func(row, col int) {
 			r := cards[row]
 			switch col {

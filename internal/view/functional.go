@@ -50,6 +50,8 @@ func (a *App) loadFuncRows() {
 	a.funcLastElapsed = 0
 	a.funcTotal = 0
 	a.funcGen++
+	a.funcConfigList = ui.ListState{}
+	a.funcResultList = ui.ListState{}
 	if a.funcStore == nil {
 		return
 	}
@@ -154,6 +156,8 @@ func (a *App) clearFuncRows() {
 	a.funcTotal = 0
 	a.funcGen++
 	a.funcTab = 0
+	a.funcConfigList = ui.ListState{}
+	a.funcResultList = ui.ListState{}
 	if a.funcStore != nil {
 		if err := a.funcStore.Clear(); err != nil {
 			a.aboutMsg = "清空功能测试配置失败：" + err.Error()

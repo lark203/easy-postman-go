@@ -18,7 +18,11 @@ func (a *App) View(c *ui.Context) {
 		a.titleBar(c)
 		ui.Row(c).Grow(1).Children(func() {
 			a.rail(c)
-			ui.Column(c).Grow(1).FillHeight().Children(func() {
+			// MinWidth(0) 是横向 flex 的必需项：右侧面板展开后，中间内容必须能让出
+			// 260px，否则该列会按内容最小宽度撑住（表格列宽、工具栏定宽控件都会参与
+			// 最小宽度计算），把右侧面板和最右功能栏一起顶出窗口。MinHeight(0) 同理，
+			// 保证内容不会把底部控制台挤走。
+			ui.Column(c).Grow(1).FillHeight().MinWidth(0).MinHeight(0).Clip().Label("主内容区").Children(func() {
 				a.content(c)
 				if a.consoleOpen {
 					a.consoleView(c)
@@ -60,7 +64,8 @@ func (a *App) rail(c *ui.Context) {
 		width, itemW, itemH, iconSize, gap, pad = 38, 30, 32, 18, 6, 6
 	}
 
-	ui.Column(c).Width(width).FillHeight().AlignItems(ui.Center).
+	// 固定宽度、不参与压缩：窗口变窄时让中间内容区让空间，导航栏保持完整。
+	ui.Column(c).Width(width).FillHeight().Shrink(0).AlignItems(ui.Center).
 		Gap(gap).Padding(pad, 0).
 		Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Children(func() {
 		for _, item := range pageNav {
