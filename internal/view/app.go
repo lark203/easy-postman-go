@@ -9,6 +9,7 @@ package view
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 
@@ -17,6 +18,7 @@ import (
 	"easy-postman-go/internal/history"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
+	"easy-postman-go/internal/settings"
 	"easy-postman-go/internal/workspace"
 )
 
@@ -153,6 +155,16 @@ type App struct {
 	historyConfirm     string // "" / "clear" / "delete:<id>"
 	historyConfirmMsg  string
 	historyConfirmOpen bool
+
+	// 界面偏好（主题 / 布局开关与尺寸）的持久化；themeSaved 表示用户明确选过主题。
+	settingsStore   *settings.Store
+	themeSaved      bool
+	settingsDirty   bool
+	settingsTimer   *time.Timer
+	savedConsoleH   float32
+	savedEnvSplit   float32
+	savedSideW      float32
+	savedReqPercent float32
 }
 
 // New 创建工作区对应的界面状态。
@@ -240,6 +252,12 @@ func New(ws *workspace.Workspace) *App {
 
 	if first := ws.FirstRequest(); first != nil {
 		a.OpenRequest(first)
+	}
+
+	// 恢复上次保存的界面偏好（主题 / 布局开关与尺寸）；文件缺失或损坏时保持默认。
+	if st, err := settings.Open(ws.Dir); err == nil {
+		a.settingsStore = st
+		a.applySettingsData(st.Get())
 	}
 	return a
 }
@@ -413,10 +431,17 @@ func (a *App) CancelRename() {
 // SetDark 同步当前主题状态（由 main 在窗口就绪后调用）。
 func (a *App) SetDark(v bool) { a.darkMode = v }
 
-// toggleTheme 切换明暗主题；无窗口（测试）时只改缓存值。
+// DarkTheme 返回当前是否深色主题（供 main 恢复主题与测试使用）。
+func (a *App) DarkTheme() bool { return a.darkMode }
+
+// HasSavedTheme 返回用户是否明确选过主题（未选过则启动时跟随系统）。
+func (a *App) HasSavedTheme() bool { return a.themeSaved }
+
+// toggleTheme 切换明暗主题；无窗口（测试）时只改缓存值。切换后立即落盘。
 func (a *App) toggleTheme() {
 	if a.win == nil {
 		a.darkMode = !a.darkMode
+		a.saveSettings()
 		return
 	}
 	if a.darkMode {
@@ -425,6 +450,102 @@ func (a *App) toggleTheme() {
 		mygo.Theme.SetSource(mygo.ThemeDark)
 	}
 	a.darkMode = mygo.Theme.IsDark()
+	a.saveSettings()
+}
+
+// applySettingsData 把已保存的界面偏好覆盖到默认值（nil 项保持默认），尺寸夹紧到合法范围。
+func (a *App) applySettingsData(d settings.Data) {
+	if d.Dark != nil {
+		a.darkMode = *d.Dark
+		a.themeSaved = true
+	}
+	if d.RailLabels != nil {
+		a.railLabels = *d.RailLabels
+	}
+	if d.LayoutSide != nil {
+		a.layoutSide = *d.LayoutSide
+	}
+	if d.ConsoleOpen != nil {
+		a.consoleOpen = *d.ConsoleOpen
+	}
+	if d.ConsoleH != nil {
+		a.consoleH = clampF(*d.ConsoleH, 90, 420)
+	}
+	if d.EnvSplit != nil {
+		a.envSplit = clampF(*d.EnvSplit, 120, 560)
+	}
+	if d.SideW != nil {
+		a.sideW = clampF(*d.SideW, 150, 260)
+	}
+	if d.ReqPercent != nil {
+		a.reqPercent = clampF(*d.ReqPercent, 15, 85)
+	}
+	a.rememberLayoutSizes()
+}
+
+func clampF(v, lo, hi float32) float32 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// rememberLayoutSizes 记录当前布局尺寸为「已落盘值」，View 据此判断拖拽是否产生新变化。
+func (a *App) rememberLayoutSizes() {
+	a.savedConsoleH = a.consoleH
+	a.savedEnvSplit = a.envSplit
+	a.savedSideW = a.sideW
+	a.savedReqPercent = a.reqPercent
+}
+
+// syncLayoutSizes 供 View 每帧调用：拖拽改动了布局尺寸就标记待保存。
+func (a *App) syncLayoutSizes() {
+	if a.consoleH != a.savedConsoleH || a.envSplit != a.savedEnvSplit ||
+		a.sideW != a.savedSideW || a.reqPercent != a.savedReqPercent {
+		a.markSettingsDirty()
+	}
+}
+
+// markSettingsDirty 400ms 节流写盘：拖拽期间不会每帧写文件，停止后仍会落盘。
+func (a *App) markSettingsDirty() {
+	if a.settingsStore == nil {
+		return
+	}
+	a.settingsDirty = true
+	if a.settingsTimer != nil {
+		return
+	}
+	a.settingsTimer = time.AfterFunc(400*time.Millisecond, func() {
+		a.uiUpdate(func() {
+			a.settingsTimer = nil
+			if a.settingsDirty {
+				a.settingsDirty = false
+				a.saveSettings()
+			}
+		})
+	})
+}
+
+// saveSettings 把当前界面偏好与布局尺寸写入 settings.json。
+func (a *App) saveSettings() {
+	if a.settingsStore == nil {
+		return
+	}
+	dark, rail, side, console := a.darkMode, a.railLabels, a.layoutSide, a.consoleOpen
+	ch, es, sw, rp := a.consoleH, a.envSplit, a.sideW, a.reqPercent
+	d := settings.Data{
+		Dark: &dark, RailLabels: &rail, LayoutSide: &side, ConsoleOpen: &console,
+		ConsoleH: &ch, EnvSplit: &es, SideW: &sw, ReqPercent: &rp,
+	}
+	if err := a.settingsStore.Save(d); err != nil {
+		a.aboutMsg = "设置保存失败：" + err.Error()
+		return
+	}
+	a.themeSaved = true
+	a.rememberLayoutSizes()
 }
 
 // RailLabels 返回左侧导航是否显示文字（供测试使用）。

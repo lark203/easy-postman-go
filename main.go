@@ -113,6 +113,14 @@ func main() {
 	view.SetAppIcon(appIconPNG)
 	app := view.New(ws)
 	mygo.App.WhenReady(func() {
+		// 恢复上次保存的主题；没选过则跟随系统。
+		if app.HasSavedTheme() {
+			if app.DarkTheme() {
+				mygo.Theme.SetSource(mygo.ThemeDark)
+			} else {
+				mygo.Theme.SetSource(mygo.ThemeLight)
+			}
+		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "EasyPostman",
 			Width:     1000,

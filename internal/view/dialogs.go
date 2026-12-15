@@ -271,7 +271,7 @@ func (a *App) settingsBody(c *ui.Context) {
 						}
 					})
 					ui.Checkbox(c, &a.consoleOpen, "启动后显示控制台")
-					ui.Text(c, "这些设置立即作用于界面；关闭应用后不会保留（未接入持久化文件）。").
+					ui.Text(c, "这些设置立即作用于界面并自动保存（.easypostman/settings.json），重启后保留。").
 						FontSize(10).TextColor(t.TextMuted)
 				})
 			}
@@ -287,6 +287,7 @@ func (a *App) applySettingsDraft() {
 	if a.draft.dark != a.darkMode {
 		a.toggleTheme()
 	}
+	a.saveSettings()
 }
 
 // cookiesDialog 挂到主视图；具体实现（可编辑管理器）见 cookiedlg.go。

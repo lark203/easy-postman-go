@@ -1,0 +1,69 @@
+// Package settings 持久化界面偏好与布局调整：主题、导航文字、请求/响应布局、
+// 控制台开关与高度、环境分栏高度、集合栏宽、左右布局比例。
+//
+// 文件放在 <workspace>/.easypostman/settings.json，与 history / cookies / globals 同处。
+// 字段用指针区分「从未设置」与「设为 false / 0」：未设置的项保持默认行为（如主题跟随系统）。
+package settings
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+
+	"easy-postman-go/internal/storefile"
+)
+
+// FileName 是工作区运行时目录里的设置文件名。
+const FileName = "settings.json"
+
+// Data 是持久化的界面偏好；nil 表示该项从未设置。
+type Data struct {
+	Dark        *bool    `json:"dark,omitempty"`
+	RailLabels  *bool    `json:"railLabels,omitempty"`
+	LayoutSide  *bool    `json:"layoutSide,omitempty"`
+	ConsoleOpen *bool    `json:"consoleOpen,omitempty"`
+	ConsoleH    *float32 `json:"consoleH,omitempty"`
+	EnvSplit    *float32 `json:"envSplit,omitempty"`
+	SideW       *float32 `json:"sideW,omitempty"`
+	ReqPercent  *float32 `json:"reqPercent,omitempty"`
+}
+
+// Store 读写单个工作区的 settings.json。
+type Store struct {
+	path string
+	data Data
+}
+
+// Open 读取设置文件；文件不存在或损坏时返回空设置（不阻断启动）。
+func Open(workspaceDir string) (*Store, error) {
+	s := &Store{path: storefile.Ensure(workspaceDir, FileName)}
+	buf, err := os.ReadFile(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return s, err
+	}
+	if len(buf) > 0 {
+		// 损坏时保持空设置：下次保存会覆盖，不会让界面起不来。
+		_ = json.Unmarshal(buf, &s.data)
+	}
+	return s, nil
+}
+
+// Get 返回当前设置。
+func (s *Store) Get() Data { return s.data }
+
+// Save 写盘并更新内存。
+func (s *Store) Save(d Data) error {
+	buf, err := json.MarshalIndent(d, "", "    ")
+	if err != nil {
+		return err
+	}
+	buf = append(buf, '\n')
+	if err := os.WriteFile(s.path, buf, 0o644); err != nil {
+		return err
+	}
+	s.data = d
+	return nil
+}

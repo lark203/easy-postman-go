@@ -38,6 +38,9 @@ func (a *App) View(c *ui.Context) {
 		a.historyConfirmDialog(c)
 		a.cookieConfirmDialog(c)
 	})
+	// 拖拽类布局尺寸（控制台高度 / 环境分栏 / 集合栏宽 / 左右布局比例）由控件直接改，
+	// 这里逐帧对比已落盘值，有变化就防抖写盘。
+	a.syncLayoutSizes()
 }
 
 // rail：左侧图标导航栏。
@@ -138,9 +141,11 @@ func (a *App) statusBar(c *ui.Context) {
 		Background(t.Surface).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		if sizedIconButton(c, iconPanel, labelToggle, 24, 14).Clicked() {
 			a.railLabels = !a.railLabels
+			a.saveSettings()
 		}
 		if sizedIconButton(c, iconTerminal, "控制台", 24, 14).Clicked() {
 			a.consoleOpen = !a.consoleOpen
+			a.saveSettings()
 		}
 		if a.aboutMsg != "" {
 			ui.Text(c, a.aboutMsg).FontSize(11).TextColor(t.TextMuted).SingleLine()
@@ -156,6 +161,7 @@ func (a *App) statusBar(c *ui.Context) {
 		}
 		if sizedIconButton(c, iconLayout, "切换请求/响应布局", 24, 14).Clicked() {
 			a.layoutSide = !a.layoutSide
+			a.saveSettings()
 		}
 		if sizedIconButton(c, iconCookie, "Cookie", 24, 14).Clicked() {
 			a.cookiesOpen = true
@@ -203,6 +209,7 @@ func (a *App) consoleView(c *ui.Context) {
 				ui.Spacer(c)
 				if plainIconButton(c, iconClose, "隐藏控制台", 22, 12) {
 					a.consoleOpen = false
+					a.saveSettings()
 				}
 			})
 		ui.Scroll(c).Grow(1).Padding(2, 10).Children(func() {
