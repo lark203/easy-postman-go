@@ -63,3 +63,40 @@ func TestCryptoSnippetsInsertIntoMatchingScript(t *testing.T) {
 		t.Errorf("后置脚本未写入解密片段: %q", tab.Postscript)
 	}
 }
+
+// 代码片段面板按前置 / 后置脚本分组展示，避免两类片段混在一起难以查找。
+func TestSnippetPanelGroupsPreAndPost(t *testing.T) {
+	app := appWithTab(t, &model.Request{
+		ID: "r-snippet-group", Name: "片段分组", Method: "GET", URL: "https://x.test",
+	})
+	app.rightPanel = 1
+	tt := ui.NewTester(app.View, 1200, 1100)
+	all := strings.Join(tt.Texts(), "|")
+	for _, want := range []string{"前置脚本（3）", "后置脚本（7）"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("片段面板缺少分组标题 %q", want)
+		}
+	}
+}
+
+// 请求概览展示已经合并集合继承的前置 / 后置脚本内容。
+func TestOverviewPanelShowsScripts(t *testing.T) {
+	req := &model.Request{
+		ID: "r-script-overview", Name: "脚本概览", Method: "POST", URL: "https://x.test",
+		Prescript:  `pm.environment.set('token','overview-pre');`,
+		Postscript: `pm.test('overview-post', function () {});`,
+	}
+	app := appWithTab(t, req)
+	app.rightPanel = 2
+	tt := ui.NewTester(app.View, 1200, 1200)
+	all := strings.Join(tt.Texts(), "|")
+	for _, want := range []string{
+		"脚本", "前置脚本", "后置脚本", "已配置",
+		"pm.environment.set('token','overview-pre');",
+		"pm.test('overview-post', function () {});",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("请求概览缺少脚本信息 %q", want)
+		}
+	}
+}

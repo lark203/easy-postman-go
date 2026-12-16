@@ -113,49 +113,66 @@ func (a *App) snippetsPanel(c *ui.Context) {
 			return
 		}
 		ui.Text(c, "点击插入到对应脚本（前置 / 后置）").FontSize(11).TextColor(t.TextMuted)
-		for _, sn := range codeSnippets {
-			sn := sn
-			accent := t.Success
-			switch sn.Kind {
-			case "变量":
-				accent = t.Accent
-			case "加密":
-				accent = t.Warning
-			case "解密":
-				accent = t.Success
-			}
-			row := ui.Row(c).FillWidth().Padding(8, 10).Radius(6).Background(t.Background).
-				BorderWidth(1).BorderColor(t.Border).Gap(8).AlignItems(ui.Center)
-			hovered := row.Hovered()
-			if hovered {
-				row.Background(selectionTint(t)).BorderColor(t.Accent)
-			}
-			row.Children(func() {
-				ui.Row(c).Width(3).Height(30).Radius(2).Background(accent)
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, sn.Name).FontSize(12).TextColor(t.Text).SingleLine().Grow(1)
-						ui.RichText(c, panelChipSpan(sn.Kind, accent)).FontSize(10)
-					})
-					ui.Text(c, snippetPreview(sn.Code)).FontSize(11).Font("monospace").
-						TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(sn.Code)
-				})
-			})
-			if row.Clicked() {
-				// 先把编辑器里的内容同步回字段，再追加片段，避免覆盖用户已写的脚本。
-				if sn.Pre {
-					tab.Prescript = strings.TrimSpace(tab.preScriptText() + "\n" + sn.Code)
-					tab.PreState = nil
-					tab.ScriptTab = 0
-				} else {
-					tab.Postscript = strings.TrimSpace(tab.postScriptText() + "\n" + sn.Code)
-					tab.PostState = nil
-					tab.ScriptTab = 1
+		renderGroup := func(title string, pre bool) {
+			count := 0
+			for _, sn := range codeSnippets {
+				if sn.Pre == pre {
+					count++
 				}
-				tab.Tab = 5
-				a.dirty = true
+			}
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprintf("%s（%d）", title, count)).FontSize(11).Bold().TextColor(t.TextMuted)
+				ui.Spacer(c)
+			})
+			for _, sn := range codeSnippets {
+				if sn.Pre != pre {
+					continue
+				}
+				sn := sn
+				accent := t.Success
+				switch sn.Kind {
+				case "变量":
+					accent = t.Accent
+				case "加密":
+					accent = t.Warning
+				case "解密":
+					accent = t.Success
+				}
+				row := ui.Row(c).FillWidth().Padding(8, 10).Radius(6).Background(t.Background).
+					BorderWidth(1).BorderColor(t.Border).Gap(8).AlignItems(ui.Center)
+				hovered := row.Hovered()
+				if hovered {
+					row.Background(selectionTint(t)).BorderColor(t.Accent)
+				}
+				row.Children(func() {
+					ui.Row(c).Width(3).Height(30).Radius(2).Background(accent)
+					ui.Column(c).Grow(1).Gap(2).Children(func() {
+						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, sn.Name).FontSize(12).TextColor(t.Text).SingleLine().Grow(1)
+							ui.RichText(c, panelChipSpan(sn.Kind, accent)).FontSize(10)
+						})
+						ui.Text(c, snippetPreview(sn.Code)).FontSize(11).Font("monospace").
+							TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(sn.Code)
+					})
+				})
+				if row.Clicked() {
+					// 先把编辑器里的内容同步回字段，再追加片段，避免覆盖用户已写的脚本。
+					if sn.Pre {
+						tab.Prescript = strings.TrimSpace(tab.preScriptText() + "\n" + sn.Code)
+						tab.PreState = nil
+						tab.ScriptTab = 0
+					} else {
+						tab.Postscript = strings.TrimSpace(tab.postScriptText() + "\n" + sn.Code)
+						tab.PostState = nil
+						tab.ScriptTab = 1
+					}
+					tab.Tab = 5
+					a.dirty = true
+				}
 			}
 		}
+		renderGroup("前置脚本", true)
+		renderGroup("后置脚本", false)
 	})
 }
 
@@ -340,6 +357,7 @@ func (a *App) infoPanel(c *ui.Context) {
 			})
 
 			a.panelCryptoSection(c, req, resolve)
+			a.panelScriptSection(c, req)
 
 			// 认证 / Token
 			panelSection(c, "认证 / Token", t.Warning, func() {
@@ -451,6 +469,35 @@ func (a *App) panelCryptoSection(c *ui.Context, req *model.Request, resolve func
 		} else {
 			panelField(c, "IV / Nonce", resolve(iv), t.Text)
 		}
+	})
+}
+
+// panelScriptSection 展示合并集合继承后的前置 / 后置脚本，空脚本显示「无」。
+func (a *App) panelScriptSection(c *ui.Context, req *model.Request) {
+	t := c.Theme()
+	panelSection(c, "脚本", t.Accent, func() {
+		if req == nil {
+			panelMuted(c, "无")
+			return
+		}
+		panelScriptPreview(c, "前置脚本", req.Prescript)
+		panelScriptPreview(c, "后置脚本", req.Postscript)
+	})
+}
+
+func panelScriptPreview(c *ui.Context, label, source string) {
+	t := c.Theme()
+	source = strings.TrimSpace(source)
+	if source == "" {
+		panelField(c, label, "无", t.TextMuted)
+		return
+	}
+	panelField(c, label, fmt.Sprintf("已配置（%d 字符）", len([]rune(source))), t.Text)
+	ui.Column(c).Height(90).FillWidth().Background(t.Surface).
+		BorderWidth(1).BorderColor(t.Border).Radius(4).Children(func() {
+		ui.Scroll(c).Grow(1).MinHeight(0).Justify(ui.Start).Padding(6).Children(func() {
+			ui.Text(c, source).FontSize(11).Font("monospace").TextColor(t.Text).Tooltip(source)
+		})
 	})
 }
 
