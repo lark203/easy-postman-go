@@ -345,6 +345,7 @@ func TestExportContextMenuEntries(t *testing.T) {
 	})
 	t.Run("请求", func(t *testing.T) {
 		app := newExportApp(t)
+		app.open["g1"] = true // 分组默认收起，右键请求前先展开
 		tt := ui.NewTester(app.View, 1000, 640)
 		if err := tt.RightClick("示例请求"); err != nil {
 			t.Fatalf("右键请求失败: %v", err)

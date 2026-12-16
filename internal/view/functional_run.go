@@ -231,7 +231,8 @@ func (a *App) funcSnapshotRequest(eff *model.Request, v map[string]string, targe
 			headers["Authorization"] = "Basic " + basicAuthValue(user, pass)
 		}
 	}
-	if u, err := url.Parse(target); err == nil && a.cookieStore != nil {
+	cookieEnabled := eff == nil || eff.CookieJarEnabled == nil || *eff.CookieJarEnabled
+	if u, err := url.Parse(target); err == nil && cookieEnabled && a.cookieStore != nil {
 		if cs := a.cookieStore.Cookies(u); len(cs) > 0 {
 			parts := make([]string, 0, len(cs))
 			for _, c := range cs {

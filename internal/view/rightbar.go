@@ -550,6 +550,7 @@ func requestVarNames(tab *OpenTab) []string {
 	texts := []string{
 		tab.URL, tab.AuthToken, tab.AuthUser, tab.AuthPass,
 		tab.AuthKeyName, tab.AuthKeyValue,
+		tab.Crypto.Key, tab.Crypto.IV,
 		tab.preScriptText(), tab.postScriptText(), tab.bodyText(),
 	}
 	appendRows := func(rows []model.KV) {

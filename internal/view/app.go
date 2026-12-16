@@ -8,6 +8,7 @@ package view
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -487,13 +488,6 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 		a.aboutMsg = w
 	}
 
-	// 默认展开所有分组，首次打开就能看到请求。
-	ws.Walk(func(n *model.Node) {
-		if n.IsGroup() && n.ID != "" {
-			a.open[n.ID] = true
-		}
-	})
-
 	a.refreshEnvNames()
 	a.envName = "无环境"
 	for _, env := range ws.Environments {
@@ -608,6 +602,7 @@ func (a *App) CloseTab(i int) {
 	}
 	// 关闭正在发送的标签时取消请求，避免后台 goroutine / SSE / WebSocket 连接泄漏。
 	a.cancelSend(closed)
+	a.flushTabs()
 }
 
 // cancelTabs 取消一组标签中仍在进行的请求（关闭标签、删除请求、切换工作区时使用）。
@@ -811,6 +806,12 @@ func (a *App) applySettingsData(d settings.Data) {
 	if d.RestoreTabs != nil {
 		a.restoreTabs = *d.RestoreTabs
 	}
+	a.open = make(map[string]bool, len(d.OpenGroups))
+	for _, id := range d.OpenGroups {
+		if id != "" {
+			a.open[id] = true
+		}
+	}
 	if d.ReqFollowRedirects != nil {
 		a.reqFollowRedirects = *d.ReqFollowRedirects
 	}
@@ -932,6 +933,7 @@ func (a *App) saveSettings() {
 		ConsoleH: &ch, EnvSplit: &es, SideW: &sw, ReqPercent: &rp,
 		UIFont: &uiFont, EditorFont: &editorFont, EditorSize: &editorSize,
 		RestoreTabs:        &restoreTabs,
+		OpenGroups:         a.openGroupIDs(),
 		ReqFollowRedirects: &rf, ReqVerifyTLS: &rv, ReqTimeoutSec: &rt, ReqProxy: &rproxy,
 		Shortcuts: cloneStringMap(a.shortcutOverrides),
 	}
@@ -949,6 +951,30 @@ func (a *App) saveSettings() {
 	}
 	a.themeSaved = true
 	a.rememberLayoutSizes()
+}
+
+// PersistRuntimeState 在窗口关闭时同步保存界面运行态：打开的标签 / 草稿、布局设置、
+// 功能测试勾选与压测场景。请求正文仍遵守显式「保存」，不会在这里自动写回集合。
+func (a *App) PersistRuntimeState() {
+	a.flushTabs()
+	a.flushPerfPersist()
+	a.persistFuncRows()
+	a.saveSettings()
+}
+
+// openGroupIDs 返回当前工作区中处于展开状态的分组 ID（排序后写盘，避免顺序抖动）。
+func (a *App) openGroupIDs() []string {
+	if a.ws == nil {
+		return nil
+	}
+	var ids []string
+	a.ws.Walk(func(n *model.Node) {
+		if n.IsGroup() && n.ID != "" && a.open[n.ID] {
+			ids = append(ids, n.ID)
+		}
+	})
+	sort.Strings(ids)
+	return ids
 }
 
 // RailLabels 返回左侧导航是否显示文字（供测试使用）。
@@ -985,6 +1011,7 @@ func (a *App) closeOthers(keep int) {
 	}
 	a.tabs = []*OpenTab{kept}
 	a.active = 0
+	a.flushTabs()
 }
 
 // closeRight 关闭第 from 个标签右侧的全部标签。
@@ -997,6 +1024,7 @@ func (a *App) closeRight(from int) {
 	if a.active > from {
 		a.active = from
 	}
+	a.flushTabs()
 }
 
 // closeAllTabs 关闭全部标签。
@@ -1004,6 +1032,7 @@ func (a *App) closeAllTabs() {
 	a.cancelTabs(a.tabs)
 	a.tabs = nil
 	a.active = 0
+	a.flushTabs()
 }
 
 // TabCount 返回已打开标签数（供测试与界面判断）。
@@ -1113,6 +1142,7 @@ func (a *App) attachTempRequest(t *OpenTab) {
 	target.Children = append(target.Children, &model.Node{Type: "request", Data: r})
 	if target.ID != "" {
 		a.open[target.ID] = true
+		a.saveSettings()
 	}
 	a.dirty = true
 	if target.Name != "" {

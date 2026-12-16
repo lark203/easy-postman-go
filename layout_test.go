@@ -393,6 +393,14 @@ func tempWorkspace(t *testing.T) *workspace.Workspace {
 			t.Fatalf("写入临时工作区失败: %v", err)
 		}
 	}
+	// 这批界面测试需要直接看到集合里的请求，相当于用户上次已经把分组展开并保存过。
+	if err := os.MkdirAll(filepath.Join(dst, ".easypostman"), 0o755); err != nil {
+		t.Fatalf("创建临时设置目录失败: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dst, ".easypostman", "settings.json"),
+		[]byte(`{"openGroups":["demo-collection","demo-basic"]}`), 0o644); err != nil {
+		t.Fatalf("写入临时展开状态失败: %v", err)
+	}
 	ws, err := workspace.Open(dst)
 	if err != nil {
 		t.Fatalf("打开临时工作区失败: %v", err)

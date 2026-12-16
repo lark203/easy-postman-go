@@ -23,6 +23,7 @@ type WSConn struct {
 
 // DialWS 建立 WebSocket 连接。
 func DialWS(ctx context.Context, req *model.Request, scope map[string]string, opt Options) (*WSConn, error) {
+	opt = applyRequestOptions(opt, req)
 	// gorilla 的握手不走 http.Client，无法套 Digest 的挑战-重发层；明确报错而不是
 	// 静默发一个不带认证的握手请求。HTTP / SSE 已支持 Digest。
 	if req != nil && strings.EqualFold(strings.TrimSpace(req.AuthType), model.AuthTypeDigest) {

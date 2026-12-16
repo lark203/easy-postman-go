@@ -184,6 +184,9 @@ func main() {
 			Content:       ui.View(app.View),
 		})
 		app.Attach(win)
+		win.OnClose(func(*mygo.CloseEvent) {
+			app.PersistRuntimeState()
+		})
 		mainWin.Store(win)
 		app.SetDark(mygo.Theme.IsDark())
 		// 每次启动自动检查一次更新；运行期间仅手动「检查更新」触发。

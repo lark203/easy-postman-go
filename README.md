@@ -51,13 +51,14 @@
 
 - 支持 `GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS`。
 - URL 查询参数、Path 变量、请求头、Cookie Jar。
-- 请求选项：跟随重定向、校验 TLS 证书、超时与代理，支持全局默认或单请求覆盖；代理支持 HTTP / HTTPS / SOCKS5 / SOCKS5H。
-- 请求 / 响应加解密：AES-CBC / AES-ECB / AES-GCM，Base64 / Hex，密钥与 IV 支持 `{{变量}}`，请求加密与响应解密可独立开启。
+- 请求选项：跟随重定向、校验 TLS 证书、超时与代理，支持全局默认或单请求覆盖；覆盖值随请求保存；代理支持 HTTP / HTTPS / SOCKS5 / SOCKS5H。
+- 请求 / 响应加解密：AES-CBC / AES-ECB / AES-GCM，Base64 / Hex，密钥与 IV 支持 `{{变量}}`（高亮并计入请求变量面板），请求加密与响应解密可独立开启。
 - 请求体类型：`none`、`raw`（JSON / Text / XML / HTML）、`x-www-form-urlencoded`、`form-data`（文本 + 文件）、`binary` 文件上传。
 - 认证：Bearer Token / Basic / API Key（Header 或 Query）/ Digest（RFC 7616 子集），支持集合级继承。
 - 请求选项与加解密示例（跟随重定向 / TLS 校验 / 代理 / AES 请求响应加解密）见 [docs/20261216_请求选项与加解密.md](docs/20261216_请求选项与加解密.md)。
+- 请求页、标签页、集合展开与各菜单的持久化排查见 [docs/20261216_持久化排查与修复.md](docs/20261216_持久化排查与修复.md)。
 - 请求地址支持 `{{变量}}`：地址栏以**蓝色变量块**渲染，悬停显示来源与取值，点击进入编辑。
-- 多标签页：未保存改动显示小圆点，支持关闭标签、关闭其他、关闭右侧、关闭全部；关闭正在发送的标签会自动取消对应请求。
+- 多标签页：未保存改动显示小圆点，支持关闭标签、关闭其他、关闭右侧、关闭全部；打开的标签草稿会自动保存，关闭标签 / 退出时立即刷新；集合分组展开状态重启后保持。
 
 ### SSE 与 WebSocket
 

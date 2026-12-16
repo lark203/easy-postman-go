@@ -63,6 +63,7 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 	if req == nil {
 		return nil, fmt.Errorf("请求为空")
 	}
+	opt = applyRequestOptions(opt, req)
 	if opt.Timeout <= 0 {
 		opt.Timeout = 30 * time.Second
 	}

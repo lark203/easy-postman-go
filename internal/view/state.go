@@ -206,6 +206,7 @@ func newTab(r *model.Request) *OpenTab {
 		RespTab:         0,
 		RespLang:        "JSON",
 	}
+	t.applyRequestOptions(r)
 	// Java 版 cookieJarEnabled 缺省视为开启；显式 false 才关闭。
 	if r.CookieJarEnabled != nil {
 		t.CookieJar = *r.CookieJarEnabled
@@ -224,8 +225,8 @@ func newTab(r *model.Request) *OpenTab {
 	return t
 }
 
-// refreshRequestFields 用集合树里的最新请求刷新已打开标签，同时保留响应、页签位置、
-// 请求自定义设置等界面状态。用于 Git 同步后免重启刷新数据。
+// refreshRequestFields 用集合树里的最新请求刷新已打开标签，同时保留响应、页签位置
+// 等界面状态；请求级发送选项也按最新模型同步。用于 Git 同步后免重启刷新数据。
 func (t *OpenTab) refreshRequestFields(r *model.Request) {
 	if t == nil || r == nil {
 		return
@@ -256,6 +257,7 @@ func (t *OpenTab) refreshRequestFields(r *model.Request) {
 	t.Protocol = fresh.Protocol
 	t.CookieJar = fresh.CookieJar
 	t.Crypto = fresh.Crypto
+	t.applyRequestOptions(r)
 	t.savedJSON = fresh.savedJSON
 	// 请求内容变了，丢弃旧的编辑器缓冲区，让界面显示最新文本。
 	t.BodyState = nil
@@ -282,6 +284,43 @@ func cryptoValuePtr(c model.CryptoConfig) *model.CryptoConfig {
 		return nil
 	}
 	return &cfg
+}
+
+// applyRequestOptions 把请求模型里的自定义发送选项同步到标签。
+// RequestOptions 为空表示跟随全局请求设置。
+func (t *OpenTab) applyRequestOptions(r *model.Request) {
+	if t == nil {
+		return
+	}
+	t.reqCustom = false
+	t.FollowRedirects = true
+	t.VerifyTLS = true
+	t.TimeoutSec = "30"
+	t.Proxy = ""
+	if r == nil || r.RequestOptions == nil {
+		return
+	}
+	opts := r.RequestOptions
+	t.reqCustom = true
+	t.FollowRedirects = opts.FollowRedirects
+	t.VerifyTLS = opts.VerifyTLS
+	t.Proxy = strings.TrimSpace(opts.Proxy)
+	if opts.TimeoutSec > 0 {
+		t.TimeoutSec = itoa(opts.TimeoutSec)
+	}
+}
+
+// requestOptions 返回写回请求模型的自定义发送选项；跟随全局时返回 nil。
+func (t *OpenTab) requestOptions() *model.RequestOptions {
+	if t == nil || !t.reqCustom {
+		return nil
+	}
+	return &model.RequestOptions{
+		FollowRedirects: t.FollowRedirects,
+		VerifyTLS:       t.VerifyTLS,
+		TimeoutSec:      timeoutSecValue(t.TimeoutSec),
+		Proxy:           strings.TrimSpace(t.Proxy),
+	}
 }
 
 // protocolOf 收敛协议名；旧数据没有 protocol 字段时默认 HTTP。
@@ -335,32 +374,33 @@ func (t *OpenTab) modelRequest() *model.Request {
 	// 协议与协议相关的原始字段必须原样回写：否则保存 SSE / WebSocket 请求后
 	// 会被重置为默认 HTTP，标签页恢复也会丢失协议选择。
 	return &model.Request{
-		ID:            t.Req.ID,
-		Name:          t.Title,
-		Desc:          t.docText(),
-		Method:        t.Method,
-		URL:           t.URL,
-		Protocol:      t.Protocol,
-		HTTPVer:       t.Req.HTTPVer,
-		ProxyPolicy:   t.Req.ProxyPolicy,
-		Crypto:        cryptoValuePtr(t.Crypto),
-		Headers:       append([]model.KV(nil), t.Headers...),
-		Params:        append([]model.KV(nil), t.Params...),
-		PathVariables: append([]model.KV(nil), t.PathVariables...),
-		FormData:      append([]model.KV(nil), t.FormData...),
-		Urlencoded:    append([]model.KV(nil), t.Urlencoded...),
-		BodyType:      t.BodyType,
-		BodyLang:      t.BodyLang,
-		Body:          t.bodyText(),
-		AuthType:      t.AuthType,
-		AuthToken:     t.AuthToken,
-		AuthUser:      t.AuthUser,
-		AuthPass:      t.AuthPass,
-		AuthKeyName:   t.AuthKeyName,
-		AuthKeyValue:  t.AuthKeyValue,
-		AuthKeyPlace:  t.AuthKeyPlace,
-		Prescript:     t.preScriptText(),
-		Postscript:    t.postScriptText(),
+		ID:             t.Req.ID,
+		Name:           t.Title,
+		Desc:           t.docText(),
+		Method:         t.Method,
+		URL:            t.URL,
+		Protocol:       t.Protocol,
+		HTTPVer:        t.Req.HTTPVer,
+		ProxyPolicy:    t.Req.ProxyPolicy,
+		RequestOptions: t.requestOptions(),
+		Crypto:         cryptoValuePtr(t.Crypto),
+		Headers:        append([]model.KV(nil), t.Headers...),
+		Params:         append([]model.KV(nil), t.Params...),
+		PathVariables:  append([]model.KV(nil), t.PathVariables...),
+		FormData:       append([]model.KV(nil), t.FormData...),
+		Urlencoded:     append([]model.KV(nil), t.Urlencoded...),
+		BodyType:       t.BodyType,
+		BodyLang:       t.BodyLang,
+		Body:           t.bodyText(),
+		AuthType:       t.AuthType,
+		AuthToken:      t.AuthToken,
+		AuthUser:       t.AuthUser,
+		AuthPass:       t.AuthPass,
+		AuthKeyName:    t.AuthKeyName,
+		AuthKeyValue:   t.AuthKeyValue,
+		AuthKeyPlace:   t.AuthKeyPlace,
+		Prescript:      t.preScriptText(),
+		Postscript:     t.postScriptText(),
 		// 编辑保存时不要把原版附带的响应快照丢掉；Cookie 开关按当前编辑值写回。
 		Response:         t.Req.Response,
 		CookieJarEnabled: &jar,

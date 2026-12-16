@@ -209,6 +209,14 @@ func (a *App) syncPerfPersist() {
 		return
 	}
 	a.perfCheckedAt = now
+	a.flushPerfPersist()
+}
+
+// flushPerfPersist 立即把压测场景写盘；窗口关闭时也会调用，避免丢失最后一次编辑。
+func (a *App) flushPerfPersist() {
+	if a.ws == nil {
+		return
+	}
 	a.syncPerfTabsToPlan()
 	js := a.perfPlanSnapshotJSON()
 	if js == a.perfSavedJSON {

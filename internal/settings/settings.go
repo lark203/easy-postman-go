@@ -33,6 +33,8 @@ type Data struct {
 	EditorSize *float32 `json:"editorSize,omitempty"`
 	// RestoreTabs 控制启动时是否恢复上次打开的标签（nil 视为开启）。
 	RestoreTabs *bool `json:"restoreTabs,omitempty"`
+	// OpenGroups 记录左侧集合树中展开的分组 ID；未列出的分组视为收起。
+	OpenGroups []string `json:"openGroups,omitempty"`
 
 	// 全局请求设置：单个标签未单独配置时使用（nil 保持默认值）。
 	ReqFollowRedirects *bool   `json:"reqFollowRedirects,omitempty"`

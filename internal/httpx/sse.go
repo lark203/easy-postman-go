@@ -19,6 +19,7 @@ type SSEEvent struct {
 
 // StreamSSE 连接 SSE 端点并逐条回调，直到 ctx 取消或服务端关闭。
 func StreamSSE(ctx context.Context, req *model.Request, scope map[string]string, opt Options, onEvent func(SSEEvent)) error {
+	opt = applyRequestOptions(opt, req)
 	url, err := buildURL(req, scope)
 	if err != nil {
 		return err

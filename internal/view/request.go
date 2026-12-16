@@ -274,6 +274,16 @@ func (a *App) authInput(c *ui.Context, label, aid string, v *string, placeholder
 	})
 }
 
+// varTextInput 是通用带 {{变量}} 高亮与悬停取值提示的单行输入框。
+func (a *App) varTextInput(c *ui.Context, key, label string, v *string, placeholder string) ui.Element {
+	in := ui.TextInput(c.Key(key), v).Label(label).FontSize(12).Grow(1).Placeholder(placeholder)
+	if tip := a.varHover(*v); tip != "" {
+		in.Tooltip(tip)
+	}
+	in.TextRanges(varRanges(*v, varColor(a.darkMode))...)
+	return in
+}
+
 func (a *App) authHint(c *ui.Context, text string) {
 	ui.Text(c, text).FontSize(11).TextColor(c.Theme().TextMuted)
 }
@@ -507,7 +517,7 @@ func (a *App) settingsPane(c *ui.Context, tab *OpenTab) {
 			})
 			ui.Text(c, "代理支持 http://、https://、socks5://、socks5h://；留空表示直连。").
 				FontSize(10).TextColor(t.TextMuted)
-			ui.Text(c, "以上跟随重定向 / TLS / 超时 / 代理设置只影响本次请求，不写入工作区；取消勾选「使用全局请求设置」后可单独覆盖。").
+			ui.Text(c, "以上跟随重定向 / TLS / 超时 / 代理设置会随请求保存到工作区；取消勾选「使用全局请求设置」后可单独覆盖。").
 				FontSize(11).TextColor(t.TextMuted)
 			if ui.Checkbox(c, &tab.CookieJar, "启用 Cookie Jar").Changed() {
 				a.dirty = true
@@ -544,13 +554,13 @@ func (a *App) settingsPane(c *ui.Context, tab *OpenTab) {
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "密钥").FontSize(12).Width(90)
-				ui.TextInput(c.Key("crypto-key"), &tab.Crypto.Key).FontSize(12).Grow(1).
-					Placeholder("{{aesKey}} 或 base64:... / hex:...")
+				a.varTextInput(c, "crypto-key", "加解密密钥", &tab.Crypto.Key,
+					"{{aesKey}} 或 base64:... / hex:...")
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "IV / Nonce").FontSize(12).Width(90)
-				ui.TextInput(c.Key("crypto-iv"), &tab.Crypto.IV).FontSize(12).Grow(1).
-					Placeholder("{{aesIv}}；AES-GCM 为 12 字节 Nonce")
+				a.varTextInput(c, "crypto-iv", "加解密 IV", &tab.Crypto.IV,
+					"{{aesIv}}；AES-GCM 为 12 字节 Nonce")
 			})
 			ui.Text(c, "AES 密钥为 16 / 24 / 32 字节；AES-CBC / AES-ECB 使用 PKCS#7 填充，AES-GCM 的 IV 为 12 字节 Nonce。只有密钥 / IV 中的 {{变量}} 会按当前环境解析；配置会随请求保存，建议使用环境变量避免明文密钥入库。").
 				FontSize(10).TextColor(t.TextMuted)
@@ -572,11 +582,20 @@ func parseTimeoutSec(s string, fallback int) int {
 	return fallback
 }
 
+// timeoutSecValue 解析请求级自定义超时；空值 / 非法值返回 0，表示回退全局。
+func timeoutSecValue(s string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
+}
+
 // effectiveRequestSettings 返回标签实际生效的请求设置：
 // 标签未单独配置（reqCustom=false）时使用设置中的全局请求设置。
 func (a *App) effectiveRequestSettings(tab *OpenTab) (followRedirect, verifyTLS bool, timeoutSec int, proxy string) {
 	if tab != nil && tab.reqCustom {
-		return tab.FollowRedirects, tab.VerifyTLS, parseTimeoutSec(tab.TimeoutSec, a.reqTimeoutSec), strings.TrimSpace(tab.Proxy)
+		return tab.FollowRedirects, tab.VerifyTLS, parseTimeoutSec(tab.TimeoutSec, 30), strings.TrimSpace(tab.Proxy)
 	}
 	sec := a.reqTimeoutSec
 	if sec <= 0 {

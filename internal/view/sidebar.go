@@ -179,10 +179,12 @@ func (a *App) treeRow(c *ui.Context, n *model.Node, depth int) {
 			a.RequestDelete(n)
 		case toggle:
 			a.open[n.ID] = !open
+			a.saveSettings()
 		case row.Clicked():
 			a.CommitRename()
 			a.selectedGroup = n
 			a.open[n.ID] = true
+			a.saveSettings()
 		}
 		return
 	}
@@ -457,6 +459,7 @@ func (a *App) newRequestIn(group *model.Node, startRename bool) {
 	group.Children = append(group.Children, node)
 	if group.ID != "" {
 		a.open[group.ID] = true
+		a.saveSettings()
 	}
 	a.dirty = true
 	a.persistStructure()
@@ -472,6 +475,7 @@ func (a *App) newGroupIn(parent *model.Node) {
 	parent.Children = append(parent.Children, g)
 	if parent.ID != "" {
 		a.open[parent.ID] = true
+		a.saveSettings()
 	}
 	a.dirty = true
 	a.persistStructure()
@@ -483,6 +487,7 @@ func (a *App) newGroup() *model.Node {
 	g := &model.Node{Type: "group", ID: newID("group"), Name: "新建集合"}
 	a.ws.Collections = append(a.ws.Collections, g)
 	a.open[g.ID] = true
+	a.saveSettings()
 	a.dirty = true
 	a.persistStructure()
 	return g

@@ -63,6 +63,8 @@ type Request struct {
 	Protocol    string `json:"protocol,omitempty"`
 	HTTPVer     string `json:"httpVersion,omitempty"`
 	ProxyPolicy string `json:"proxyPolicy,omitempty"`
+	// RequestOptions 为 nil 表示跟随全局请求设置；非 nil 时使用请求自己的重定向 / TLS / 超时 / 代理。
+	RequestOptions *RequestOptions `json:"requestOptions,omitempty"`
 	// Crypto 为可选的请求体加密 / 响应体解密配置；nil 表示不启用。
 	Crypto *CryptoConfig `json:"crypto,omitempty"`
 
