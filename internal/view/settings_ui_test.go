@@ -34,7 +34,7 @@ func TestSettingsPagesHaveHeadersAndGroupCards(t *testing.T) {
 		}},
 		{"工作区", []string{
 			"工作区", "当前工作区", "导入 / 导出",
-			"导入集合 / 环境…", "导出…",
+			"导入集合 / 环境 / 变量…", "导出…",
 		}},
 		{"历史记录", []string{
 			"历史记录", "记录上限", "历史记录上限",

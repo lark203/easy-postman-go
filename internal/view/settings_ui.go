@@ -154,14 +154,14 @@ func (a *App) settingsWorkspacePage(c *ui.Context) {
 	})
 	settingsCard(c, "导入 / 导出", "把集合、环境、变量或请求数据导入当前工作区，或导出为文件。", func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "导入集合 / 环境…").FontSize(12).Clicked() {
+			if ui.Button(c, "导入集合 / 环境 / 变量…").FontSize(12).Clicked() {
 				a.openImportDialog()
 			}
 			if ui.Button(c, "导出…").FontSize(12).Clicked() {
 				a.openExportDialog()
 			}
 		})
-		settingsHint(c, "导入支持 EasyPostman / Postman 集合与环境、HAR、cURL，可直接选文件；导出支持集合、环境变量、全局变量与 cURL，可选任意保存位置。")
+		settingsHint(c, "导入支持 EasyPostman / Postman 集合、环境、变量与 HAR、cURL，可直接选文件；导出支持集合、环境变量、全局变量与 cURL，可选任意保存位置。")
 	})
 }
 

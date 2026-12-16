@@ -1,4 +1,4 @@
-// Package importer 把外部集合/环境文件转换成工作区模型。
+// Package importer 把外部集合 / 环境 / 变量文件转换成工作区模型。
 //
 // 支持两种集合来源：
 //   - EasyPostman 自身导出：顶层就是 []Node（type group/request）
@@ -9,6 +9,11 @@
 //   - Postman：{name, values:[{key,value,enabled}]}
 //
 // 以及纯文本的 curl 命令（见 curl.go）。
+//
+// 变量文件来源：
+//   - Postman globals：{name, values:[...], _postman_variable_scope:"globals"}
+//   - EasyPostman 变量文件：全局变量数组、{"variables":[...]}，
+//     以及旧版本导出的环境数组（id=globals、name=全局变量）
 package importer
 
 import (
@@ -26,7 +31,9 @@ import (
 type Result struct {
 	Collections  []*model.Node
 	Environments []model.Environment
-	Warnings     []string
+	// Globals 是导入的全局变量；与集合/环境不同，它没有名称维度，按 key 合并。
+	Globals  []model.KV
+	Warnings []string
 }
 
 // detect 判断 JSON 的形态，供 UI 自动识别。
@@ -36,8 +43,10 @@ const (
 	shapeUnknown shape = iota
 	shapeEasyCollections
 	shapeEasyEnvironments
+	shapeEasyGlobals
 	shapePostmanCollection
 	shapePostmanEnvironment
+	shapePostmanGlobals
 	shapeHAR
 )
 
@@ -58,10 +67,21 @@ func detect(raw []byte) shape {
 		if _, ok := arr[0]["type"]; ok {
 			return shapeEasyCollections
 		}
+		if _, ok := arr[0]["key"]; ok {
+			return shapeEasyGlobals
+		}
 	case '{':
 		var obj map[string]any
 		if json.Unmarshal(raw, &obj) != nil {
 			return shapeUnknown
+		}
+		if scope, _ := obj["_postman_variable_scope"].(string); scope == "globals" {
+			if _, ok := obj["values"]; ok {
+				return shapePostmanGlobals
+			}
+		}
+		if _, ok := obj["variables"]; ok {
+			return shapeEasyGlobals
 		}
 		if _, ok := obj["item"]; ok {
 			return shapePostmanCollection
@@ -92,7 +112,20 @@ func Parse(raw []byte) (*Result, error) {
 			if err != nil {
 				return nil, err
 			}
-			res.Environments = envs
+			// 兼容旧版「全局变量」原生导出：它按环境数组格式写出，用固定 id/name 识别。
+			for _, e := range envs {
+				if e.ID == "globals" && e.Name == "全局变量" {
+					res.Globals = append(res.Globals, e.Variables...)
+					continue
+				}
+				res.Environments = append(res.Environments, e)
+			}
+		case shapeEasyGlobals:
+			vars, err := ParseEasyGlobals(raw)
+			if err != nil {
+				return nil, err
+			}
+			res.Globals = vars
 		case shapePostmanCollection:
 			node, warns, err := ParsePostmanCollection(raw)
 			if err != nil {
@@ -105,6 +138,12 @@ func Parse(raw []byte) (*Result, error) {
 				return nil, err
 			}
 			res.Environments = []model.Environment{env}
+		case shapePostmanGlobals:
+			env, err := ParsePostmanEnvironment(raw)
+			if err != nil {
+				return nil, err
+			}
+			res.Globals = env.Variables
 		case shapeHAR:
 			node, warns, err := ParseHAR(raw)
 			if err != nil {
@@ -128,7 +167,7 @@ func Parse(raw []byte) (*Result, error) {
 		res.Warnings = warns
 		return res, nil
 	}
-	return nil, errors.New("无法识别的内容：支持 EasyPostman / Postman 集合与环境 JSON，或 curl 命令")
+	return nil, errors.New("无法识别的内容：支持 EasyPostman / Postman 集合、环境与变量 JSON，或 curl 命令")
 }
 
 func looksLikeCurl(raw []byte) bool {
@@ -179,6 +218,27 @@ func ParseEasyEnvironments(raw []byte) ([]model.Environment, error) {
 		}
 	}
 	return envs, nil
+}
+
+// ParseEasyGlobals 解析 EasyPostman 全局变量文件：变量数组或 {"variables":[...]}。
+func ParseEasyGlobals(raw []byte) ([]model.KV, error) {
+	var vars []model.KV
+	if err := json.Unmarshal(raw, &vars); err == nil {
+		if len(vars) == 0 {
+			return nil, errors.New("变量文件里没有任何变量")
+		}
+		return vars, nil
+	}
+	var obj struct {
+		Variables []model.KV `json:"variables"`
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return nil, fmt.Errorf("解析变量 JSON 失败: %w", err)
+	}
+	if len(obj.Variables) == 0 {
+		return nil, errors.New("变量文件里没有任何变量")
+	}
+	return obj.Variables, nil
 }
 
 // normalizeNode 补全缺失的 ID 并去重，同时校验节点形态。

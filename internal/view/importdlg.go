@@ -26,7 +26,7 @@ func (a *App) importDialog(c *ui.Context) {
 			Children(func() {
 				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
 					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-					ui.Text(c, "导入集合 / 环境").FontSize(13).Bold()
+					ui.Text(c, "导入集合 / 环境 / 变量").FontSize(13).Bold()
 					ui.Spacer(c)
 					if plainIconButton(c, iconClose, "关闭导入", 24, 13) {
 						a.importOpen = false
@@ -45,11 +45,13 @@ func (a *App) importDialog(c *ui.Context) {
 						for _, line := range []string{
 							"· EasyPostman 导出的集合（顶层是数组，元素含 type/id/children）",
 							"· EasyPostman 导出的环境（顶层是数组，元素含 variableList）",
-						"· Postman Collection v2.1（含 info 与 item）",
-						"· Postman 环境（含 name 与 values）",
-						"· HAR 文件（浏览器导出，含 log.entries）",
-						"· curl 命令（直接粘贴整条，支持引号与 \\ 续行）",
-					} {
+							"· 变量文件：Postman 全局变量（_postman_variable_scope=globals）、",
+							"  EasyPostman 变量（变量数组 / {\"variables\":[...]} / 全局变量导出）",
+							"· Postman Collection v2.1（含 info 与 item）",
+							"· Postman 环境（含 name 与 values）",
+							"· HAR 文件（浏览器导出，含 log.entries）",
+							"· curl 命令（直接粘贴整条，支持引号与 \\ 续行）",
+						} {
 							ui.Text(c, line).FontSize(11).TextColor(t.TextMuted)
 						}
 					})
@@ -87,8 +89,9 @@ func (a *App) importDialog(c *ui.Context) {
 
 // doImport 解析输入并合并进工作区。
 //
-// 默认按「ID 或内容指纹」判重并跳过，避免同一份文件反复导入产生副本；
+// 集合 / 环境默认按「ID 或内容指纹」判重并跳过，避免同一份文件反复导入产生副本；
 // 勾选「允许重复导入」时恢复建副本行为（仍会换新 ID 防止撞车）。
+// 全局变量按 key 合并：已有 key 更新为导入值，新 key 追加，相同内容跳过。
 func (a *App) doImport() {
 	a.importErr, a.importMsg = "", ""
 	if strings.TrimSpace(a.importText) == "" {
@@ -177,10 +180,38 @@ func (a *App) doImport() {
 		addedEnvs++
 	}
 
-	if addedNodes == 0 && addedEnvs == 0 {
-		if skippedNodes > 0 || skippedEnvs > 0 {
+	// 全局变量没有名称维度，按 key 合并到当前工作区全局变量。
+	addedGlobals, updatedGlobals, skippedGlobals := 0, 0, 0
+	if len(res.Globals) > 0 {
+		globalIdx := make(map[string]int, len(a.gvars))
+		for i, g := range a.gvars {
+			if g.Key != "" {
+				globalIdx[g.Key] = i
+			}
+		}
+		for _, gv := range res.Globals {
+			if strings.TrimSpace(gv.Key) == "" {
+				continue
+			}
+			if idx, ok := globalIdx[gv.Key]; ok {
+				if a.gvars[idx] == gv {
+					skippedGlobals++
+					continue
+				}
+				a.gvars[idx] = gv
+				updatedGlobals++
+				continue
+			}
+			globalIdx[gv.Key] = len(a.gvars)
+			a.gvars = append(a.gvars, gv)
+			addedGlobals++
+		}
+	}
+
+	if addedNodes == 0 && addedEnvs == 0 && addedGlobals == 0 && updatedGlobals == 0 {
+		if skippedNodes > 0 || skippedEnvs > 0 || skippedGlobals > 0 {
 			// 全部重复不算导入失败：保留弹窗，让用户看到跳过明细。
-			a.importMsg = "没有新内容：已跳过重复 " + skipSummary(skippedNodes, skippedEnvs)
+			a.importMsg = "没有新内容：已跳过重复 " + skipSummary(skippedNodes, skippedEnvs, skippedGlobals)
 			if s := namesPreview(skippedColls); s != "" {
 				a.importMsg += "（" + s + "）"
 			}
@@ -192,12 +223,18 @@ func (a *App) doImport() {
 			}
 			return
 		}
-		a.importErr = "没有可导入的集合或环境"
+		a.importErr = "没有可导入的集合、环境或变量"
 		return
 	}
 	if err := a.ws.Save(); err != nil {
 		a.importErr = "写盘失败：" + err.Error()
 		return
+	}
+	if (addedGlobals > 0 || updatedGlobals > 0) && a.gstore != nil {
+		if err := a.gstore.Replace(a.gvars); err != nil {
+			a.importErr = "全局变量写盘失败：" + err.Error()
+			return
+		}
 	}
 	a.dirty = true
 
@@ -208,11 +245,20 @@ func (a *App) doImport() {
 	if addedEnvs > 0 {
 		msg += " · 环境 " + itoa(addedEnvs)
 	}
+	if addedGlobals > 0 {
+		msg += " · 全局变量新增 " + itoa(addedGlobals)
+	}
+	if updatedGlobals > 0 {
+		msg += " · 全局变量更新 " + itoa(updatedGlobals)
+	}
 	if skippedNodes > 0 {
 		msg += " · 跳过重复集合 " + itoa(skippedNodes)
 	}
 	if skippedEnvs > 0 {
 		msg += " · 跳过重复环境 " + itoa(skippedEnvs)
+	}
+	if skippedGlobals > 0 {
+		msg += " · 跳过相同全局变量 " + itoa(skippedGlobals)
 	}
 	if changedNodes > 0 {
 		msg += "（" + itoa(changedNodes) + " 个集合内容有变化，如需更新请先删除原集合）"
@@ -261,13 +307,16 @@ func uniqueEnvName(name string, used map[string]bool) string {
 	}
 }
 
-func skipSummary(nodes, envs int) string {
+func skipSummary(nodes, envs, globals int) string {
 	var parts []string
 	if nodes > 0 {
 		parts = append(parts, "集合 "+itoa(nodes))
 	}
 	if envs > 0 {
 		parts = append(parts, "环境 "+itoa(envs))
+	}
+	if globals > 0 {
+		parts = append(parts, "全局变量 "+itoa(globals))
 	}
 	return strings.Join(parts, "、")
 }
@@ -309,9 +358,9 @@ func (a *App) openImportDialog() {
 // 写成变量是为了在测试里替换成固定路径，不弹真实对话框。
 var openImportFile = func() (string, error) {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Title: "导入集合 / 环境",
+		Title: "导入集合 / 环境 / 变量",
 		Filters: []mygo.FileFilter{
-			{Name: "集合 / 环境 / HAR", Extensions: []string{"json", "har"}},
+			{Name: "集合 / 环境 / 变量 / HAR", Extensions: []string{"json", "har"}},
 			{Name: "cURL 文本", Extensions: []string{"txt", "sh"}},
 			{Name: "所有文件", Extensions: []string{"*"}},
 		},

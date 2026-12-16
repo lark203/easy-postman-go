@@ -44,14 +44,14 @@ func TestSettingsWorkspaceImportExportEntries(t *testing.T) {
 	if !tt.HasText("导入 / 导出") {
 		t.Errorf("工作区页缺少导入导出分区, texts=%q", tt.Texts())
 	}
-	if _, ok := tt.Find("导入集合 / 环境…"); !ok {
+	if _, ok := tt.Find("导入集合 / 环境 / 变量…"); !ok {
 		t.Errorf("找不到导入按钮, texts=%q", tt.Texts())
 	}
 	if _, ok := tt.Find("导出…"); !ok {
 		t.Errorf("找不到导出按钮, texts=%q", tt.Texts())
 	}
 
-	if err := tt.Click("导入集合 / 环境…"); err != nil {
+	if err := tt.Click("导入集合 / 环境 / 变量…"); err != nil {
 		t.Fatalf("点击导入失败: %v", err)
 	}
 	if !app.importOpen {

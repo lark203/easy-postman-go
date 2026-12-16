@@ -5,7 +5,7 @@
 界面由 [MyGo](https://mygo.egoist.dev) 直接绘制（非 WebView），请求执行、变量替换、脚本、压测全在 Go 进程内完成。
 工作区文件与原版 **1:1 兼容**（`collections.json` / `environments.json`），可以直接接管原版的工作区目录。
 
-当前版本 **1.5.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **1.6.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ![界面截图](docs/images/screenshot.png)
 
@@ -32,6 +32,7 @@
 - 多环境切换，`{{name}}` 在请求地址、参数、请求头、表单中自动替换
 - **全局变量**（`globals.json`）、集合变量、动态变量（`$uuid` / `$timestamp` / `$randomInt` 等）
 - 优先级 `全局 < 环境 < 集合 < 本次发送临时`，悬停按实际生效来源提示；未定义变量显式标注
+- 变量导入：支持 Postman globals、EasyPostman 变量数组 / `{"variables":[...]}` 与旧版全局变量导出，全局变量按 key 合并并落盘
 
 **调试与观测**
 
@@ -195,7 +196,7 @@ my-workspace/
 | 拖控制台上边缘 | 调整控制台高度（90~420） |
 | 悬停 `{{变量}}` | 显示环境变量取值，未定义会标注 |
 | 状态栏右侧 | 主题切换、设置、请求/响应布局切换、Cookie |
-| 设置 → 工作区 | 导入集合 / 环境（可直接选文件）、导出集合 / 环境变量 / 全局变量 / cURL 到任意位置 |
+| 设置 → 工作区 | 导入集合 / 环境 / 变量（可直接选文件）、导出集合 / 环境变量 / 全局变量 / cURL 到任意位置 |
 | 工作区列表右上角 Git 图标 | 克隆远程 Git 工作区（GitHub / Gitee / 其它仓库） |
 | 本地工作区详情 | 关联到 Git 远程仓库并推送 |
 | Git 工作区详情 | 立即同步（自动提交 → pull --rebase → push） |

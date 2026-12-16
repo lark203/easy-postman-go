@@ -144,10 +144,14 @@ func TestGenerateExportGlobalsRoundTrip(t *testing.T) {
 		obj.Values[0].Value != "g-1" || !obj.Values[0].Enabled || obj.Values[1].Enabled {
 		t.Errorf("Postman 全局变量内容不对: %+v", obj)
 	}
-	// 现有导入层支持 Postman 环境/全局变量文件，应能读回全部变量。
+	// 现有导入层识别 Postman globals，应读回全局变量而不是环境。
 	res, err := importer.Parse([]byte(app.exportText))
-	if err != nil || len(res.Environments) != 1 || len(res.Environments[0].Variables) != 2 {
+	if err != nil || len(res.Globals) != 2 || len(res.Environments) != 0 {
 		t.Fatalf("Postman 全局变量无法回读: res=%+v err=%v", res, err)
+	}
+	if res.Globals[0].Key != "globalToken" || res.Globals[0].Value != "g-1" || !res.Globals[0].Enabled ||
+		res.Globals[1].Key != "disabledVar" || res.Globals[1].Enabled {
+		t.Errorf("Postman 全局变量回读内容不对: %+v", res.Globals)
 	}
 
 	app.exportTarget, app.exportFormat = "全局变量", "EasyPostman 原生"
@@ -157,11 +161,16 @@ func TestGenerateExportGlobalsRoundTrip(t *testing.T) {
 	}
 	envs, err := importer.ParseEasyEnvironments([]byte(app.exportText))
 	if err != nil || len(envs) != 1 || len(envs[0].Variables) != 2 {
-		t.Fatalf("原生全局变量无法回读: envs=%+v err=%v", envs, err)
+		t.Fatalf("原生全局变量环境数组解析不对: envs=%+v err=%v", envs, err)
 	}
-	if envs[0].Variables[0].Key != "globalToken" || envs[0].Variables[0].Value != "g-1" ||
-		envs[0].Variables[1].Key != "disabledVar" || envs[0].Variables[1].Enabled {
-		t.Errorf("原生全局变量内容不对: %+v", envs[0].Variables)
+	// 通过统一导入入口应识别为全局变量（兼容旧版原生导出格式）。
+	res, err = importer.Parse([]byte(app.exportText))
+	if err != nil || len(res.Globals) != 2 || len(res.Environments) != 0 {
+		t.Fatalf("原生全局变量未识别为全局变量: res=%+v err=%v", res, err)
+	}
+	if res.Globals[0].Key != "globalToken" || res.Globals[0].Value != "g-1" ||
+		res.Globals[1].Key != "disabledVar" || res.Globals[1].Enabled {
+		t.Errorf("原生全局变量内容不对: %+v", res.Globals)
 	}
 
 	// 没有全局变量时明确提示，不生成空内容。
