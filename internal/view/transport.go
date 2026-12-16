@@ -86,7 +86,8 @@ func (a *App) displayURL(tab *OpenTab) string {
 }
 
 func (a *App) sendHTTP(sendCtx context.Context, tab *OpenTab, req *model.Request, vars map[string]string) {
-	if tab.BodyType == "raw" && strings.TrimSpace(req.Body) != "" && !hasHeader(req.Headers, "Content-Type") {
+	encryptBody := req.Crypto != nil && req.Crypto.EncryptRequest
+	if tab.BodyType == "raw" && strings.TrimSpace(req.Body) != "" && !hasHeader(req.Headers, "Content-Type") && !encryptBody {
 		req.Headers = append(req.Headers, model.KV{
 			Enabled: true, Key: "Content-Type", Value: contentTypeFor(tab.BodyLang),
 		})
@@ -97,6 +98,15 @@ func (a *App) sendHTTP(sendCtx context.Context, tab *OpenTab, req *model.Request
 	opts := a.optionsFor(tab)
 	started := time.Now()
 	target := resolvedURL(req, vars)
+	if req.Crypto != nil {
+		mode := req.Crypto.NormalizeCrypto().Mode
+		if req.Crypto.EncryptRequest {
+			a.log(tab, "请求体将在发送前使用 "+mode+" 加密")
+		}
+		if req.Crypto.DecryptResponse {
+			a.log(tab, "响应体将使用 "+mode+" 解密")
+		}
+	}
 
 	go func() {
 		res, err := httpx.Send(sendCtx, req, vars, opts)

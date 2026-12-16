@@ -21,26 +21,26 @@ type KV struct {
 
 // Node 是 collections.json 的节点：group（集合/文件夹）或 request（请求）。
 type Node struct {
-	Type         string   `json:"type"`
-	ID           string   `json:"id,omitempty"`
-	Name         string   `json:"name,omitempty"`
-	Desc         string   `json:"description,omitempty"`
-	AuthType     string   `json:"authType,omitempty"`
-	AuthToken    string   `json:"authToken,omitempty"`
-	AuthUser     string   `json:"authUsername,omitempty"`
-	AuthPass     string   `json:"authPassword,omitempty"`
-	AuthKeyName  string   `json:"authApiKeyName,omitempty"`
-	AuthKeyValue string   `json:"authApiKeyValue,omitempty"`
-	AuthKeyPlace string   `json:"authApiKeyPlacement,omitempty"`
-	Prescript    string   `json:"prescript,omitempty"`
-	Postscript   string   `json:"postscript,omitempty"`
-	Variables    []KV     `json:"variables,omitempty"`
+	Type         string `json:"type"`
+	ID           string `json:"id,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Desc         string `json:"description,omitempty"`
+	AuthType     string `json:"authType,omitempty"`
+	AuthToken    string `json:"authToken,omitempty"`
+	AuthUser     string `json:"authUsername,omitempty"`
+	AuthPass     string `json:"authPassword,omitempty"`
+	AuthKeyName  string `json:"authApiKeyName,omitempty"`
+	AuthKeyValue string `json:"authApiKeyValue,omitempty"`
+	AuthKeyPlace string `json:"authApiKeyPlacement,omitempty"`
+	Prescript    string `json:"prescript,omitempty"`
+	Postscript   string `json:"postscript,omitempty"`
+	Variables    []KV   `json:"variables,omitempty"`
 	// Headers 是 group 的公共请求头（Java 版 WORKSPACE_FILES_zh.md 明确「子请求继承」）。
 	// 元素格式与 headersList 相同；用 omitempty 是因为原版该字段可选，
 	// 空数组省略后语义等价（无公共头），不会破坏 1:1 读取。
-	Headers      []KV     `json:"headers,omitempty"`
-	Children     []*Node  `json:"children,omitempty"`
-	Data         *Request `json:"data,omitempty"`
+	Headers  []KV     `json:"headers,omitempty"`
+	Children []*Node  `json:"children,omitempty"`
+	Data     *Request `json:"data,omitempty"`
 }
 
 // IsGroup 判断是否为集合/文件夹节点。
@@ -63,6 +63,8 @@ type Request struct {
 	Protocol    string `json:"protocol,omitempty"`
 	HTTPVer     string `json:"httpVersion,omitempty"`
 	ProxyPolicy string `json:"proxyPolicy,omitempty"`
+	// Crypto 为可选的请求体加密 / 响应体解密配置；nil 表示不启用。
+	Crypto *CryptoConfig `json:"crypto,omitempty"`
 
 	// 这五个列表是原版固定字段，即使为空也要写出 []（Java 版会直接遍历，
 	// 写成 null 会 NPE），因此不能加 omitempty，写盘前由 NormalizeForSave 保证非 nil。

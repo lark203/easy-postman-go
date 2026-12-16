@@ -50,9 +50,12 @@
 ### 请求调试
 
 - 支持 `GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS`。
-- URL 查询参数、Path 变量、请求头、Cookie Jar、重定向、超时、代理、TLS 校验开关。
+- URL 查询参数、Path 变量、请求头、Cookie Jar。
+- 请求选项：跟随重定向、校验 TLS 证书、超时与代理，支持全局默认或单请求覆盖；代理支持 HTTP / HTTPS / SOCKS5 / SOCKS5H。
+- 请求 / 响应加解密：AES-CBC / AES-ECB / AES-GCM，Base64 / Hex，密钥与 IV 支持 `{{变量}}`，请求加密与响应解密可独立开启。
 - 请求体类型：`none`、`raw`（JSON / Text / XML / HTML）、`x-www-form-urlencoded`、`form-data`（文本 + 文件）、`binary` 文件上传。
 - 认证：Bearer Token / Basic / API Key（Header 或 Query）/ Digest（RFC 7616 子集），支持集合级继承。
+- 请求选项与加解密示例（跟随重定向 / TLS 校验 / 代理 / AES 请求响应加解密）见 [docs/20261216_请求选项与加解密.md](docs/20261216_请求选项与加解密.md)。
 - 请求地址支持 `{{变量}}`：地址栏以**蓝色变量块**渲染，悬停显示来源与取值，点击进入编辑。
 - 多标签页：未保存改动显示小圆点，支持关闭标签、关闭其他、关闭右侧、关闭全部；关闭正在发送的标签会自动取消对应请求。
 
@@ -132,7 +135,7 @@
 
 - 设置弹窗：左侧分类导航 + 搜索，统一页头与分组卡片；包含通用设置、请求设置、快捷键、工作区、历史记录、版本信息。
 - 通用设置：明暗主题、界面字体、编辑器字体 / 字号与预览、导航文字、请求 / 响应排列、默认环境、控制台显示、启动恢复标签。
-- 请求设置：全局跟随重定向、TLS 校验、超时与代理；单个请求可继承或单独覆盖。
+- 请求设置：全局跟随重定向、TLS 校验、超时与代理；单个请求可继承或单独覆盖。请求标签内还提供请求体加密 / 响应体解密配置。
 - 快捷键：动作列表与键帽样式键位，支持录制修改、冲突检测与恢复默认。
 - 历史记录：条数上限与存储文件信息。
 - 自动更新：每次启动检查一次；发现新版本时底部状态栏显示下载图标与「新版本下载」入口，点击弹出确认框（版本、发布时间、更新说明、忽略 / 暂不更新 / 立即更新），下载期间实时显示进度，支持 ed25519 签名校验与就地安装。
@@ -274,6 +277,7 @@ internal/history        请求历史落盘
 internal/cookies        持久化 CookieJar
 internal/runner         CLI / MCP 共用的执行准备层（变量作用域 + 继承 + 脚本）
 internal/httpx          HTTP / SSE / WebSocket 执行器 + 时间线 + Digest
+internal/cryptox        AES 请求 / 响应加解密（AES-CBC / AES-ECB / AES-GCM）
 internal/script         goja 脚本运行时（Postman 常用子集）
 internal/perf           压测引擎
 internal/perfplan       压测场景（用户组 / 请求副本）持久化
@@ -352,6 +356,7 @@ git push origin vX.Y.Z
 - SSE 为服务端单向流，交互输入需要服务端额外提供接收 HTTP POST 的接口（演示服务已提供 `POST /sse/events`）
 - 压测仅本机执行，暂不支持远端从机编排
 - Git 工作区「克隆远程仓库」和「关联并推送」仍需等待 git 完成；立即同步、提交、拉取、推送已改为后台执行。合并冲突需在本机 git 中解决后重试
+- 请求 / 响应自动加解密目前支持 AES-CBC / AES-ECB / AES-GCM（Base64 / Hex），暂不支持 RSA / SM4 / 分段加密
 - 未做 Mock Server
 - 不做 WebView 富文档预览（与原版需求方约定）
 

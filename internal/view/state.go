@@ -105,6 +105,8 @@ type OpenTab struct {
 	reqCustom bool
 	// CookieJar 控制本请求是否使用持久化 Cookie Jar（默认开启，对应 Java 版 cookieJarEnabled）。
 	CookieJar bool
+	// Crypto 是请求体加密 / 响应体解密配置，随请求一起保存。
+	Crypto model.CryptoConfig
 
 	// 响应
 	Sending bool
@@ -200,6 +202,7 @@ func newTab(r *model.Request) *OpenTab {
 		VerifyTLS:       true,
 		TimeoutSec:      "30",
 		CookieJar:       true,
+		Crypto:          cryptoValue(r.Crypto),
 		RespTab:         0,
 		RespLang:        "JSON",
 	}
@@ -252,12 +255,33 @@ func (t *OpenTab) refreshRequestFields(r *model.Request) {
 	t.Postscript = fresh.Postscript
 	t.Protocol = fresh.Protocol
 	t.CookieJar = fresh.CookieJar
+	t.Crypto = fresh.Crypto
 	t.savedJSON = fresh.savedJSON
 	// 请求内容变了，丢弃旧的编辑器缓冲区，让界面显示最新文本。
 	t.BodyState = nil
 	t.DocState = nil
 	t.PreState = nil
 	t.PostState = nil
+}
+
+// cryptoValue 把请求里的加解密配置收敛为界面可用值，并补齐默认算法和编码。
+func cryptoValue(p *model.CryptoConfig) model.CryptoConfig {
+	if p == nil {
+		return model.CryptoConfig{}.NormalizeCrypto()
+	}
+	return p.NormalizeCrypto()
+}
+
+// cryptoValuePtr 只在用户启用了加密 / 解密或填写了密钥参数时写回请求模型，
+// 避免给所有普通请求都写出一个空的 crypto 字段。
+func cryptoValuePtr(c model.CryptoConfig) *model.CryptoConfig {
+	cfg := c.NormalizeCrypto()
+	if !cfg.EncryptRequest && !cfg.DecryptResponse &&
+		strings.TrimSpace(cfg.Key) == "" && strings.TrimSpace(cfg.IV) == "" &&
+		cfg.Mode == model.CryptoModeAESCBC && cfg.Encoding == model.CryptoEncodingBase64 {
+		return nil
+	}
+	return &cfg
 }
 
 // protocolOf 收敛协议名；旧数据没有 protocol 字段时默认 HTTP。
@@ -319,6 +343,7 @@ func (t *OpenTab) modelRequest() *model.Request {
 		Protocol:      t.Protocol,
 		HTTPVer:       t.Req.HTTPVer,
 		ProxyPolicy:   t.Req.ProxyPolicy,
+		Crypto:        cryptoValuePtr(t.Crypto),
 		Headers:       append([]model.KV(nil), t.Headers...),
 		Params:        append([]model.KV(nil), t.Params...),
 		PathVariables: append([]model.KV(nil), t.PathVariables...),

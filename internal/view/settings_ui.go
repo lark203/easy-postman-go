@@ -137,7 +137,7 @@ func (a *App) settingsRequestPage(c *ui.Context) {
 			ui.TextInput(c.Key("set-req-proxy"), &a.draft.reqProxy).
 				FontSize(12).Grow(1).Placeholder("http://127.0.0.1:7890")
 		})
-		settingsHint(c, "在请求标签的「设置」页签里，取消勾选「使用全局请求设置」后可为单个请求单独覆盖；超过 600 秒按 600 秒处理。")
+		settingsHint(c, "代理支持 http://、https://、socks5://、socks5h://；留空表示直连。在请求标签的「设置」页签里，取消勾选「使用全局请求设置」后可为单个请求单独覆盖；超过 600 秒按 600 秒处理。")
 	})
 }
 

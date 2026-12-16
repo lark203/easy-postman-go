@@ -505,12 +505,56 @@ func (a *App) settingsPane(c *ui.Context, tab *OpenTab) {
 				ui.TextInput(c, pxPtr).FontSize(12).Grow(1).
 					Placeholder("http://127.0.0.1:7890").Disabled(disabled)
 			})
-			ui.Text(c, "这些设置只影响本次请求，不写入工作区；取消勾选「使用全局请求设置」后可单独覆盖。").
+			ui.Text(c, "代理支持 http://、https://、socks5://、socks5h://；留空表示直连。").
+				FontSize(10).TextColor(t.TextMuted)
+			ui.Text(c, "以上跟随重定向 / TLS / 超时 / 代理设置只影响本次请求，不写入工作区；取消勾选「使用全局请求设置」后可单独覆盖。").
 				FontSize(11).TextColor(t.TextMuted)
 			if ui.Checkbox(c, &tab.CookieJar, "启用 Cookie Jar").Changed() {
 				a.dirty = true
 			}
 			ui.Text(c, "开启后：响应 Set-Cookie 自动写入 Cookie 管理器，同域名请求自动携带；关闭后不读取也不回写，仍可手写 Cookie 请求头。").
+				FontSize(10).TextColor(t.TextMuted)
+
+			sectionTitle(c, "请求 / 响应加解密")
+			ui.Text(c, "用于 HTTP 请求体加密与响应体解密；密钥 / IV 支持 {{变量}}，也可用 base64: / hex: 前缀指定原始字节。").
+				FontSize(10).TextColor(t.TextMuted)
+			ui.Row(c).Gap(18).AlignItems(ui.Center).Children(func() {
+				if ui.Checkbox(c, &tab.Crypto.EncryptRequest, "加密请求体").Changed() {
+					tab.Crypto = cryptoValue(&tab.Crypto)
+					a.dirty = true
+				}
+				if ui.Checkbox(c, &tab.Crypto.DecryptResponse, "解密响应体").Changed() {
+					tab.Crypto = cryptoValue(&tab.Crypto)
+					a.dirty = true
+				}
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "算法").FontSize(12).Width(90)
+				if ui.Select(c, &tab.Crypto.Mode, []string{
+					model.CryptoModeAESCBC, model.CryptoModeAESECB, model.CryptoModeAESGCM,
+				}).Width(160).Changed() {
+					a.dirty = true
+				}
+				ui.Text(c, "密文编码").FontSize(12).Width(80)
+				if ui.Select(c, &tab.Crypto.Encoding, []string{
+					model.CryptoEncodingBase64, model.CryptoEncodingHex,
+				}).Width(120).Changed() {
+					a.dirty = true
+				}
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "密钥").FontSize(12).Width(90)
+				ui.TextInput(c.Key("crypto-key"), &tab.Crypto.Key).FontSize(12).Grow(1).
+					Placeholder("{{aesKey}} 或 base64:... / hex:...")
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "IV / Nonce").FontSize(12).Width(90)
+				ui.TextInput(c.Key("crypto-iv"), &tab.Crypto.IV).FontSize(12).Grow(1).
+					Placeholder("{{aesIv}}；AES-GCM 为 12 字节 Nonce")
+			})
+			ui.Text(c, "AES 密钥为 16 / 24 / 32 字节；AES-CBC / AES-ECB 使用 PKCS#7 填充，AES-GCM 的 IV 为 12 字节 Nonce。只有密钥 / IV 中的 {{变量}} 会按当前环境解析；配置会随请求保存，建议使用环境变量避免明文密钥入库。").
+				FontSize(10).TextColor(t.TextMuted)
+			ui.Text(c, "自动加解密只作用于 HTTP 请求体与响应体；SSE / WebSocket 仍发送原始报文。").
 				FontSize(10).TextColor(t.TextMuted)
 		})
 	})

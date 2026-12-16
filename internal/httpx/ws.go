@@ -78,9 +78,11 @@ func DialWS(ctx context.Context, req *model.Request, scope map[string]string, op
 		d.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
 	}
 	if opt.Proxy != "" {
-		if pu, perr := url.Parse(opt.Proxy); perr == nil {
-			d.Proxy = http.ProxyURL(pu)
+		proxy, perr := proxyFunc(opt.Proxy)
+		if perr != nil {
+			return nil, perr
 		}
+		d.Proxy = proxy
 	}
 
 	conn, resp, err := d.DialContext(ctx, target, header)

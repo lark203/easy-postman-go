@@ -32,10 +32,11 @@ type Options struct {
 	Timeout         time.Duration
 	Insecure        bool           // 跳过 TLS 校验
 	FollowRedirects bool           // false 时把 3xx 原样返回
-	Proxy           string         // http://host:port
+	Proxy           string         // http://host:port、socks5://user:pass@host:port
 	Jar             http.CookieJar // 复用同一会话的 cookie
 	// Transport 可选的共享连接池。为空时 Send 会为本次请求新建 Transport 并在
 	// 结束后关闭空闲连接；压测等高频调用方应传入同一个 Transport 复用长连接。
+	// Transport 非空时，TLS 与代理由该 Transport 自己持有，Options.Insecure / Proxy 不生效。
 	Transport http.RoundTripper
 }
 
@@ -74,6 +75,17 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 	body, contentType, err := buildBody(req, scope)
 	if err != nil {
 		return nil, err
+	}
+	cryptoKey, cryptoIV := "", ""
+	if req.Crypto != nil && (req.Crypto.EncryptRequest || req.Crypto.DecryptResponse) {
+		cryptoKey, cryptoIV, err = resolveCryptoKeyIV(req.Crypto, scope)
+		if err != nil {
+			return nil, err
+		}
+		body, contentType, err = encryptRequestBody(body, contentType, req.Crypto, cryptoKey, cryptoIV)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, strings.ToUpper(req.Method), target, body)
@@ -149,9 +161,11 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 			transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
 		}
 		if opt.Proxy != "" {
-			if pu, err := url.Parse(opt.Proxy); err == nil {
-				transport.Proxy = http.ProxyURL(pu)
+			proxy, err := proxyFunc(opt.Proxy)
+			if err != nil {
+				return nil, err
 			}
+			transport.Proxy = proxy
 		}
 		// 单次请求自建的 Transport 用完即关闭空闲连接，避免长期运行 / 压测时
 		// 残留大量 idle connection，耗尽本地临时端口。
@@ -170,6 +184,12 @@ func Send(ctx context.Context, req *model.Request, scope map[string]string, opt 
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("读取响应失败: %w", err)
+	}
+	if req.Crypto != nil && req.Crypto.DecryptResponse {
+		raw, err = decryptResponseBody(raw, req.Crypto, cryptoKey, cryptoIV)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	mu.Lock()
@@ -380,9 +400,27 @@ func insecureTLS() *tls.Config {
 	return &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
 }
 
-func proxyURL(p string) func(*http.Request) (*url.URL, error) {
-	if u, err := url.Parse(p); err == nil {
-		return http.ProxyURL(u)
+// proxyFunc 解析代理地址；没有 scheme 时按 HTTP 代理处理。非法地址直接报错，
+// 不能静默回退成直连。
+func proxyFunc(p string) (func(*http.Request) (*url.URL, error), error) {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return nil, nil
 	}
-	return nil
+	if !strings.Contains(p, "://") {
+		p = "http://" + p
+	}
+	u, err := url.Parse(p)
+	if err != nil {
+		return nil, fmt.Errorf("代理地址无效 %q: %w", p, err)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https", "socks5", "socks5h":
+	default:
+		return nil, fmt.Errorf("不支持的代理协议 %q（支持 http / https / socks5 / socks5h）", u.Scheme)
+	}
+	if strings.TrimSpace(u.Host) == "" {
+		return nil, fmt.Errorf("代理地址缺少主机名: %q", p)
+	}
+	return http.ProxyURL(u), nil
 }
