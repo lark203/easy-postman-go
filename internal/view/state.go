@@ -110,13 +110,24 @@ type OpenTab struct {
 	Sending bool
 	// sendCancel 取消当前进行中的请求；发送结束后由 finishSend 清理。
 	sendCancel context.CancelFunc
+	// sendCtx 是当前请求的上下文；SSE 交互 POST 等附属操作复用它，标签关闭时一并取消。
+	sendCtx context.Context
 	// Canceled 表示当前/最近一次请求被用户取消（区别于超时与网络失败）。
 	Canceled bool
+	// sendSeq 每次发送递增，异步交互回调据此丢弃上一次请求的迟到结果。
+	sendSeq  uint64
 	sendDone chan struct{}
-	Resp     *httpx.Result
-	RespErr  string
-	Tests    []TestResult
-	Log      []string
+	// wsConn 是当前活动的 WebSocket 连接，供交互输入框持续发送消息；发送结束或取消后清空。
+	wsConn *httpx.WSConn
+	// streamStarted 是当前流式请求的开始时间，用于交互发送时更新响应耗时。
+	streamStarted time.Time
+	// streamInput / streamInputMsg 是 SSE / WebSocket 交互输入框的内容与发送状态。
+	streamInput    string
+	streamInputMsg string
+	Resp           *httpx.Result
+	RespErr        string
+	Tests          []TestResult
+	Log            []string
 	// RespLang 是响应体的显示语言，WrapBody 控制自动换行。
 	RespLang string
 	WrapBody bool
@@ -143,6 +154,8 @@ func (t *OpenTab) finishSend() {
 		return
 	}
 	t.Sending = false
+	t.wsConn = nil
+	t.sendCtx = nil
 	if t.sendCancel != nil {
 		t.sendCancel()
 		t.sendCancel = nil

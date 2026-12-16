@@ -45,6 +45,7 @@ func (a *App) View(c *ui.Context) {
 		a.gitWorkspaceDialog(c)
 		a.settingsDialog(c)
 		a.cookiesDialog(c)
+		a.updateConfirmDialog(c)
 		a.funcPickDialog(c)
 		a.perfPickDialog(c)
 		a.perfAssertDialog(c)
@@ -202,6 +203,25 @@ func (a *App) statusBar(c *ui.Context) {
 		ui.Spacer(c)
 
 		ui.Text(c, "v"+appmeta.BuildVersion()).FontSize(11).TextColor(t.TextMuted)
+		if up := a.pendingUpdate(); up != nil {
+			label := "新版本下载"
+			if a.updateInstalling {
+				label = fmt.Sprintf("更新中 %.0f%%", a.updateProgress*100)
+			}
+			tip := "发现新版本 v" + up.Version + "，点击查看并确认更新"
+			btn := ui.Row(c).Label(label).Tooltip(tip).Height(24).Padding(0, 8).Gap(4).
+				Radius(4).AlignItems(ui.Center)
+			if btn.Hovered() {
+				btn.Background(selectionTint(t))
+			}
+			btn.Children(func() {
+				ui.Icon(c, iconDownload).Size(13, 13).TextColor(t.Accent)
+				ui.Text(c, label).FontSize(11).TextColor(t.Accent).SingleLine()
+			})
+			if btn.Clicked() {
+				a.updateConfirmOpen = true
+			}
+		}
 		if sizedIconButton(c, themeIcon, themeLabel, 24, 14).Clicked() {
 			a.toggleTheme()
 		}

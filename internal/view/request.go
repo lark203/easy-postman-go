@@ -579,8 +579,12 @@ func (a *App) send(tab *OpenTab) {
 	vars := a.runPreScript(tab, req.Prescript, a.activeVariables())
 	ctx, cancel := context.WithCancel(context.Background())
 	tab.Sending = true
+	tab.sendSeq++
 	tab.Canceled = false
+	tab.wsConn = nil
+	tab.streamInputMsg = ""
 	tab.sendCancel = cancel
+	tab.sendCtx = ctx
 	tab.sendDone = make(chan struct{})
 	tab.RespErr = ""
 	tab.Resp = nil

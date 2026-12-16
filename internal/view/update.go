@@ -129,6 +129,98 @@ func (a *App) ignoreUpdate() {
 	a.saveSettings()
 }
 
+// pendingUpdate 返回需要提示用户的新版本；已忽略或没有新版本时返回 nil。
+func (a *App) pendingUpdate() *mygo.Update {
+	up := a.availableUpdate
+	if up == nil || up.Version == a.updateIgnored {
+		return nil
+	}
+	return up
+}
+
+// updateConfirmDialog 是点击状态栏「新版本下载」后弹出的更新确认框。
+func (a *App) updateConfirmDialog(c *ui.Context) {
+	if !a.updateConfirmOpen {
+		return
+	}
+	up := a.availableUpdate
+	if up == nil {
+		a.updateConfirmOpen = false
+		return
+	}
+	t := c.Theme()
+	ui.DialogBase(c, &a.updateConfirmOpen, func(back, panel ui.Element) {
+		back.Background(ui.RGBA(0, 0, 0, 0.45))
+		panel.Width(580).Height(420).Background(t.Surface).Radius(10).
+			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
+			Children(func() {
+				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
+					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+					ui.Icon(c, iconDownload).Size(14, 14).TextColor(t.Accent)
+					ui.Text(c, "发现新版本 v"+up.Version).FontSize(13).Bold()
+					ui.Spacer(c)
+					if plainIconButton(c, iconClose, "关闭更新确认", 24, 13) {
+						a.updateConfirmOpen = false
+					}
+				})
+
+				ui.Column(c).Grow(1).Padding(14, 16).Gap(10).Children(func() {
+					ui.Text(c, fmt.Sprintf("检测到新版本 v%s（当前 v%s），是否立即下载并更新？",
+						up.Version, appmeta.BuildVersion())).FontSize(12)
+					if !up.Date.IsZero() {
+						ui.Text(c, "发布时间："+up.Date.Local().Format("2006-01-02 15:04")).
+							FontSize(10).TextColor(t.TextMuted)
+					}
+					if notes := strings.TrimSpace(up.Notes); notes != "" {
+						ui.Row(c).Grow(1).FillWidth().Background(t.Background).
+							BorderWidth(1).BorderColor(t.Border).Radius(6).Children(func() {
+							ui.Scroll(c).Grow(1).MinHeight(0).Padding(8, 10).Children(func() {
+								ui.Text(c, notes).FontSize(11).TextColor(t.TextMuted)
+							})
+						})
+					}
+					if a.updateInstalling {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, "正在下载并更新…").FontSize(11).TextColor(t.TextMuted).Grow(1)
+							if a.updateProgress > 0 {
+								ui.Text(c, fmt.Sprintf("%.0f%%", a.updateProgress*100)).
+									FontSize(11).TextColor(t.TextMuted)
+							}
+						})
+						ui.Progress(c, a.updateProgress).Grow(1)
+					}
+					if a.updateErr != "" {
+						ui.Text(c, "更新失败："+a.updateErr).FontSize(11).
+							TextColor(ui.Hex("#d0453b")).Tooltip(a.updateErr)
+					}
+				})
+
+				ui.Row(c).Height(56).Padding(0, 14).Gap(10).AlignItems(ui.Center).
+					BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+					if !a.updateInstalling {
+						if ui.Button(c, "忽略此版本").FontSize(12).Clicked() {
+							a.ignoreUpdate()
+							a.updateConfirmOpen = false
+						}
+					}
+					ui.Spacer(c)
+					if ui.Button(c, "暂不更新").FontSize(12).
+						Disabled(a.updateInstalling).Clicked() {
+						a.updateConfirmOpen = false
+					}
+					label := "立即更新"
+					if a.updateInstalling {
+						label = "更新中…"
+					}
+					if ui.PrimaryButton(c, label).FontSize(12).
+						Disabled(a.updateInstalling).Clicked() {
+						a.installUpdate()
+					}
+				})
+			})
+	})
+}
+
 // updateSection 渲染 设置 → 版本信息 里的「软件更新」区域。
 func (a *App) updateSection(c *ui.Context) {
 	t := c.Theme()

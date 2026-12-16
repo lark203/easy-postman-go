@@ -257,6 +257,8 @@ type App struct {
 	updateDone       chan struct{}
 	lastUpdateCheck  time.Time
 	updateIgnored    string
+	// updateConfirmOpen 控制状态栏「新版本下载」打开的确认更新弹窗。
+	updateConfirmOpen bool
 	// autoChecked 表示本次进程启动后的启动自动检查已经触发过；不持久化。
 	autoChecked bool
 
@@ -346,6 +348,8 @@ func (a *App) SetWorkspaceRegistry(reg *workspaces.Registry) {
 // loadWorkspace 把界面状态绑定到指定工作区：重开历史 / Cookie / 全局变量 / 设置 / 标签快照，
 // 并重置与上一个工作区相关的选择状态。New 与切换工作区共用这条路径。
 func (a *App) loadWorkspace(ws *workspace.Workspace) {
+	// 切换工作区前取消旧标签页中仍在进行的请求，避免后台线程/连接继续运行。
+	a.cancelTabs(a.tabs)
 	a.ws = ws
 	a.tabs = nil
 	a.active = 0
@@ -594,12 +598,22 @@ func (a *App) CloseTab(i int) {
 	if i < 0 || i >= len(a.tabs) {
 		return
 	}
+	closed := a.tabs[i]
 	a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
 	if a.active >= len(a.tabs) {
 		a.active = len(a.tabs) - 1
 	}
 	if a.active < 0 {
 		a.active = 0
+	}
+	// 关闭正在发送的标签时取消请求，避免后台 goroutine / SSE / WebSocket 连接泄漏。
+	a.cancelSend(closed)
+}
+
+// cancelTabs 取消一组标签中仍在进行的请求（关闭标签、删除请求、切换工作区时使用）。
+func (a *App) cancelTabs(tabs []*OpenTab) {
+	for _, tab := range tabs {
+		a.cancelSend(tab)
 	}
 }
 
@@ -657,16 +671,19 @@ func (a *App) deletePending() {
 	// 关掉被删请求对应的标签，并修正当前索引。
 	if len(removed) > 0 {
 		var kept []*OpenTab
+		var removedTabs []*OpenTab
 		activeID := ""
 		if cur := a.Cur(); cur != nil && cur.Req != nil {
 			activeID = cur.Req.ID
 		}
 		for _, tab := range a.tabs {
 			if tab.Req != nil && removed[tab.Req.ID] {
+				removedTabs = append(removedTabs, tab)
 				continue
 			}
 			kept = append(kept, tab)
 		}
+		a.cancelTabs(removedTabs)
 		a.tabs = kept
 		a.active = 0
 		for i, tab := range kept {
@@ -960,7 +977,13 @@ func (a *App) closeOthers(keep int) {
 	if keep < 0 || keep >= len(a.tabs) {
 		return
 	}
-	a.tabs = []*OpenTab{a.tabs[keep]}
+	kept := a.tabs[keep]
+	for _, tab := range a.tabs {
+		if tab != kept {
+			a.cancelSend(tab)
+		}
+	}
+	a.tabs = []*OpenTab{kept}
 	a.active = 0
 }
 
@@ -969,6 +992,7 @@ func (a *App) closeRight(from int) {
 	if from < 0 || from >= len(a.tabs) {
 		return
 	}
+	a.cancelTabs(a.tabs[from+1:])
 	a.tabs = a.tabs[:from+1]
 	if a.active > from {
 		a.active = from
@@ -977,6 +1001,7 @@ func (a *App) closeRight(from int) {
 
 // closeAllTabs 关闭全部标签。
 func (a *App) closeAllTabs() {
+	a.cancelTabs(a.tabs)
 	a.tabs = nil
 	a.active = 0
 }

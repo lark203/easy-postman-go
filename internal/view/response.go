@@ -94,6 +94,10 @@ func (a *App) responsePane(c *ui.Context) {
 			a.responseMeta(c, tab)
 		})
 		ui.Divider(c)
+		if tab.Sending && (tab.Protocol == "SSE" || tab.Protocol == "WebSocket") {
+			a.streamInteractionBar(c, tab)
+			ui.Divider(c)
+		}
 		ui.Column(c).Grow(1).Padding(8, 10).Children(func() {
 			a.responseTabBody(c, tab)
 		})
@@ -103,11 +107,16 @@ func (a *App) responsePane(c *ui.Context) {
 func (a *App) responseMeta(c *ui.Context, tab *OpenTab) {
 	t := c.Theme()
 	if tab.Sending {
-		if tab.Canceled {
-			ui.Text(c, "正在取消…").FontSize(11).TextColor(t.TextMuted)
-		} else {
-			ui.Text(c, "发送中…").FontSize(11).TextColor(t.TextMuted)
+		status := "发送中…"
+		switch {
+		case tab.Canceled:
+			status = "正在取消…"
+		case tab.Protocol == "WebSocket" && tab.Resp != nil:
+			status = "已连接 · 接收中…"
+		case tab.Protocol == "SSE":
+			status = "接收中…"
 		}
+		ui.Text(c, status).FontSize(11).TextColor(t.TextMuted)
 		return
 	}
 	if tab.Canceled {

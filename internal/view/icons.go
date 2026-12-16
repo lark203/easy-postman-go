@@ -48,6 +48,8 @@ var (
 	// iconExport 是「导出」：向上箭头从托盘出发。
 	iconExport  = svgIcon(`<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/>`)
 	iconRefresh = svgIcon(`<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>`)
+	// iconDownload 是「新版本下载」：向下箭头落进托盘。
+	iconDownload = svgIcon(`<path d="M12 3v12"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 20h16"/>`)
 	// iconEdit 是铅笔：Cookie 管理器里「编辑」用。
 	iconEdit = svgIcon(`<path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>`)
 )

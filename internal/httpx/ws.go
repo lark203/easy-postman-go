@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -16,7 +17,8 @@ import (
 
 // WSConn 是一条 WebSocket 连接。
 type WSConn struct {
-	conn *websocket.Conn
+	conn    *websocket.Conn
+	writeMu sync.Mutex
 }
 
 // DialWS 建立 WebSocket 连接。
@@ -98,6 +100,8 @@ func DialWS(ctx context.Context, req *model.Request, scope map[string]string, op
 
 // Send 发送一条文本消息。
 func (c *WSConn) Send(text string) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
 	return c.conn.WriteMessage(websocket.TextMessage, []byte(text))
 }
 

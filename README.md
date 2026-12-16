@@ -5,7 +5,7 @@
 界面由 [MyGo](https://mygo.egoist.dev) 直接绘制（非 WebView），请求执行、变量替换、脚本、压测全在 Go 进程内完成。
 工作区文件与原版 **1:1 兼容**（`collections.json` / `environments.json`），可以直接接管原版的工作区目录。
 
-当前版本 **1.4.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **1.5.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ![界面截图](docs/images/screenshot.png)
 
@@ -15,7 +15,7 @@
 
 - `GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS`，query、请求头、`raw`（JSON/XML/Text）、`x-www-form-urlencoded`、`form-data`（文本 + 文件）
 - 重定向、超时、代理、TLS 校验开关、自动 Cookie 处理
-- `SSE` 与 `WebSocket` 长连接
+- `SSE` 与 `WebSocket` 长连接：消息实时显示在响应体与网络日志，连接期间可通过输入框继续发送消息（WebSocket 复用连接；SSE 通过独立 HTTP POST），发送中可手动取消
 - 导入 / 导出：EasyPostman 原生格式、Postman Collection v2.1、环境变量、全局变量、cURL、HAR
 - 认证：Bearer Token / Basic / API Key（Header 或 Query）/ Digest（RFC 7616 子集），支持集合级继承
 - 请求地址支持 `{{变量}}`：默认渲染成**蓝色变量块**，悬停显示变量来源与取值，点击进入编辑
@@ -73,7 +73,7 @@
 - 请求设置：全局跟随重定向、TLS 校验、超时与代理；单个请求可继承或单独覆盖
 - 快捷键：动作列表与键帽样式键位，支持录制修改、冲突检测与恢复默认
 - 历史记录：条数上限与存储文件信息；工作区页：当前路径、集合 / 请求 / 环境统计、导入 / 导出
-- 自动更新：每次启动软件自动检查一次；运行期间通过「检查更新」手动触发，支持下载、ed25519 签名校验与就地安装
+- 自动更新：每次启动软件自动检查一次；发现新版本时底部状态栏显示「新版本下载」入口，点击弹窗确认更新；运行期间也可通过「检查更新」手动触发，支持下载、ed25519 签名校验与就地安装
 
 **其他**
 

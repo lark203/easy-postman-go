@@ -116,6 +116,7 @@ func (a *App) restoreTabsFromDisk() bool {
 		return false
 	}
 	if len(f.Tabs) == 0 {
+		a.cancelTabs(a.tabs)
 		a.tabs = nil
 		a.active = 0
 		a.tabsSavedJSON = a.tabsSnapshotJSON()
@@ -153,6 +154,7 @@ func (a *App) restoreTabsFromDisk() bool {
 	if len(tabs) == 0 {
 		return false
 	}
+	a.cancelTabs(a.tabs)
 	a.tabs = tabs
 	a.active = clampInt(f.Active, 0, len(tabs)-1)
 	a.tabsSavedJSON = a.tabsSnapshotJSON()

@@ -138,17 +138,38 @@ func (a *App) sendHTTP(sendCtx context.Context, tab *OpenTab, req *model.Request
 	}()
 }
 
-// sendSSE：SSE 流式请求，事件逐条写入网络日志。
+// updateSSEStreamResponse 把已收到的事件实时写入响应体，让用户在流结束前就能看到消息。
+func updateSSEStreamResponse(tab *OpenTab, started time.Time, body string) {
+	if tab.Resp == nil {
+		tab.Resp = &httpx.Result{Status: 200}
+		tab.RespLang = "Text"
+	}
+	tab.Resp.Body = []byte(body)
+	tab.Resp.Duration = time.Since(started)
+	tab.invalidateResponseEditor()
+}
+
+// appendWSLine 把一行 WebSocket 会话记录追加到响应体，实时展示连接与收发消息。
+func appendWSLine(tab *OpenTab, started time.Time, line string) {
+	if tab.Resp == nil {
+		tab.Resp = &httpx.Result{Status: 101}
+		tab.RespLang = "Text"
+	}
+	tab.Resp.Body = append(tab.Resp.Body, []byte(line+"\n")...)
+	tab.Resp.Duration = time.Since(started)
+	tab.invalidateResponseEditor()
+}
+
+// sendSSE：SSE 流式请求，事件逐条写入网络日志与实时响应体。
 func (a *App) sendSSE(sendCtx context.Context, tab *OpenTab, req *model.Request, vars map[string]string) {
 	opts := a.optionsFor(tab)
 	target := resolvedURL(req, vars)
+	started := time.Now()
+	tab.streamStarted = started
 
 	go func() {
-		ctx, cancel := context.WithTimeout(sendCtx, 60*time.Second)
-		defer cancel()
-		started := time.Now()
 		var sb strings.Builder
-		err := httpx.StreamSSE(ctx, req, vars, opts, func(ev httpx.SSEEvent) {
+		err := httpx.StreamSSE(sendCtx, req, vars, opts, func(ev httpx.SSEEvent) {
 			a.uiUpdate(func() {
 				label := ev.Event
 				if label == "" {
@@ -157,6 +178,7 @@ func (a *App) sendSSE(sendCtx context.Context, tab *OpenTab, req *model.Request,
 				a.log(tab, fmt.Sprintf("sse[%s]: %s", label, ev.Data))
 				sb.WriteString(ev.Data)
 				sb.WriteString("\n")
+				updateSSEStreamResponse(tab, started, sb.String())
 			})
 		})
 		a.uiUpdate(func() {
@@ -169,6 +191,7 @@ func (a *App) sendSSE(sendCtx context.Context, tab *OpenTab, req *model.Request,
 				}
 				tab.RespErr = ""
 				a.log(tab, "已取消 SSE 流")
+				appendSSECancelLine(tab, started)
 				a.recordHistory(started, req, target, tab.Resp, 0, time.Since(started), sb.Len(), "已取消", "text/event-stream")
 				tab.finishSend()
 				return
@@ -191,17 +214,25 @@ func (a *App) sendSSE(sendCtx context.Context, tab *OpenTab, req *model.Request,
 	}()
 }
 
-// sendWS：WebSocket 会话，收到的消息写入网络日志。
+// appendSSECancelLine 在已收到事件时保留响应体，只补一行取消提示便于确认流已停止。
+func appendSSECancelLine(tab *OpenTab, started time.Time) {
+	if tab.Resp == nil {
+		return
+	}
+	tab.Resp.Body = append(tab.Resp.Body, []byte("已取消 SSE 流\n")...)
+	tab.Resp.Duration = time.Since(started)
+	tab.invalidateResponseEditor()
+}
+
+// sendWS：WebSocket 会话，连接与收发消息实时写入网络日志与响应体。
 func (a *App) sendWS(sendCtx context.Context, tab *OpenTab, req *model.Request, vars map[string]string) {
 	opts := a.optionsFor(tab)
 	target := resolvedURL(req, vars)
+	started := time.Now()
+	tab.streamStarted = started
 
 	go func() {
-		ctx, cancel := context.WithTimeout(sendCtx, 60*time.Second)
-		defer cancel()
-		started := time.Now()
-
-		conn, err := httpx.DialWS(ctx, req, vars, opts)
+		conn, err := httpx.DialWS(sendCtx, req, vars, opts)
 		if err != nil {
 			a.uiUpdate(func() {
 				if tab.Canceled || errors.Is(err, context.Canceled) {
@@ -225,7 +256,7 @@ func (a *App) sendWS(sendCtx context.Context, tab *OpenTab, req *model.Request, 
 		stopClose := make(chan struct{})
 		go func() {
 			select {
-			case <-ctx.Done():
+			case <-sendCtx.Done():
 				_ = conn.Close()
 			case <-stopClose:
 			}
@@ -233,35 +264,47 @@ func (a *App) sendWS(sendCtx context.Context, tab *OpenTab, req *model.Request, 
 		defer close(stopClose)
 
 		a.uiUpdate(func() {
+			if tab.Canceled {
+				return
+			}
+			tab.wsConn = conn
 			a.log(tab, "WebSocket 已连接")
+			appendWSLine(tab, started, "WebSocket 已连接")
 			if strings.TrimSpace(tab.bodyText()) != "" {
 				if err := conn.Send(tab.bodyText()); err != nil {
 					a.log(tab, "发送失败："+err.Error())
+					appendWSLine(tab, started, "发送失败："+err.Error())
 				} else {
 					a.log(tab, "→ "+tab.bodyText())
+					appendWSLine(tab, started, "→ "+tab.bodyText())
 				}
 			}
 		})
 
 		for {
-			msg, err := conn.Read(ctx)
+			msg, err := conn.Read(sendCtx)
 			if err != nil {
 				a.uiUpdate(func() {
 					if tab.Canceled || errors.Is(err, context.Canceled) {
 						tab.Canceled = true
 						tab.RespErr = ""
 						a.log(tab, "已取消 WebSocket")
+						appendWSLine(tab, started, "已取消 WebSocket")
 						a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, "已取消", "")
 						tab.finishSend()
 						return
 					}
 					a.log(tab, "WebSocket 已断开："+err.Error())
+					appendWSLine(tab, started, "WebSocket 已断开："+err.Error())
 					a.recordHistory(started, req, target, nil, 101, time.Since(started), 0, "", "")
 					tab.finishSend()
 				})
 				return
 			}
-			a.uiUpdate(func() { a.log(tab, "← "+msg) })
+			a.uiUpdate(func() {
+				a.log(tab, "← "+msg)
+				appendWSLine(tab, started, "← "+msg)
+			})
 		}
 	}()
 }

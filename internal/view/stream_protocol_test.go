@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gorilla/websocket"
@@ -102,6 +103,43 @@ func TestSSEStreamReceivesEvents(t *testing.T) {
 	}
 }
 
+// SSE 流未结束时响应体也必须实时出现已收到的事件，而不是等服务端关闭连接后才显示。
+func TestSSEStreamsLiveWhileSending(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl, _ := w.(http.Flusher)
+		_, _ = fmt.Fprint(w, "event: tick\ndata: {\"seq\":1}\n\n")
+		if fl != nil {
+			fl.Flush()
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+
+	app := appWithTab(t, &model.Request{
+		ID: "r-sse-live", Name: "SSE 实时", Method: "GET", URL: srv.URL, Protocol: "SSE",
+	})
+	app.headlessMu.Lock()
+	app.send(app.Cur())
+	app.headlessMu.Unlock()
+
+	waitUntil(t, "SSE 实时响应", func() bool {
+		app.headlessMu.Lock()
+		defer app.headlessMu.Unlock()
+		tab := app.Cur()
+		return tab.Sending && tab.Resp != nil && strings.Contains(string(tab.Resp.Body), `"seq":1`)
+	})
+	unblock()
+	waitSendDone(t, app)
+}
+
 // WebSocket 正常会话：连接后发送请求体、接收服务端欢迎消息与回显。
 func TestWebSocketEchoRoundTrip(t *testing.T) {
 	upgrader := websocket.Upgrader{}
@@ -136,16 +174,36 @@ func TestWebSocketEchoRoundTrip(t *testing.T) {
 	waitLogContains(t, app, `→ {"hello":"ws"}`)
 	waitLogContains(t, app, `← {"hello":"ws"}`)
 
+	// 连接仍然打开时，响应体应已实时展示会话记录。
+	app.headlessMu.Lock()
+	tab := app.Cur()
+	liveBody, liveSending := "", tab.Sending
+	if tab.Resp != nil {
+		liveBody = string(tab.Resp.Body)
+	}
+	app.headlessMu.Unlock()
+	if !liveSending {
+		t.Error("连接未断开前 Sending 应保持 true")
+	}
+	for _, want := range []string{"WebSocket 已连接", `→ {"hello":"ws"}`, `← {"hello":"ws"}`} {
+		if !strings.Contains(liveBody, want) {
+			t.Errorf("实时响应体缺少 %q: %q", want, liveBody)
+		}
+	}
+
 	app.headlessMu.Lock()
 	app.cancelSend(app.Cur())
 	app.headlessMu.Unlock()
 	waitSendDone(t, app)
-	tab := app.Cur()
+	tab = app.Cur()
 	if !tab.Canceled || tab.Sending {
 		t.Errorf("取消后状态不对: Canceled=%v Sending=%v", tab.Canceled, tab.Sending)
 	}
 	if tab.RespErr != "" {
 		t.Errorf("取消不是失败，RespErr 应为空: %q", tab.RespErr)
+	}
+	if tab.Resp == nil || !strings.Contains(string(tab.Resp.Body), "已取消 WebSocket") {
+		t.Errorf("取消后响应体应保留会话记录并标记取消: %+v", tab.Resp)
 	}
 }
 
@@ -199,6 +257,73 @@ func TestStreamProtocolsAgainstLocalService(t *testing.T) {
 		tab := app.Cur()
 		if !tab.Canceled || tab.RespErr != "" {
 			t.Errorf("WebSocket 联调状态不对: Canceled=%v RespErr=%q", tab.Canceled, tab.RespErr)
+		}
+	})
+}
+
+// 针对正在运行的 Gin 演示服务验证 SSE / WebSocket 交互输入；默认跳过。
+func TestStreamInteractionAgainstLocalService(t *testing.T) {
+	base := strings.TrimSpace(os.Getenv("EASYPOSTMAN_STREAM_BASE_URL"))
+	if base == "" {
+		t.Skip("未设置 EASYPOSTMAN_STREAM_BASE_URL，跳过流式交互联调")
+	}
+	base = strings.TrimRight(base, "/")
+
+	t.Run("WebSocket 交互输入", func(t *testing.T) {
+		app := appWithTab(t, &model.Request{
+			ID: "it-ws-io", Name: "WS 交互联调", Method: "GET", URL: base + "/ws/echo",
+			Protocol: "WebSocket", BodyType: "none",
+		})
+		app.headlessMu.Lock()
+		app.send(app.Cur())
+		app.headlessMu.Unlock()
+		waitLogContains(t, app, `"type":"welcome"`)
+		app.headlessMu.Lock()
+		tab := app.Cur()
+		tab.streamInput = "interactive ws from EasyPostman"
+		app.sendStreamMessage(tab)
+		app.headlessMu.Unlock()
+		waitLogContains(t, app, "← interactive ws from EasyPostman")
+		app.headlessMu.Lock()
+		app.cancelSend(tab)
+		app.headlessMu.Unlock()
+		waitSendDone(t, app)
+		if !tab.Canceled {
+			t.Error("取消后应标记 Canceled")
+		}
+	})
+
+	t.Run("SSE 交互输入", func(t *testing.T) {
+		app := appWithTab(t, &model.Request{
+			ID: "it-sse-io", Name: "SSE 交互联调", Method: "GET", URL: base + "/sse/events",
+			Protocol: "SSE", BodyType: "none",
+			Params: []model.KV{
+				{Enabled: true, Key: "count", Value: "0"},
+				{Enabled: true, Key: "interval_ms", Value: "1000"},
+			},
+		})
+		app.headlessMu.Lock()
+		app.send(app.Cur())
+		app.headlessMu.Unlock()
+		waitLogContains(t, app, "sse[tick]")
+		app.headlessMu.Lock()
+		tab := app.Cur()
+		tab.streamInput = "interactive sse from EasyPostman"
+		app.sendStreamMessage(tab)
+		app.headlessMu.Unlock()
+		waitLogContains(t, app, "sse[client]")
+		waitLogContains(t, app, "interactive sse from EasyPostman")
+		waitUntil(t, "SSE POST 发送完成", func() bool {
+			app.headlessMu.Lock()
+			defer app.headlessMu.Unlock()
+			return tab.streamInputMsg == "已发送"
+		})
+		app.headlessMu.Lock()
+		app.cancelSend(tab)
+		app.headlessMu.Unlock()
+		waitSendDone(t, app)
+		if !tab.Canceled {
+			t.Error("取消后应标记 Canceled")
 		}
 	})
 }
