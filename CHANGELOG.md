@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 应用图标更换为黑白鲸鱼（`resources/icon-whale.png`），原蓝色海豚主图标备份为 `resources/icon-dolphin.png`。
+- 请求发送中「发送」按钮变为「取消」，点击可中断 HTTP / SSE / WebSocket 请求；取消后响应区显示「已取消」并写入历史，发送快捷键在发送中同样可取消。
 - Git 异步同步刷新更安全：请求标签草稿会先落盘再恢复；同步期间修改集合 / 环境结构时跳过自动刷新并提示。
 - Git 克隆 / 关联弹窗与工作区详情增加敏感信息提示，提醒 `collections.json` / `environments.json` 可能包含 Token、API Key 等。
 - 修复无窗口测试环境下的 UI 数据竞争：前端更新与 `View` 串行执行，测试改用发送 / 功能测试完成信号等待。

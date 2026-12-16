@@ -1,6 +1,7 @@
 package view
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,8 +36,15 @@ func (a *App) requestPane(c *ui.Context) {
 				a.dirty = true
 			}
 			a.urlField(c, tab)
-			if textIconButton(c, iconSend, "发送", true).Clicked() {
+			if tab.Sending {
+				// 发送中同一按钮变为「取消」：点它中断当前请求，不再重复触发。
+				if textIconButton(c, iconStop, "取消", false).Clicked() {
+					a.cancelSend(tab)
+					c.Invalidate()
+				}
+			} else if textIconButton(c, iconSend, "发送", true).Clicked() {
 				a.send(tab)
+				c.Invalidate()
 			}
 			if iconButton(c, iconSave, "保存").Clicked() {
 				_ = a.SaveCurrentTab()
@@ -569,7 +577,10 @@ func (a *App) send(tab *OpenTab) {
 	// 避免重复解析导致日志重复或脚本内容不一致。
 	req := a.requestForSend(tab)
 	vars := a.runPreScript(tab, req.Prescript, a.activeVariables())
+	ctx, cancel := context.WithCancel(context.Background())
 	tab.Sending = true
+	tab.Canceled = false
+	tab.sendCancel = cancel
 	tab.sendDone = make(chan struct{})
 	tab.RespErr = ""
 	tab.Resp = nil
@@ -577,11 +588,24 @@ func (a *App) send(tab *OpenTab) {
 
 	switch tab.Protocol {
 	case "SSE":
-		a.sendSSE(tab, req, vars)
+		a.sendSSE(ctx, tab, req, vars)
 	case "WebSocket":
-		a.sendWS(tab, req, vars)
+		a.sendWS(ctx, tab, req, vars)
 	default:
-		a.sendHTTP(tab, req, vars)
+		a.sendHTTP(ctx, tab, req, vars)
+	}
+}
+
+// cancelSend 请求取消当前标签正在进行的请求。状态复位不在这里做：
+// 后台 goroutine 收到取消后在 uiUpdate 里写日志、历史并调用 finishSend，
+// 保证界面看到 Sending=false 时收尾已经完整。
+func (a *App) cancelSend(tab *OpenTab) {
+	if tab == nil || !tab.Sending || tab.Canceled {
+		return
+	}
+	tab.Canceled = true
+	if tab.sendCancel != nil {
+		tab.sendCancel()
 	}
 }
 

@@ -109,7 +109,11 @@ func (a *App) runShortcut(id string) {
 		a.newRequestForSelection()
 	case "request.send":
 		if tab := a.Cur(); tab != nil {
-			a.send(tab)
+			if tab.Sending {
+				a.cancelSend(tab)
+			} else {
+				a.send(tab)
+			}
 		}
 	case "view.layout":
 		a.layoutSide = !a.layoutSide

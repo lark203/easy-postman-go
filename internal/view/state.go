@@ -1,6 +1,7 @@
 package view
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"time"
@@ -106,7 +107,11 @@ type OpenTab struct {
 	CookieJar bool
 
 	// 响应
-	Sending  bool
+	Sending bool
+	// sendCancel 取消当前进行中的请求；发送结束后由 finishSend 清理。
+	sendCancel context.CancelFunc
+	// Canceled 表示当前/最近一次请求被用户取消（区别于超时与网络失败）。
+	Canceled bool
 	sendDone chan struct{}
 	Resp     *httpx.Result
 	RespErr  string
@@ -138,6 +143,10 @@ func (t *OpenTab) finishSend() {
 		return
 	}
 	t.Sending = false
+	if t.sendCancel != nil {
+		t.sendCancel()
+		t.sendCancel = nil
+	}
 	if t.sendDone != nil {
 		close(t.sendDone)
 	}

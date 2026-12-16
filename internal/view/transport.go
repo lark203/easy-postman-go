@@ -2,6 +2,7 @@ package view
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -84,7 +85,7 @@ func (a *App) displayURL(tab *OpenTab) string {
 	return resolvedURL(tab.modelRequest(), a.activeVariables())
 }
 
-func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string) {
+func (a *App) sendHTTP(sendCtx context.Context, tab *OpenTab, req *model.Request, vars map[string]string) {
 	if tab.BodyType == "raw" && strings.TrimSpace(req.Body) != "" && !hasHeader(req.Headers, "Content-Type") {
 		req.Headers = append(req.Headers, model.KV{
 			Enabled: true, Key: "Content-Type", Value: contentTypeFor(tab.BodyLang),
@@ -98,15 +99,31 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 	target := resolvedURL(req, vars)
 
 	go func() {
-		res, err := httpx.Send(context.Background(), req, vars, opts)
+		res, err := httpx.Send(sendCtx, req, vars, opts)
 		a.uiUpdate(func() {
 			if err != nil {
+				if tab.Canceled || errors.Is(err, context.Canceled) {
+					tab.Canceled = true
+					tab.RespErr = ""
+					a.log(tab, fmt.Sprintf("已取消 %s %s", req.Method, target))
+					// 取消同样留痕：status=0 + 明确原因，便于区分超时/网络失败。
+					a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, "已取消", "")
+					tab.finishSend()
+					return
+				}
 				tab.RespErr = err.Error()
 				a.log(tab, fmt.Sprintf("失败 %s %s · %s", req.Method, target, err.Error()))
 				// 失败也要留痕：status=0 + 错误摘要，否则历史会「报喜不报忧」。
 				a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, err.Error(), "")
 				// 结束标志放在状态写完之后：测试与界面看到 Sending=false 时，
 				// Resp / Log / Tests / 历史必然已经完整（否则会读到半成品）。
+				tab.finishSend()
+				return
+			}
+			if tab.Canceled {
+				// 响应刚好到达、用户也点了取消：以用户取消为准。
+				a.log(tab, fmt.Sprintf("已取消 %s %s", req.Method, target))
+				a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, "已取消", "")
 				tab.finishSend()
 				return
 			}
@@ -122,12 +139,12 @@ func (a *App) sendHTTP(tab *OpenTab, req *model.Request, vars map[string]string)
 }
 
 // sendSSE：SSE 流式请求，事件逐条写入网络日志。
-func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) {
+func (a *App) sendSSE(sendCtx context.Context, tab *OpenTab, req *model.Request, vars map[string]string) {
 	opts := a.optionsFor(tab)
 	target := resolvedURL(req, vars)
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := context.WithTimeout(sendCtx, 60*time.Second)
 		defer cancel()
 		started := time.Now()
 		var sb strings.Builder
@@ -143,7 +160,20 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 			})
 		})
 		a.uiUpdate(func() {
-			if err != nil && !strings.Contains(err.Error(), "context deadline exceeded") && err != context.Canceled {
+			if tab.Canceled {
+				// 保留已收到的部分事件供查看，但状态明确标记为已取消。
+				if sb.Len() > 0 {
+					tab.Resp = &httpx.Result{Status: 200, Body: []byte(sb.String()), Duration: time.Since(started)}
+					tab.RespLang = detectResponseLanguage("text/event-stream", tab.Resp.Body)
+					tab.invalidateResponseEditor()
+				}
+				tab.RespErr = ""
+				a.log(tab, "已取消 SSE 流")
+				a.recordHistory(started, req, target, tab.Resp, 0, time.Since(started), sb.Len(), "已取消", "text/event-stream")
+				tab.finishSend()
+				return
+			}
+			if err != nil && !strings.Contains(err.Error(), "context deadline exceeded") && !errors.Is(err, context.Canceled) {
 				tab.RespErr = err.Error()
 				a.recordHistory(started, req, target, nil, 0, time.Since(started), sb.Len(), err.Error(), "text/event-stream")
 				tab.finishSend()
@@ -162,18 +192,26 @@ func (a *App) sendSSE(tab *OpenTab, req *model.Request, vars map[string]string) 
 }
 
 // sendWS：WebSocket 会话，收到的消息写入网络日志。
-func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
+func (a *App) sendWS(sendCtx context.Context, tab *OpenTab, req *model.Request, vars map[string]string) {
 	opts := a.optionsFor(tab)
 	target := resolvedURL(req, vars)
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := context.WithTimeout(sendCtx, 60*time.Second)
 		defer cancel()
 		started := time.Now()
 
 		conn, err := httpx.DialWS(ctx, req, vars, opts)
 		if err != nil {
 			a.uiUpdate(func() {
+				if tab.Canceled || errors.Is(err, context.Canceled) {
+					tab.Canceled = true
+					tab.RespErr = ""
+					a.log(tab, "已取消 WebSocket")
+					a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, "已取消", "")
+					tab.finishSend()
+					return
+				}
 				tab.RespErr = err.Error()
 				a.log(tab, "WebSocket 连接失败："+err.Error())
 				a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, err.Error(), "")
@@ -182,6 +220,17 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 			return
 		}
 		defer conn.Close()
+		// 取消时关闭连接，唤醒阻塞在 Read 上的 goroutine（ctx 无 deadline 时
+		// WSConn.Read 不会主动返回）。
+		stopClose := make(chan struct{})
+		go func() {
+			select {
+			case <-ctx.Done():
+				_ = conn.Close()
+			case <-stopClose:
+			}
+		}()
+		defer close(stopClose)
 
 		a.uiUpdate(func() {
 			a.log(tab, "WebSocket 已连接")
@@ -198,6 +247,14 @@ func (a *App) sendWS(tab *OpenTab, req *model.Request, vars map[string]string) {
 			msg, err := conn.Read(ctx)
 			if err != nil {
 				a.uiUpdate(func() {
+					if tab.Canceled || errors.Is(err, context.Canceled) {
+						tab.Canceled = true
+						tab.RespErr = ""
+						a.log(tab, "已取消 WebSocket")
+						a.recordHistory(started, req, target, nil, 0, time.Since(started), 0, "已取消", "")
+						tab.finishSend()
+						return
+					}
 					a.log(tab, "WebSocket 已断开："+err.Error())
 					a.recordHistory(started, req, target, nil, 101, time.Since(started), 0, "", "")
 					tab.finishSend()

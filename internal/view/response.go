@@ -103,7 +103,15 @@ func (a *App) responsePane(c *ui.Context) {
 func (a *App) responseMeta(c *ui.Context, tab *OpenTab) {
 	t := c.Theme()
 	if tab.Sending {
-		ui.Text(c, "发送中…").FontSize(11).TextColor(t.TextMuted)
+		if tab.Canceled {
+			ui.Text(c, "正在取消…").FontSize(11).TextColor(t.TextMuted)
+		} else {
+			ui.Text(c, "发送中…").FontSize(11).TextColor(t.TextMuted)
+		}
+		return
+	}
+	if tab.Canceled {
+		ui.Text(c, "已取消").FontSize(11).TextColor(t.TextMuted)
 		return
 	}
 	if tab.RespErr != "" {
