@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -131,6 +132,15 @@ func main() {
 		return
 	}
 
+	// Windows 默认使用 MyGo 的软件渲染器以降低常驻内存：
+	// GPU 渲染器会加载 D3D11 / DXGI / DirectComposition 并创建 GPU 资源，
+	// 实测生产构建工作集约 61 MB → 37 MB、专用工作集约 21 MB → 8 MB。
+	// 需要 GPU 加速（大窗口 / 高 DPI 频繁重绘）时设置 MYGO_GPU=1 即可覆盖。
+	if runtime.GOOS == "windows" {
+		if _, ok := os.LookupEnv("MYGO_GPU"); !ok {
+			_ = os.Setenv("MYGO_GPU", "0")
+		}
+	}
 	view.SetAppIcon(appIconPNG)
 	app := view.New(ws)
 	if wreg != nil {

@@ -5,7 +5,7 @@
 界面由 [MyGo](https://mygo.egoist.dev) 直接绘制（非 WebView），请求执行、变量替换、脚本、SSE / WebSocket、压测都在 Go 进程内完成。
 工作区文件与原版 **1:1 兼容**（`collections.json` / `environments.json`），可以直接接管原版的工作区目录。
 
-当前版本 **1.6.4**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **1.6.5**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ![EasyPostman 主界面](docs/images/screenshot.png)
 
@@ -237,6 +237,13 @@ my-workspace/
 | 功能测试页 | 加载集合 / 请求清单，勾选后顺序执行并查看执行历史与断言 |
 | 压测页 | 场景树配置用户组 / 请求副本，运行后查看趋势、报告与 API 结果表 |
 | SSE / WebSocket 连接期间 | 响应区输入消息后回车或点「发送消息」；点击顶部「取消」结束连接 |
+
+## 内存与渲染
+
+- Windows 默认使用 MyGo 的**软件渲染器**，不加载 D3D11 / DXGI / DirectComposition，也不创建 GPU 资源，以降低常驻内存。
+- 本机生产构建（1000×640 窗口、空工作区）实测：工作集约 **61 MB → 37 MB**，专用工作集约 **21 MB → 8 MB**，私有字节约 **70 MB → 56 MB**。
+- Go 堆实际只占约 2 MB，主要内存来自 UI 渲染器与系统图形栈；调低 GOGC / GOMEMLIMIT 几乎没有收益，因此没有用 GC 频繁回收来换取纸面数据。
+- 如需 GPU 加速（例如大窗口、高 DPI、频繁重绘），设置环境变量 `MYGO_GPU=1` 即可覆盖默认值；其他平台也可按需设置 `MYGO_GPU=0`。
 
 ## 与原版对比
 
