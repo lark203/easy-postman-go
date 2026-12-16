@@ -273,20 +273,22 @@ EASYPOSTMAN_UPDATE_SCREENSHOT=1 go test ./internal/view -run TestGenerateReadmeS
 
 ### 发布
 
-版本号需要同步修改三处，否则发布流水线会拒绝打出的 tag：
+打 tag 前必须同步修改以下三处，否则发布流水线会拒绝 tag，或更新窗口读不到发布说明：
 
-1. `mygo.json` 的 `version`
-2. `internal/appmeta/appmeta.go` 的 `Version`（本地开发时的兜底显示）
-3. `CHANGELOG.md`
+1. `mygo.json` 的 `version`（tag 必须等于 `v` + 该版本号）
+2. `CHANGELOG.md`：把 `## 未发布` 下的条目整理到 `## <version>` 标题下（mygo 用该章节作为发布说明）
+3. `internal/appmeta/appmeta.go` 的 `Version`（本地开发时的兜底显示）
 
 发布流程：
 
 ```bash
+# 先完成 mygo.json / CHANGELOG.md / appmeta.go 的版本号与变更记录
 go test ./... -count=1
 go vet ./...
-git tag -a v1.3.0 -m "v1.3.0"
+git add -A && git commit -m "release: vX.Y.Z"
+git tag -a vX.Y.Z -m "vX.Y.Z"
 git push origin main
-git push origin v1.3.0
+git push origin vX.Y.Z
 ```
 
 `.github/workflows/release.yml` 监听 `v*` tag，并校验 tag 必须等于 `v` + `mygo.json.version`。
@@ -304,9 +306,9 @@ git push origin v1.3.0
 
 ## 图标资源
 
-| 主图标 | 备用线稿海豚 | 备用黑白鲸鱼 | 新增简笔画海豚 | 彩绘喷水鲸鱼 | 灰白喷水鲸鱼 |
-| --- | --- | --- | --- | --- | --- |
-| <img src="resources/icon.png" width="96" alt="主图标"> | <img src="resources/icon-line.png" width="96" alt="备用线稿海豚"> | <img src="resources/icon-whale.png" width="96" alt="备用黑白鲸鱼"> | <img src="resources/icon-dolphin-bw.png" width="96" alt="新增白底黑线简笔画海豚"> | <img src="resources/icon-whale-spout.png" width="96" alt="彩绘喷水鲸鱼"> | <img src="resources/icon-whale-spout-gray.png" width="96" alt="灰白喷水鲸鱼"> |
+| 主图标（黑白鲸鱼） | 备用蓝色海豚 | 备用线稿海豚 | 备用黑白鲸鱼 | 备用简笔画海豚 | 彩绘喷水鲸鱼 | 灰白喷水鲸鱼 |
+| --- | --- | --- | --- | --- | --- | --- |
+| <img src="resources/icon.png" width="96" alt="主图标：黑白鲸鱼"> | <img src="resources/icon-dolphin.png" width="96" alt="备用蓝色海豚"> | <img src="resources/icon-line.png" width="96" alt="备用线稿海豚"> | <img src="resources/icon-whale.png" width="96" alt="备用黑白鲸鱼"> | <img src="resources/icon-dolphin-bw.png" width="96" alt="备用白底黑线简笔画海豚"> | <img src="resources/icon-whale-spout.png" width="96" alt="彩绘喷水鲸鱼"> | <img src="resources/icon-whale-spout-gray.png" width="96" alt="灰白喷水鲸鱼"> |
 
 ## 许可
 
