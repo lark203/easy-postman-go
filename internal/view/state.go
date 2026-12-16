@@ -221,6 +221,45 @@ func newTab(r *model.Request) *OpenTab {
 	return t
 }
 
+// refreshRequestFields 用集合树里的最新请求刷新已打开标签，同时保留响应、页签位置、
+// 请求自定义设置等界面状态。用于 Git 同步后免重启刷新数据。
+func (t *OpenTab) refreshRequestFields(r *model.Request) {
+	if t == nil || r == nil {
+		return
+	}
+	fresh := newTab(r)
+	t.Req = r
+	t.Title = fresh.Title
+	t.Method = fresh.Method
+	t.URL = fresh.URL
+	t.Params = fresh.Params
+	t.Headers = fresh.Headers
+	t.FormData = fresh.FormData
+	t.Urlencoded = fresh.Urlencoded
+	t.PathVariables = fresh.PathVariables
+	t.Doc = fresh.Doc
+	t.BodyType = fresh.BodyType
+	t.BodyLang = fresh.BodyLang
+	t.Body = fresh.Body
+	t.AuthType = fresh.AuthType
+	t.AuthToken = fresh.AuthToken
+	t.AuthUser = fresh.AuthUser
+	t.AuthPass = fresh.AuthPass
+	t.AuthKeyName = fresh.AuthKeyName
+	t.AuthKeyValue = fresh.AuthKeyValue
+	t.AuthKeyPlace = fresh.AuthKeyPlace
+	t.Prescript = fresh.Prescript
+	t.Postscript = fresh.Postscript
+	t.Protocol = fresh.Protocol
+	t.CookieJar = fresh.CookieJar
+	t.savedJSON = fresh.savedJSON
+	// 请求内容变了，丢弃旧的编辑器缓冲区，让界面显示最新文本。
+	t.BodyState = nil
+	t.DocState = nil
+	t.PreState = nil
+	t.PostState = nil
+}
+
 // protocolOf 收敛协议名；旧数据没有 protocol 字段时默认 HTTP。
 func protocolOf(p string) string {
 	switch strings.ToLower(strings.TrimSpace(p)) {

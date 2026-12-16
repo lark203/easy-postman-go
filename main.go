@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -47,6 +48,22 @@ func main() {
 		mcpMode = flag.Bool("mcp", false, "以 MCP stdio 服务运行（供 Codex / Claude / Cursor 调用）")
 	)
 	flag.Parse()
+
+	// GUI 模式只允许一个实例；-send / -run / -mcp 是无界面命令，不参与窗口单实例限制。
+	// 第二个实例会把命令行转交给第一个实例并退出，同时唤起已有窗口。
+	guiMode := *sendTo == "" && *runID == "" && !*mcpMode
+	var mainWin atomic.Pointer[mygo.Window]
+	if guiMode {
+		if !mygo.App.RequestSingleInstanceLock() {
+			return
+		}
+		mygo.App.OnSecondInstance(func([]string, string) {
+			if w := mainWin.Load(); w != nil {
+				w.Restore()
+				w.Show()
+			}
+		})
+	}
 
 	// 不带 -workspace 时用用户数据目录（与 Java 版一致：<home>/EasyPostman/workspaces/default），
 	// 并启用多工作区注册表（<root>/workspaces.json）；显式 -workspace 时保持单工作区模式。
@@ -167,8 +184,9 @@ func main() {
 			Content:       ui.View(app.View),
 		})
 		app.Attach(win)
+		mainWin.Store(win)
 		app.SetDark(mygo.Theme.IsDark())
-		// 启动自动检查更新（24 小时间隔，手动「检查更新」不受限）。
+		// 每次启动自动检查一次更新；运行期间仅手动「检查更新」触发。
 		app.AutoCheckUpdates()
 
 		_ = win.SetIcon(appIconPNG)

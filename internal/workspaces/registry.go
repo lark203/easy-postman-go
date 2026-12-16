@@ -401,7 +401,8 @@ func (r *Registry) LinkGit(id, remote, branch string) (Workspace, error) {
 	})
 }
 
-// SyncGit 同步 Git 工作区：忽略本机运行数据、自动提交未提交改动、按需 pull --rebase 并 push。
+// SyncGit 同步 Git 工作区：忽略本机运行数据，远端分支存在时先 pull --rebase --autostash，
+// 确认无冲突后再提交本机改动并 push。
 // 成功后更新 LastSync（以及结果中的 Branch）并写盘；失败时不改 LastSync。
 func (r *Registry) SyncGit(id, message string) (gitx.SyncResult, Workspace, error) {
 	w, ok := r.Get(id)

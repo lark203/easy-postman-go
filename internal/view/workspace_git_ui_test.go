@@ -13,6 +13,7 @@ import (
 
 	"easy-postman-go/internal/gitx"
 	"easy-postman-go/internal/model"
+	"easy-postman-go/internal/workspace"
 	"easy-postman-go/internal/workspaces"
 )
 
@@ -101,7 +102,7 @@ func TestGitLinkAndSyncFromUI(t *testing.T) {
 	setTestGitIdentity(t)
 	app, reg, _, w2 := workspaceApp(t)
 	remote := filepath.Join(t.TempDir(), "remote.git")
-	if out, err := exec.Command("git", "init", "--bare", remote).CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "init", "--bare", "--initial-branch=main", remote).CombinedOutput(); err != nil {
 		t.Fatalf("init bare remote: %v: %s", err, out)
 	}
 
@@ -154,7 +155,7 @@ func TestGitTitleBarActions(t *testing.T) {
 	setTestGitIdentity(t)
 	app, reg, _, w2 := workspaceApp(t)
 	remote := filepath.Join(t.TempDir(), "remote.git")
-	if out, err := exec.Command("git", "init", "--bare", remote).CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "init", "--bare", "--initial-branch=main", remote).CombinedOutput(); err != nil {
 		t.Fatalf("init bare remote: %v: %s", err, out)
 	}
 	app.page = PageWorkspaces
@@ -280,6 +281,63 @@ func TestGitReloadSkipsWhenWorkspaceModelChanged(t *testing.T) {
 	}
 	if !found {
 		t.Error("同步期间新增的集合被自动重载覆盖了")
+	}
+}
+
+// 同步拿到远端新提交后，当前打开的工作区和标签页都应立即刷新，不需要重启软件。
+func TestGitSyncRefreshesWorkspaceWithoutRestart(t *testing.T) {
+	setTestGitIdentity(t)
+	app, reg, _, w2 := workspaceApp(t)
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "--bare", "--initial-branch=main", remote).CombinedOutput(); err != nil {
+		t.Fatalf("init bare remote: %v: %s", err, out)
+	}
+	if _, err := reg.LinkGit(w2.ID, remote, "main"); err != nil {
+		t.Fatalf("关联 Git 工作区失败: %v", err)
+	}
+	if _, _, err := reg.SyncGit(w2.ID, "初始同步"); err != nil {
+		t.Fatalf("初始同步失败: %v", err)
+	}
+	updated, _ := reg.Get(w2.ID)
+	app.switchWorkspace(updated)
+	if app.Cur() == nil || app.Cur().Req == nil || app.Cur().Req.ID != "r-w2" {
+		t.Fatal("前置条件：应打开第二工作区的请求")
+	}
+
+	// 模拟另一位协作者向远端推送同一个请求的 URL 更新。
+	other := filepath.Join(t.TempDir(), "other")
+	if err := gitx.Clone(remote, other); err != nil {
+		t.Fatal(err)
+	}
+	otherWS, err := workspace.Open(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherReq := otherWS.FindRequest("r-w2")
+	if otherReq == nil {
+		t.Fatal("远端克隆缺少演示请求")
+	}
+	otherReq.URL = "https://remote.example/updated"
+	if err := otherWS.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitx.CommitWorkspace(other, "远端更新请求"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitx.Push(other, "main"); err != nil {
+		t.Fatal(err)
+	}
+
+	app.syncGitWorkspace(updated)
+	waitGitIdle(t, app)
+	if app.wsGitErr {
+		t.Fatalf("同步失败: %q", app.wsGitMsg)
+	}
+	if req := app.ws.FindRequest("r-w2"); req == nil || req.URL != "https://remote.example/updated" {
+		t.Fatalf("同步后工作区请求未刷新: %+v", req)
+	}
+	if cur := app.Cur(); cur == nil || cur.URL != "https://remote.example/updated" {
+		t.Fatalf("同步后当前标签未刷新: %+v", cur)
 	}
 }
 

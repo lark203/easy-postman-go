@@ -189,7 +189,7 @@ func (a *App) workspaceDetail(c *ui.Context) {
 							if ui.PrimaryButton(c, "立即同步").FontSize(11).Disabled(a.gitBusy).Clicked() {
 								a.syncGitWorkspace(w)
 							}
-							ui.Text(c, "自动提交本机改动 → 拉取远程 → 推送").FontSize(10).TextColor(t.TextMuted)
+							ui.Text(c, "先拉取远程 → 合并本机改动 → 提交并推送").FontSize(10).TextColor(t.TextMuted)
 						})
 						ui.Text(c, "同步 collections.json 与 environments.json；.easypostman/ 内的 Cookie、历史、设置与标签页只留在本机，不会提交到仓库。").
 							FontSize(10).TextColor(t.TextMuted)

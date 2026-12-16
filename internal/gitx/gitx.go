@@ -81,6 +81,13 @@ func CommitAll(dir, message string) (string, error) {
 	if strings.TrimSpace(message) == "" {
 		return "", fmt.Errorf("提交信息不能为空")
 	}
+	conflict, err := unmergedFiles(dir)
+	if err != nil {
+		return "", err
+	}
+	if conflict {
+		return "", fmt.Errorf("仓库存在未解决的合并冲突，请先在命令行 git 中解决后再提交")
+	}
 	if _, err := run(dir, "add", "-A"); err != nil {
 		return "", err
 	}
@@ -353,8 +360,8 @@ type SyncResult struct {
 // Sync 把工作区同步到 origin/<branch>：
 //   - branch 为空时取当前分支，仍为空则用 main；
 //   - 要求仓库已配置 origin；
-//   - 工作区有未提交改动时自动提交（Committed=true；message 为空用默认提交信息）；
-//   - 远端已有同分支时先 git pull --rebase origin <branch>；
+//   - 远端已有同分支时先 git pull --rebase --autostash origin <branch>，把其他人的提交拉下来；
+//   - 拉取并合并成功后再提交本地改动（Committed=true；message 为空用默认提交信息）；
 //   - 最后 git push -u origin <branch>，返回分支、HEAD 短哈希与是否产生了自动提交。
 //
 // 空远端（尚无分支）、尚未有本地提交、网络/冲突错误都会返回带 git 输出的错误。
@@ -383,6 +390,23 @@ func Sync(dir, branch, message string) (SyncResult, error) {
 		}
 	}
 
+	exists, err := RemoteBranchExists(dir, branch)
+	if err != nil {
+		return SyncResult{}, fmt.Errorf("检查远程分支 %s 失败: %w", branch, err)
+	}
+	if exists {
+		// 先拉取其他人的提交；--autostash 暂时收起本机未提交改动，拉取合并后再放回，
+		// 这样提交顺序是「先合并远端 → 再提交本地 → 推送」，不会在查看远端改动前先提交。
+		if _, err := run(dir, "pull", "--rebase", "--autostash", "origin", branch); err != nil {
+			if conflictErr := pullConflict(dir, branch); conflictErr != nil {
+				return SyncResult{}, conflictErr
+			}
+			return SyncResult{}, fmt.Errorf("先拉取远程分支 %s 失败: %w", branch, err)
+		}
+		if conflictErr := pullConflict(dir, branch); conflictErr != nil {
+			return SyncResult{}, conflictErr
+		}
+	}
 	committed := false
 	statusOut, err := run(dir, "status", "--porcelain")
 	if err != nil {
@@ -398,22 +422,12 @@ func Sync(dir, branch, message string) (SyncResult, error) {
 		}
 		committed = true
 	}
-
-	exists, err := RemoteBranchExists(dir, branch)
-	if err != nil {
-		return SyncResult{}, fmt.Errorf("检查远程分支 %s 失败: %w", branch, err)
-	}
-	if exists {
-		if _, err := run(dir, "pull", "--rebase", "origin", branch); err != nil {
-			return SyncResult{}, fmt.Errorf("拉取远程分支 %s 失败: %w", branch, err)
-		}
-	}
 	// 本地仍然没有任何提交时 push 只会得到难以理解的 refspec 错误，这里给出明确提示。
 	if _, err := run(dir, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
 		return SyncResult{}, fmt.Errorf("本地仓库还没有提交，无法推送到远程分支 %s", branch)
 	}
-	if _, err := run(dir, "push", "-u", "origin", branch); err != nil {
-		return SyncResult{}, fmt.Errorf("推送分支 %s 失败: %w", branch, err)
+	if err := pushBranch(dir, branch); err != nil {
+		return SyncResult{}, err
 	}
 	head, err := run(dir, "rev-parse", "--short", "HEAD")
 	if err != nil {
@@ -446,8 +460,8 @@ func CommitWorkspace(dir, message string) (SyncResult, error) {
 	return SyncResult{Branch: strings.TrimSpace(st.Branch), Commit: head, Committed: committed}, nil
 }
 
-// Pull 拉取并 rebase 远端分支。要求本地工作树干净，避免把未提交的界面改动与远端更新混在一起；
-// 本地有改动时调用方应先执行 CommitWorkspace 或 Sync。
+// Pull 拉取并 rebase 远端分支。未提交的本机改动通过 --autostash 暂存后拉取，拉取成功再放回，
+// 因此可以先查看 / 合并其他人的提交，再由用户提交和推送。
 func Pull(dir, branch string) (SyncResult, error) {
 	branch = strings.TrimSpace(branch)
 	if branch == "" {
@@ -470,15 +484,14 @@ func Pull(dir, branch string) (SyncResult, error) {
 			return SyncResult{}, fmt.Errorf("切换到同步分支 %s 失败: %w", branch, err)
 		}
 	}
-	st, err := StatusOf(dir)
-	if err != nil {
-		return SyncResult{}, err
-	}
-	if !st.Clean {
-		return SyncResult{}, fmt.Errorf("本地有未提交改动，请先点击「提交」再拉取")
-	}
-	if _, err := run(dir, "pull", "--rebase", "origin", branch); err != nil {
+	if _, err := run(dir, "pull", "--rebase", "--autostash", "origin", branch); err != nil {
+		if conflictErr := pullConflict(dir, branch); conflictErr != nil {
+			return SyncResult{}, conflictErr
+		}
 		return SyncResult{}, fmt.Errorf("拉取远程分支 %s 失败: %w", branch, err)
+	}
+	if conflictErr := pullConflict(dir, branch); conflictErr != nil {
+		return SyncResult{}, conflictErr
 	}
 	head := ""
 	if out, err := run(dir, "rev-parse", "--short", "HEAD"); err == nil {
@@ -520,14 +533,46 @@ func Push(dir, branch string) (SyncResult, error) {
 	if _, err := run(dir, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
 		return SyncResult{}, fmt.Errorf("本地仓库还没有提交，无法推送到远程分支 %s", branch)
 	}
-	if _, err := run(dir, "push", "-u", "origin", branch); err != nil {
-		return SyncResult{}, fmt.Errorf("推送分支 %s 失败: %w", branch, err)
+	if err := pushBranch(dir, branch); err != nil {
+		return SyncResult{}, err
 	}
 	head := ""
 	if out, err := run(dir, "rev-parse", "--short", "HEAD"); err == nil {
 		head = strings.TrimSpace(out)
 	}
 	return SyncResult{Branch: branch, Commit: head}, nil
+}
+
+// pullConflict 检查 pull 是否留下了未解决的冲突。git pull --rebase --autostash
+// 在自动暂存恢复冲突时可能仍以 0 退出，所以不能只看命令退出码。
+func pullConflict(dir, branch string) error {
+	conflict, err := unmergedFiles(dir)
+	if err != nil {
+		return err
+	}
+	if !conflict {
+		return nil
+	}
+	return fmt.Errorf("拉取远程分支 %s 时发生冲突，请先在命令行 git 中解决冲突（git status 查看，解决后 git add，并按提示完成 rebase / commit），再重试；自动暂存的本地改动可用 git stash list 查看", branch)
+}
+
+func unmergedFiles(dir string) (bool, error) {
+	out, err := run(dir, "ls-files", "-u")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "", nil
+}
+
+func pushBranch(dir, branch string) error {
+	if _, err := run(dir, "push", "-u", "origin", branch); err != nil {
+		msg := strings.ToLower(err.Error())
+		if strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") || strings.Contains(msg, "rejected") {
+			return fmt.Errorf("推送分支 %s 被拒绝：远端已有新提交，请先拉取远程更新并解决冲突后再推送: %w", branch, err)
+		}
+		return fmt.Errorf("推送分支 %s 失败: %w", branch, err)
+	}
+	return nil
 }
 
 // CheckoutBranchFromRemote 用于「本地还没有提交、但远端分支已存在」的关联场景：

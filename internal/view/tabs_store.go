@@ -73,6 +73,19 @@ func (a *App) tabsSnapshotJSON() string {
 	return string(buf)
 }
 
+// tabContentSnapshots 按请求 ID 记录每个打开标签的内容快照，供 Git 同步完成时
+// 只刷新同步期间没有编辑过的标签。
+func (a *App) tabContentSnapshots() map[string]string {
+	out := make(map[string]string, len(a.tabs))
+	for _, t := range a.tabs {
+		if t == nil || t.Req == nil {
+			continue
+		}
+		out[t.Req.ID] = snapshotOf(t.modelRequest())
+	}
+	return out
+}
+
 // flushTabs 立即把当前标签快照写入 <workspace>/.easypostman/tabs.json（无变化不写）。
 func (a *App) flushTabs() {
 	if a.tabsPath == "" {

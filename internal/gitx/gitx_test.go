@@ -458,7 +458,7 @@ func TestSyncEdgeCases(t *testing.T) {
 	})
 }
 
-// 提交 / 拉取 / 推送是分开的操作：提交只写本地；拉取和推送要求工作树干净；
+// 提交 / 拉取 / 推送是分开的操作：提交只写本地；拉取会暂存本地未提交改动，推送要求工作树干净；
 // 客户端 A 的提交可以通过客户端 B 推送、A 再拉取拿到。
 func TestExplicitCommitPullPush(t *testing.T) {
 	setupGitEnv(t)
@@ -488,10 +488,13 @@ func TestExplicitCommitPullPush(t *testing.T) {
 		t.Errorf("没有改动时不应产生提交: %+v", res2)
 	}
 
-	// 未提交时拉取 / 推送应提示先提交。
+	// 拉取可以带本地未提交改动（autostash）；推送仍要求先提交。
 	mustWriteFile(t, filepath.Join(a, "dirty.txt"), "dirty\n")
-	if _, err := Pull(a, "main"); err == nil || !strings.Contains(err.Error(), "提交") {
-		t.Errorf("脏工作树 Pull 应提示先提交: %v", err)
+	if _, err := Pull(a, "main"); err != nil {
+		t.Fatalf("带本地改动的 Pull 失败: %v", err)
+	}
+	if got := mustReadFile(t, filepath.Join(a, "dirty.txt")); got != "dirty\n" {
+		t.Errorf("Pull 后本地未提交文件丢失: %q", got)
 	}
 	if _, err := Push(a, "main"); err == nil || !strings.Contains(err.Error(), "提交") {
 		t.Errorf("脏工作树 Push 应提示先提交: %v", err)
@@ -523,5 +526,73 @@ func TestExplicitCommitPullPush(t *testing.T) {
 	}
 	if st, err := StatusOf(a); err != nil || !st.Clean {
 		t.Errorf("Pull 后工作树应干净: %+v, %v", st, err)
+	}
+}
+
+// 同步必须先拉取远端并处理冲突，再提交本地改动；拉取失败时不能已经把本地改动提交进历史。
+func TestSyncPullsBeforeCommit(t *testing.T) {
+	setupGitEnv(t)
+	remote := newSeedRemote(t, map[string]string{
+		"collections.json": "[{\"type\":\"group\",\"id\":\"g1\",\"name\":\"base\"}]\n",
+	})
+	a := filepath.Join(t.TempDir(), "a")
+	b := filepath.Join(t.TempDir(), "b")
+	if err := Clone(remote, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := Clone(remote, b); err != nil {
+		t.Fatal(err)
+	}
+
+	// B 把远端同一行改成另一份内容并推送。
+	mustWriteFile(t, filepath.Join(b, "collections.json"), "[{\"type\":\"group\",\"id\":\"g1\",\"name\":\"remote\"}]\n")
+	if _, err := CommitWorkspace(b, "B 的远端修改"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Push(b, "main"); err != nil {
+		t.Fatal(err)
+	}
+	// A 只有未提交的本地改动，Sync 应先拉取远端；冲突时不能提前生成 A 的提交。
+	mustWriteFile(t, filepath.Join(a, "collections.json"), "[{\"type\":\"group\",\"id\":\"g1\",\"name\":\"local\"}]\n")
+	if _, err := Sync(a, "main", "不应提前提交"); err == nil {
+		t.Fatal("远端与本地改动冲突时 Sync 应失败")
+	} else if !strings.Contains(err.Error(), "冲突") {
+		t.Errorf("冲突错误提示不清晰: %v", err)
+	}
+	if _, err := CommitWorkspace(a, "冲突未解决时不应提交"); err == nil {
+		t.Error("存在未解决冲突时 CommitWorkspace 应拒绝提交")
+	}
+	logs := mustGit(t, a, "log", "--all", "--format=%s")
+	if strings.Contains(logs, "不应提前提交") {
+		t.Errorf("拉取失败前不应提交本地改动:\n%s", logs)
+	}
+}
+
+func TestPushRejectedWhenRemoteHasNewerCommit(t *testing.T) {
+	setupGitEnv(t)
+	remote := newSeedRemote(t, map[string]string{"collections.json": "[]\n"})
+	a := filepath.Join(t.TempDir(), "a")
+	b := filepath.Join(t.TempDir(), "b")
+	if err := Clone(remote, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := Clone(remote, b); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, filepath.Join(a, "a.txt"), "from a\n")
+	if _, err := CommitWorkspace(a, "A 的提交"); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, filepath.Join(b, "b.txt"), "from b\n")
+	if _, err := CommitWorkspace(b, "B 的提交"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Push(b, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Push(a, "main"); err == nil {
+		t.Fatal("远端已有新提交时 Push 应被拒绝")
+	} else if !strings.Contains(err.Error(), "被拒绝") || !strings.Contains(err.Error(), "拉取") {
+		t.Errorf("推送被拒绝的错误提示不清晰: %v", err)
 	}
 }

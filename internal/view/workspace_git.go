@@ -84,7 +84,7 @@ func (a *App) gitWorkspaceDialog(c *ui.Context) {
 						ui.Text(c, "从 GitHub、Gitee 或其它 Git 仓库克隆 EasyPostman 工作区；远程仓库根目录需要已有 collections.json。").
 							FontSize(11).TextColor(t.TextMuted)
 					} else {
-						ui.Text(c, "把本地工作区绑定到一个 Git 仓库并推送当前数据；远端已有工作区数据时请改用克隆。").
+						ui.Text(c, "把本地工作区绑定到一个 Git 仓库；首次同步会先检查 / 拉取远端，再提交并推送当前数据。远端已有工作区数据时请改用克隆。").
 							FontSize(11).TextColor(t.TextMuted)
 					}
 
@@ -342,12 +342,14 @@ func (a *App) runGitAsync(w workspaces.Workspace, busyMsg, failPrefix string, re
 		return
 	}
 	modelBefore := ""
+	var tabSnapshotsBefore map[string]string
 	if a.ws != nil && a.ws.Dir == w.Path {
 		if err := a.saveWorkspaceForGit(); err != nil {
 			a.setWorkspaceGitMsg(w.ID, "保存失败："+err.Error(), true)
 			return
 		}
 		modelBefore = gitWorkspaceModelJSON(a.ws)
+		tabSnapshotsBefore = a.tabContentSnapshots()
 	} else if ws, err := workspace.Open(w.Path); err == nil {
 		modelBefore = gitWorkspaceModelJSON(ws)
 	}
@@ -394,12 +396,38 @@ func (a *App) runGitAsync(w workspaces.Workspace, busyMsg, failPrefix string, re
 					a.aboutMsg = msg
 					return
 				}
+				changedTabs := map[string]bool{}
+				if tabSnapshotsBefore != nil {
+					now := a.tabContentSnapshots()
+					for id, before := range tabSnapshotsBefore {
+						if now[id] != before {
+							changedTabs[id] = true
+						}
+					}
+					for id := range now {
+						if _, existed := tabSnapshotsBefore[id]; !existed {
+							changedTabs[id] = true
+						}
+					}
+				}
 				ws, openErr := workspace.Open(target.Path)
 				if openErr != nil {
 					a.setWorkspaceGitMsg(w.ID, "操作完成，但重新加载工作区失败："+openErr.Error(), true)
 					return
 				}
 				a.loadWorkspace(ws)
+				if tabSnapshotsBefore != nil {
+					// 同步期间没有编辑过的标签刷新为合并后的远端数据；编辑过的标签保留草稿。
+					for _, t := range a.tabs {
+						if t == nil || t.Req == nil || changedTabs[t.Req.ID] {
+							continue
+						}
+						if tree := a.ws.FindRequest(t.Req.ID); tree != nil {
+							t.refreshRequestFields(tree)
+						}
+					}
+					a.flushTabs()
+				}
 			}
 			msg := success(res)
 			a.setWorkspaceGitMsg(w.ID, msg, false)
@@ -451,8 +479,12 @@ func (a *App) saveWorkspaceForGit() error {
 	if a.ws == nil {
 		return nil
 	}
-	if err := a.Save(); err != nil {
-		return err
+	// 没有用户编辑时不要调用 Save：Save 会把模型里的默认字段规范化写盘，
+	// 可能制造出与远端无关的整文件 diff，进而在同步时产生假冲突。
+	if a.hasUnsavedChanges() {
+		if err := a.Save(); err != nil {
+			return err
+		}
 	}
 	a.flushTabs()
 	a.saveSettings()

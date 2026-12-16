@@ -1030,6 +1030,19 @@ func (a *App) Save() error {
 	return nil
 }
 
+// hasUnsavedChanges 判断当前工作区或任一打开标签是否有尚未落盘的编辑。
+func (a *App) hasUnsavedChanges() bool {
+	if a.dirty {
+		return true
+	}
+	for _, t := range a.tabs {
+		if t != nil && t.isDirty() {
+			return true
+		}
+	}
+	return false
+}
+
 // SaveCurrentTab 只保存当前激活的请求标签：写回该请求并落盘，
 // 不改动其他标签的未保存编辑（它们的未保存圆点保留）。
 func (a *App) SaveCurrentTab() error {
