@@ -2,6 +2,7 @@ package view
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,7 +82,7 @@ func TestUpdateNoticeShowsProgress(t *testing.T) {
 	app := appWithTab(t, &model.Request{
 		ID: "r-update-progress", Name: "更新进度", Method: "GET", URL: "https://example.com",
 	})
-	app.availableUpdate = &mygo.Update{Version: "9.9.9"}
+	app.availableUpdate = &mygo.Update{Version: "9.9.9", Notes: "短说明"}
 	app.updateInstalling = true
 	app.updateProgress = 0.42
 	app.updateConfirmOpen = true
@@ -92,5 +93,23 @@ func TestUpdateNoticeShowsProgress(t *testing.T) {
 	}
 	if !tt.HasText("正在下载并更新…") || !tt.HasText("42%") {
 		t.Errorf("确认框应显示更新进度，texts=%q", tt.Texts())
+	}
+
+	// 进度条尺寸固定，不能随更新说明内容变少而被弹性布局拉宽/拉高。
+	short, ok := tt.Find("更新进度条")
+	if !ok {
+		t.Fatalf("找不到更新进度条, texts=%q", tt.Texts())
+	}
+	if short.W > 360.5 || short.H > 12 {
+		t.Errorf("进度条尺寸未被约束: %+v", short)
+	}
+	app.availableUpdate.Notes = strings.Repeat("很长的更新说明\n", 80)
+	tt.Frame()
+	long, ok := tt.Find("更新进度条")
+	if !ok {
+		t.Fatalf("长说明时找不到更新进度条")
+	}
+	if long.W != short.W || long.H != short.H {
+		t.Errorf("进度条尺寸随更新说明变化: 短=%+v 长=%+v", short, long)
 	}
 }

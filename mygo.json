@@ -1,7 +1,7 @@
 {
   "name": "EasyPostman",
   "identifier": "com.easypostman.go",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "out": "build",
   "ios": { "minimumSystemVersion": "17.0" },
   "android": { "minSdk": 26 },
