@@ -86,7 +86,7 @@ func TestGenerateExportEasyFormatsRoundTrip(t *testing.T) {
 		t.Errorf("集合回读不对: %+v", back)
 	}
 
-	app.exportTarget, app.exportFormat = "全部环境", "EasyPostman 原生"
+	app.exportTarget, app.exportFormat = "全部环境变量", "EasyPostman 原生"
 	app.generateExport()
 	if app.exportErr != "" {
 		t.Fatal(app.exportErr)
@@ -116,15 +116,135 @@ func TestGenerateExportCurl(t *testing.T) {
 	}
 }
 
+// 全局变量导出：Postman 格式可被 Postman 识别为 globals，原生格式可被导入层回读为变量集合。
+func TestGenerateExportGlobalsRoundTrip(t *testing.T) {
+	app := newExportApp(t)
+	app.gvars = []model.KV{
+		{Enabled: true, Key: "globalToken", Value: "g-1", Description: "令牌"},
+		{Enabled: false, Key: "disabledVar", Value: "g-2"},
+	}
+
+	app.exportTarget, app.exportFormat = "全局变量", "Postman v2.1"
+	app.generateExport()
+	if app.exportErr != "" {
+		t.Fatalf("Postman 全局变量导出失败: %s", app.exportErr)
+	}
+	var obj struct {
+		Scope  string `json:"_postman_variable_scope"`
+		Values []struct {
+			Key     string `json:"key"`
+			Value   string `json:"value"`
+			Enabled bool   `json:"enabled"`
+		} `json:"values"`
+	}
+	if err := json.Unmarshal([]byte(app.exportText), &obj); err != nil {
+		t.Fatalf("全局变量导出不是合法 JSON: %v", err)
+	}
+	if obj.Scope != "globals" || len(obj.Values) != 2 || obj.Values[0].Key != "globalToken" ||
+		obj.Values[0].Value != "g-1" || !obj.Values[0].Enabled || obj.Values[1].Enabled {
+		t.Errorf("Postman 全局变量内容不对: %+v", obj)
+	}
+	// 现有导入层支持 Postman 环境/全局变量文件，应能读回全部变量。
+	res, err := importer.Parse([]byte(app.exportText))
+	if err != nil || len(res.Environments) != 1 || len(res.Environments[0].Variables) != 2 {
+		t.Fatalf("Postman 全局变量无法回读: res=%+v err=%v", res, err)
+	}
+
+	app.exportTarget, app.exportFormat = "全局变量", "EasyPostman 原生"
+	app.generateExport()
+	if app.exportErr != "" {
+		t.Fatalf("原生全局变量导出失败: %s", app.exportErr)
+	}
+	envs, err := importer.ParseEasyEnvironments([]byte(app.exportText))
+	if err != nil || len(envs) != 1 || len(envs[0].Variables) != 2 {
+		t.Fatalf("原生全局变量无法回读: envs=%+v err=%v", envs, err)
+	}
+	if envs[0].Variables[0].Key != "globalToken" || envs[0].Variables[0].Value != "g-1" ||
+		envs[0].Variables[1].Key != "disabledVar" || envs[0].Variables[1].Enabled {
+		t.Errorf("原生全局变量内容不对: %+v", envs[0].Variables)
+	}
+
+	// 没有全局变量时明确提示，不生成空内容。
+	app.gvars = nil
+	app.generateExport()
+	if app.exportErr == "" || app.exportText != "" {
+		t.Errorf("空全局变量应报错且不生成内容: err=%q text=%q", app.exportErr, app.exportText)
+	}
+}
+
+// 环境变量导出：全部环境（原生多环境 / Postman 单环境限制）与当前激活环境。
+func TestGenerateExportEnvironmentVariables(t *testing.T) {
+	app := newExportApp(t)
+	app.ws.Environments = append(app.ws.Environments, model.Environment{
+		ID: "e2", Name: "Prod", Variables: []model.KV{{Enabled: true, Key: "host", Value: "prod.example.com"}},
+	})
+
+	// 全部环境变量：原生格式一次导出多个环境；Postman v2.1 单文件只能放一个环境，给出明确限制提示。
+	app.exportTarget, app.exportFormat = "全部环境变量", "EasyPostman 原生"
+	app.generateExport()
+	if app.exportErr != "" {
+		t.Fatalf("原生多环境导出失败: %s", app.exportErr)
+	}
+	envs, err := importer.ParseEasyEnvironments([]byte(app.exportText))
+	if err != nil || len(envs) != 2 || envs[0].Name != "Dev" || envs[1].Variables[0].Key != "host" {
+		t.Fatalf("原生多环境回读不对: envs=%+v err=%v", envs, err)
+	}
+	app.exportTarget, app.exportFormat = "全部环境变量", "Postman v2.1"
+	app.generateExport()
+	if app.exportErr == "" || app.exportText != "" {
+		t.Errorf("多环境导出 Postman v2.1 应提示限制: err=%q text=%q", app.exportErr, app.exportText)
+	}
+
+	// 当前环境变量：导出激活环境（Dev），两种格式都应带完整变量并能回读。
+	app.exportTarget, app.exportFormat = "当前环境变量", "Postman v2.1"
+	app.generateExport()
+	if app.exportErr != "" {
+		t.Fatalf("当前环境 Postman 导出失败: %s", app.exportErr)
+	}
+	if app.exportFile != "Dev.postman_environment.json" {
+		t.Errorf("导出文件名 = %q", app.exportFile)
+	}
+	env, err := importer.ParsePostmanEnvironment([]byte(app.exportText))
+	if err != nil || env.Name != "Dev" || len(env.Variables) != 1 || env.Variables[0].Key != "baseUrl" {
+		t.Fatalf("Postman 环境回读不对: env=%+v err=%v", env, err)
+	}
+	app.exportTarget, app.exportFormat = "当前环境变量", "EasyPostman 原生"
+	app.generateExport()
+	if app.exportErr != "" {
+		t.Fatalf("当前环境原生导出失败: %s", app.exportErr)
+	}
+	if app.exportFile != "Dev.environments.json" {
+		t.Errorf("原生导出文件名 = %q", app.exportFile)
+	}
+	envs, err = importer.ParseEasyEnvironments([]byte(app.exportText))
+	if err != nil || len(envs) != 1 || envs[0].Name != "Dev" {
+		t.Fatalf("当前环境原生回读不对: envs=%+v err=%v", envs, err)
+	}
+
+	// 没有激活环境时明确提示。
+	for i := range app.ws.Environments {
+		app.ws.Environments[i].Active = false
+	}
+	app.envName = "无环境"
+	app.exportTarget, app.exportFormat = "当前环境变量", "Postman v2.1"
+	app.generateExport()
+	if app.exportErr == "" || app.exportText != "" {
+		t.Errorf("无激活环境应报错: err=%q text=%q", app.exportErr, app.exportText)
+	}
+}
+
 // 不支持的「目标 × 格式」组合要给明确提示，不能生成空内容。
 func TestGenerateExportInvalidCombos(t *testing.T) {
 	cases := []struct{ target, format string }{
 		{"选中集合", "cURL"},
-		{"全部环境", "cURL"},
+		{"全部环境变量", "cURL"},
+		{"当前环境变量", "cURL"},
+		{"全局变量", "cURL"},
 		{"当前请求", "Postman v2.1"},
 	}
 	for _, c := range cases {
 		app := newExportApp(t)
+		app.gvars = []model.KV{{Enabled: true, Key: "k", Value: "v"}}
 		app.exportTarget, app.exportFormat = c.target, c.format
 		app.generateExport()
 		if app.exportErr == "" {
@@ -179,7 +299,7 @@ func TestExportDialogRenders(t *testing.T) {
 	app.exportForGroup(app.ws.Collections[0])
 	tt := ui.NewTester(app.View, 1000, 640)
 
-	if !tt.HasText("导出集合 / 环境 / cURL") {
+	if !tt.HasText("导出集合 / 环境变量 / 全局变量 / cURL") {
 		t.Errorf("弹窗标题未渲染, texts=%q", tt.Texts())
 	}
 	if r, ok := tt.Find("导出内容"); !ok {

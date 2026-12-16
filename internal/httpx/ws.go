@@ -43,6 +43,14 @@ func DialWS(ctx context.Context, req *model.Request, scope map[string]string, op
 			header.Set(h.Key, h.Value)
 		}
 	}
+	// 与 HTTP / SSE 保持一致：发送前注入 Bearer / Basic / API Key 认证
+	// （API Key 放 Query 时会改写握手地址；Digest 已在上方明确拒绝）。
+	if u, perr := url.Parse(target); perr == nil {
+		authReq := &http.Request{Method: http.MethodGet, URL: u, Header: header}
+		applyAuth(authReq, req, scope)
+		header = authReq.Header
+		target = authReq.URL.String()
+	}
 
 	// CookieJar 按 http(s) 语义工作，ws/wss 等价映射回去；
 	// 握手请求带上匹配的 Cookie，握手响应的 Set-Cookie 也写回同一个 Jar。

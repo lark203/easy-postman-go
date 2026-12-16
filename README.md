@@ -5,7 +5,7 @@
 界面由 [MyGo](https://mygo.egoist.dev) 直接绘制（非 WebView），请求执行、变量替换、脚本、压测全在 Go 进程内完成。
 工作区文件与原版 **1:1 兼容**（`collections.json` / `environments.json`），可以直接接管原版的工作区目录。
 
-当前版本 **1.3.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **1.4.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ![界面截图](docs/images/screenshot.png)
 
@@ -16,7 +16,7 @@
 - `GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS`，query、请求头、`raw`（JSON/XML/Text）、`x-www-form-urlencoded`、`form-data`（文本 + 文件）
 - 重定向、超时、代理、TLS 校验开关、自动 Cookie 处理
 - `SSE` 与 `WebSocket` 长连接
-- 导入 / 导出：EasyPostman 原生格式、Postman Collection v2.1、环境、cURL、HAR
+- 导入 / 导出：EasyPostman 原生格式、Postman Collection v2.1、环境变量、全局变量、cURL、HAR
 - 认证：Bearer Token / Basic / API Key（Header 或 Query）/ Digest（RFC 7616 子集），支持集合级继承
 - 请求地址支持 `{{变量}}`：默认渲染成**蓝色变量块**，悬停显示变量来源与取值，点击进入编辑
 
@@ -195,7 +195,7 @@ my-workspace/
 | 拖控制台上边缘 | 调整控制台高度（90~420） |
 | 悬停 `{{变量}}` | 显示环境变量取值，未定义会标注 |
 | 状态栏右侧 | 主题切换、设置、请求/响应布局切换、Cookie |
-| 设置 → 工作区 | 导入集合 / 环境（可直接选文件）、导出到任意位置 |
+| 设置 → 工作区 | 导入集合 / 环境（可直接选文件）、导出集合 / 环境变量 / 全局变量 / cURL 到任意位置 |
 | 工作区列表右上角 Git 图标 | 克隆远程 Git 工作区（GitHub / Gitee / 其它仓库） |
 | 本地工作区详情 | 关联到 Git 远程仓库并推送 |
 | Git 工作区详情 | 立即同步（自动提交 → pull --rebase → push） |

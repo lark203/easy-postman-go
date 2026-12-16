@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	exportTargets = []string{"选中集合", "全部集合", "全部环境", "当前请求"}
+	exportTargets = []string{"选中集合", "全部集合", "全部环境变量", "当前环境变量", "全局变量", "当前请求"}
 	exportFormats = []string{"Postman v2.1", "EasyPostman 原生", "cURL"}
 )
 
@@ -30,7 +30,7 @@ func (a *App) exportDialog(c *ui.Context) {
 			Children(func() {
 				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).
 					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-					ui.Text(c, "导出集合 / 环境 / cURL").FontSize(13).Bold()
+					ui.Text(c, "导出集合 / 环境变量 / 全局变量 / cURL").FontSize(13).Bold()
 					ui.Spacer(c)
 					if plainIconButton(c, iconClose, "关闭导出", 24, 13) {
 						a.exportOpen = false
@@ -91,7 +91,7 @@ func (a *App) exportDialog(c *ui.Context) {
 
 // generateExport 按「目标 × 格式」生成导出文本。不支持的组合给出明确提示。
 func (a *App) generateExport() {
-	a.exportErr, a.exportMsg, a.exportFile = "", "", ""
+	a.exportErr, a.exportMsg, a.exportFile, a.exportText = "", "", "", ""
 	var (
 		buf []byte
 		err error
@@ -136,11 +136,15 @@ func (a *App) generateExport() {
 			return
 		}
 
-	case "全部环境":
+	case "全部环境变量":
 		switch a.exportFormat {
 		case "Postman v2.1":
 			if len(a.ws.Environments) == 0 {
 				a.exportErr = "工作区里没有环境"
+				return
+			}
+			if len(a.ws.Environments) > 1 {
+				a.exportErr = "Postman v2.1 一次只能导出一个环境，请改用「当前环境变量」或「EasyPostman 原生」"
 				return
 			}
 			buf, err = exporter.Environment(a.ws.Environments[0])
@@ -149,7 +153,42 @@ func (a *App) generateExport() {
 			buf, err = exporter.Environments(a.ws.Environments)
 			a.exportFile = "environments.json"
 		default:
-			a.exportErr = "环境不能用 cURL 格式导出"
+			a.exportErr = "环境变量不能用 cURL 格式导出"
+			return
+		}
+
+	case "当前环境变量":
+		env := a.activeEnvironment()
+		if env == nil {
+			a.exportErr = "工作区里没有激活的环境，请先在环境页设为当前环境"
+			return
+		}
+		switch a.exportFormat {
+		case "Postman v2.1":
+			buf, err = exporter.Environment(*env)
+			a.exportFile = fileSafe(env.Name) + ".postman_environment.json"
+		case "EasyPostman 原生":
+			buf, err = exporter.Environments([]model.Environment{*env})
+			a.exportFile = fileSafe(env.Name) + ".environments.json"
+		default:
+			a.exportErr = "环境变量不能用 cURL 格式导出"
+			return
+		}
+
+	case "全局变量":
+		if len(a.gvars) == 0 {
+			a.exportErr = "工作区里没有全局变量"
+			return
+		}
+		switch a.exportFormat {
+		case "Postman v2.1":
+			buf, err = exporter.Globals(a.gvars)
+			a.exportFile = "globals.postman_globals.json"
+		case "EasyPostman 原生":
+			buf, err = exporter.GlobalsEnvironments(a.gvars)
+			a.exportFile = "globals.json"
+		default:
+			a.exportErr = "全局变量不能用 cURL 格式导出"
 			return
 		}
 
@@ -178,6 +217,22 @@ func (a *App) generateExport() {
 	}
 	a.exportText = string(buf)
 	a.exportMsg = "已生成，可复制或保存到文件"
+}
+
+// activeEnvironment 返回当前激活的环境；没有激活环境时返回 nil。
+func (a *App) activeEnvironment() *model.Environment {
+	for i := range a.ws.Environments {
+		if a.ws.Environments[i].Active {
+			return &a.ws.Environments[i]
+		}
+	}
+	// 兼容只更新了界面 envName、尚未回写 Active 标记的调用方。
+	for i := range a.ws.Environments {
+		if a.envName != "" && a.envName != "无环境" && a.ws.Environments[i].Name == a.envName {
+			return &a.ws.Environments[i]
+		}
+	}
+	return nil
 }
 
 // openExportDialog 从设置里打开导出弹窗，并按当前选择预生成内容。

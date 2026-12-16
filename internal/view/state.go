@@ -256,12 +256,17 @@ func (t *OpenTab) markSaved() { t.savedJSON = snapshotOf(t.modelRequest()) }
 // model 把编辑状态收回领域模型，用于保存到工作区。
 func (t *OpenTab) modelRequest() *model.Request {
 	jar := t.CookieJar
+	// 协议与协议相关的原始字段必须原样回写：否则保存 SSE / WebSocket 请求后
+	// 会被重置为默认 HTTP，标签页恢复也会丢失协议选择。
 	return &model.Request{
 		ID:            t.Req.ID,
 		Name:          t.Title,
 		Desc:          t.docText(),
 		Method:        t.Method,
 		URL:           t.URL,
+		Protocol:      t.Protocol,
+		HTTPVer:       t.Req.HTTPVer,
+		ProxyPolicy:   t.Req.ProxyPolicy,
 		Headers:       append([]model.KV(nil), t.Headers...),
 		Params:        append([]model.KV(nil), t.Params...),
 		PathVariables: append([]model.KV(nil), t.PathVariables...),
