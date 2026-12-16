@@ -5,7 +5,7 @@
 界面由 [MyGo](https://mygo.egoist.dev) 直接绘制（非 WebView），请求执行、变量替换、脚本、SSE / WebSocket、压测都在 Go 进程内完成。
 工作区文件与原版 **1:1 兼容**（`collections.json` / `environments.json`），可以直接接管原版的工作区目录。
 
-当前版本 **1.6.5**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **1.7.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ![EasyPostman 主界面](docs/images/screenshot.png)
 
@@ -211,16 +211,19 @@ my-workspace/
 
 也可以直接指向原版 EasyPostman 的工作区（字段一一对应）。集合 / 文件夹节点支持 `headers` 公共请求头、`variables` 集合变量与 `prescript` / `postscript`，子请求发送时自动继承。
 
-### 本地 SSE / WebSocket 验证服务
+### 本地 HTTP / SSE / WebSocket 验证服务
 
 仓库配套的 Gin 演示服务位于 `D:\workspace\dev\go\leo-go-parent\leo-027-gin-web`，提供：
 
+- `GET /redirect/start`：返回 `302` 并跳转到 `/redirect/target`（支持 `?code=301|302|303|307|308`）
+- `GET /tls/info`：观察当前连接是否为 TLS；服务默认同时启动自签名 HTTPS `https://localhost:8443`（`HTTPS_PORT=0` 可关闭）
+- `POST /crypto/aes-cbc`、`/crypto/aes-ecb`、`/crypto/aes-gcm`：AES 请求解密 / 响应加密演示；支持 `?encoding=base64|hex`
 - `GET /sse/events?count=5&interval_ms=300`：推送 SSE `event: tick` 事件；`count=0` 持续推送
 - `POST /sse/events`：接收客户端消息并广播给所有 SSE 订阅连接（用于 SSE 交互输入验证）
 - `GET /ws/echo`：WebSocket 连接后推送 welcome 消息，之后原样回显消息
 - `/auth/*`、`/cookie/*` 等 HTTP 认证 / Cookie 示例接口
 
-启动服务后，在 EasyPostman 中打开「go学习测试 → SSE 与 WebSocket 测试」集合下的 4 个请求即可直接验证。
+启动服务后，在 EasyPostman 中打开「go学习测试 → 请求选项与加解密测试」或「SSE 与 WebSocket 测试」分组即可直接验证。演示环境已补充 `baseUrlTls`、`aesKey`、`aesIv`、`aesNonce` 变量。
 
 ## 交互速查
 
