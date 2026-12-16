@@ -2,94 +2,143 @@
 
 用 Go 重写的 [EasyPostman](https://github.com/lakernote/easy-postman)：**单二进制、原生界面、无 JVM**。
 
-界面由 [MyGo](https://mygo.egoist.dev) 直接绘制（非 WebView），请求执行、变量替换、脚本、压测全在 Go 进程内完成。
+界面由 [MyGo](https://mygo.egoist.dev) 直接绘制（非 WebView），请求执行、变量替换、脚本、SSE / WebSocket、压测都在 Go 进程内完成。
 工作区文件与原版 **1:1 兼容**（`collections.json` / `environments.json`），可以直接接管原版的工作区目录。
 
-当前版本 **1.6.3**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **1.6.4**，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-![界面截图](docs/images/screenshot.png)
+![EasyPostman 主界面](docs/images/screenshot.png)
 
-## 功能特性
+## 为什么选择 Go 版
 
-**请求**
+- **原生桌面体验**：MyGo 直接绘制原生界面，无 JVM、无 WebView、无常驻浏览器内核。
+- **单文件分发**：一个可执行文件即可运行，Windows / macOS / Linux 跨平台。
+- **完整协议支持**：HTTP、SSE、WebSocket，长连接消息实时显示并支持交互输入与取消。
+- **变量体系完整**：全局变量、环境变量、集合变量、动态变量与变量导入 / 导出。
+- **接口工作流闭环**：请求调试 → 脚本断言 → 功能测试 → 性能压测 → 历史回放。
+- **工作区可协作**：本地工作区、Git 远程工作区、MCP stdio 服务。
 
-- `GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS`，query、请求头、`raw`（JSON/XML/Text）、`x-www-form-urlencoded`、`form-data`（文本 + 文件）
-- 重定向、超时、代理、TLS 校验开关、自动 Cookie 处理
-- `SSE` 与 `WebSocket` 长连接：消息实时显示在响应体与网络日志，连接期间可通过输入框继续发送消息（WebSocket 复用连接；SSE 通过独立 HTTP POST），发送中可手动取消
-- 导入 / 导出：EasyPostman 原生格式、Postman Collection v2.1、环境变量、全局变量、cURL、HAR
-- 认证：Bearer Token / Basic / API Key（Header 或 Query）/ Digest（RFC 7616 子集），支持集合级继承
-- 请求地址支持 `{{变量}}`：默认渲染成**蓝色变量块**，悬停显示变量来源与取值，点击进入编辑
+## 界面预览
 
-**组织**
-
-- 集合树：新建子集合 / 新建请求、就地重命名（回车或失焦提交）、右键删除（二次确认）
-- 集合选中后，「＋」新建的请求直接落到该集合下
-- **集合 / 文件夹可配置公共请求头、前后置脚本与认证，子请求自动继承**（请求级同名优先）
-- 多标签：未保存改动在标签上显示**小圆点**，悬停出现关闭按钮，支持右键「关闭 / 关闭其他 / 关闭右侧 / 关闭所有」
-
-**变量与环境**
-
-- 多环境切换，`{{name}}` 在请求地址、参数、请求头、表单中自动替换
-- **全局变量**（`globals.json`）、集合变量、动态变量（`$uuid` / `$timestamp` / `$randomInt` 等）
-- 优先级 `全局 < 环境 < 集合 < 本次发送临时`，悬停按实际生效来源提示；未定义变量显式标注
-- 变量导入：支持 Postman globals、EasyPostman 变量数组 / `{"variables":[...]}` 与旧版全局变量导出，全局变量按 key 合并并落盘
-
-**调试与观测**
-
-- 响应体（JSON 高亮、一键格式化）、响应头、测试结果、网络日志、**时间线**（DNS / TCP / TLS / 首包，`httptrace`）
-- 历史记录落盘（`history.json`）：筛选、重放、删除、清空、上限设置；成功 / 失败 / SSE / WS 全链路留痕
-- 持久化 Cookie Jar（`cookies.json`）+ 可编辑 Cookie 管理器
-- 底部控制台采用直角平面面板样式（Surface 底色、拖拽抓手），可拖动上边缘**调整高度**，显示请求日志与脚本 `console` 输出
-- 右侧功能栏：代码片段（一键插入后置脚本）、请求概览、请求变量
-
-**脚本与测试**
-
-- goja 运行 Postman 常用子集：`pm.test` / `pm.expect` / `pm.response` / `pm.environment.set`
-- 前置脚本、后置脚本，支持断言与变量回写
-- 集合 / 文件夹级脚本按「外层→内层→请求级」自动合并执行（后置反序）
-
-**功能测试**
-
-- 从集合或单个请求加载测试清单，勾选后顺序批量执行；同一轮请求共享 Cookie、Token 与脚本变量
-- 执行历史树：根节点概览、迭代详情、请求详情（请求 / 响应 / 时间线 / 事件 / 测试结果）
-- 概览表展示迭代、请求、方法、状态、耗时与结果；成功请求（含无断言）显示绿色对勾，失败显示红色叉号
-- 支持停止执行、清空测试清单与结果、配置持久化到 `.easypostman/functional.json`
-
-**压测**
-
-- 场景化压测：测试计划 → 用户组 → 请求副本；用户组独立配置并发 / 模式 / 时长 / 超时 / 请求间隔
-- 支持按时间压测与按循环次数压测；顶层可添加用户组，组内可添加集合请求副本（支持多请求顺序执行）
-- 请求副本支持启用 / 停用、重命名、可选定时器、断言脚本、从集合刷新；场景修改自动保存
-- 固定并发 / 阶梯加压 / 爬坡 / 尖峰脉冲四种负载模式
-- 负载配置提供「快速 / 标准 / 阶梯 / 高压」四个快速设置
-- 运行中实时进度，按秒采样趋势图（QPS / 错误率 / P50·P95·P99 延迟 / CPU / 内存）
-- 报告：成功率、吞吐量、数据量、延迟分位、状态码分布、错误分布、断言通过率、
-  按 API 汇总表（总计 / 成功 / 失败 / 成功率 / 断言失败 / QPS / 延迟分位）、CPU / 内存占用，
-  可一键复制
-
-**设置与更新**
-
-- 设置弹框：左侧分类导航 + 搜索，右侧统一页头与分组卡片；包含通用设置、请求设置、快捷键、工作区、历史记录、版本信息
-- 通用设置：明暗主题、界面字体、编辑器字体 / 字号与预览、导航文字、请求 / 响应排列、默认环境、控制台显示、启动恢复标签
-- 请求设置：全局跟随重定向、TLS 校验、超时与代理；单个请求可继承或单独覆盖
-- 快捷键：动作列表与键帽样式键位，支持录制修改、冲突检测与恢复默认
-- 历史记录：条数上限与存储文件信息；工作区页：当前路径、集合 / 请求 / 环境统计、导入 / 导出
-- 自动更新：每次启动软件自动检查一次；发现新版本时底部状态栏显示「新版本下载」入口，点击弹窗确认更新；运行期间也可通过「检查更新」手动触发，支持下载、ed25519 签名校验与就地安装
-
-**其他**
-
-- 多工作区管理：本地工作区与 Git 远程工作区；`workspaces.json` 记录当前工作区与列表
-- **MCP stdio 服务**：把工作区暴露给 AI 客户端（`list_requests` / `run_request` / `list_environments`），执行时自动应用完整变量作用域、集合继承与前后置脚本
-- Git 远程工作区：克隆 / 关联 / 同步 GitHub、Gitee 或其它 Git 仓库（系统 git）；标题栏提供提交 / 拉取 / 推送快捷图标，网络操作异步执行
-- 明暗主题切换、系统托盘、自定义标题栏
-
-## 界面截图
-
-| Git 远程工作区 | 功能测试 |
+| 主界面（请求 / 文档 / 响应） | WebSocket 实时交互 |
 | --- | --- |
-| ![Git 远程工作区](docs/images/git-workspace.png) | ![功能测试](docs/images/functional.png) |
-| **性能测试** | **设置** |
-| ![性能测试](docs/images/performance.png) | ![设置](docs/images/settings.png) |
+| <img src="docs/images/screenshot.png" width="660" alt="主界面"> | <img src="docs/images/stream.png" width="660" alt="WebSocket 实时交互"> |
+| 请求编辑区支持文档预览、参数 / 请求头 / 请求体 / 脚本 / 设置分页，响应区展示响应体、响应头、测试结果、网络日志与时间线。 | 连接期间实时显示 `→ 发送` / `← 接收` 消息，底部输入框支持继续发送；有输入显示「待发送」，发送成功后清空并显示「已发送」。 |
+
+| 环境变量与全局变量 | 变量导出 |
+| --- | --- |
+| <img src="docs/images/variables.png" width="660" alt="环境变量与全局变量"> | <img src="docs/images/export.png" width="660" alt="变量导出"> |
+| 环境变量与全局变量上下分栏，支持启用 / 停用、键值说明编辑、即时落盘；`{{变量}}` 优先级为 全局 < 环境 < 集合 < 临时。 | 导出弹窗支持集合、环境变量、全局变量与当前请求；变量支持 Postman v2.1 与 EasyPostman 原生格式。 |
+
+| 变量导入 | 自动更新确认 |
+| --- | --- |
+| <img src="docs/images/import.png" width="660" alt="变量导入"> | <img src="docs/images/update.png" width="660" alt="自动更新确认"> |
+| 导入弹窗支持集合 / 环境 / 变量文件自动识别；Postman globals、EasyPostman 变量数组与 `{"variables":[...]}` 都可导入。 | 自动检查到新版本后状态栏出现「新版本下载」，点击弹出确认框，展示版本、发布时间与更新说明；下载期间实时显示进度。 |
+
+| 功能测试 | 性能测试 |
+| --- | --- |
+| <img src="docs/images/functional.png" width="660" alt="功能测试"> | <img src="docs/images/performance.png" width="660" alt="性能测试"> |
+| 从集合或单个请求加载测试清单，批量执行并查看执行历史、请求详情与断言结果。 | 场景化压测：用户组、请求副本、四种负载模式、实时趋势与报告。 |
+
+| Git 远程工作区 | 设置 |
+| --- | --- |
+| <img src="docs/images/git-workspace.png" width="660" alt="Git 远程工作区"> | <img src="docs/images/settings.png" width="660" alt="设置"> |
+| 克隆 / 关联 Git 远程工作区，标题栏提供提交、拉取、推送快捷操作。 | 左侧分类导航 + 搜索，统一页头、分组卡片与快捷键录制。 |
+
+## 核心功能
+
+### 请求调试
+
+- 支持 `GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS`。
+- URL 查询参数、Path 变量、请求头、Cookie Jar、重定向、超时、代理、TLS 校验开关。
+- 请求体类型：`none`、`raw`（JSON / Text / XML / HTML）、`x-www-form-urlencoded`、`form-data`（文本 + 文件）、`binary` 文件上传。
+- 认证：Bearer Token / Basic / API Key（Header 或 Query）/ Digest（RFC 7616 子集），支持集合级继承。
+- 请求地址支持 `{{变量}}`：地址栏以**蓝色变量块**渲染，悬停显示来源与取值，点击进入编辑。
+- 多标签页：未保存改动显示小圆点，支持关闭标签、关闭其他、关闭右侧、关闭全部；关闭正在发送的标签会自动取消对应请求。
+
+### SSE 与 WebSocket
+
+- **SSE（Server-Sent Events）**：按事件逐条实时接收，事件名与数据写入网络日志，响应体实时汇总。
+- **WebSocket**：连接后实时显示服务端消息；请求体中的文本可在连接建立后自动发送。
+- 两种协议在连接期间都提供**消息输入框 +「发送消息」按钮**：
+  - WebSocket 复用当前连接继续发送文本帧；
+  - SSE 是服务端单向流，输入的消息通过独立的 HTTP POST 发送到同一地址（不影响 SSE 流本身）。
+- 输入框状态：有输入显示「待发送」，发送中显示「发送中…」，发送成功自动清空并显示「已发送」，输入为空时按钮禁用且回车不会发送。
+- SSE / WebSocket 取消后立即收尾并保留已收到内容，历史同样留痕；不再被固定 60 秒整体超时中断。
+
+### 变量与环境
+
+- 环境管理：多环境切换、环境变量表格编辑、设为当前环境、环境重命名 / 删除。
+- **全局变量**（`globals.json`）、集合变量、动态变量（`$uuid` / `$timestamp` / `$randomInt` 等）。
+- 优先级 `全局 < 环境 < 集合 < 本次发送临时`，悬停按实际生效来源提示；未定义变量显式标注。
+- 变量导入：支持 Postman globals、EasyPostman 变量数组 / `{"variables":[...]}` 与旧版全局变量导出，全局变量按 key 合并（新增 / 更新 / 相同跳过）并落盘。
+
+### 导入 / 导出
+
+**导入**（设置 → 工作区 →「导入集合 / 环境 / 变量…」）：
+
+- EasyPostman 集合 / 环境 / 变量
+- Postman Collection v2.1、Postman 环境、Postman globals
+- HAR 文件、curl 命令
+- 可直接粘贴文本或选择文件；支持重复校验，默认跳过重复内容，可选允许重复导入（创建副本）
+
+**导出**（设置 → 工作区 →「导出…」）：
+
+- 目标：选中集合 / 全部集合 / 全部环境变量 / 当前环境变量 / 全局变量 / 当前请求
+- 格式：Postman v2.1、EasyPostman 原生、cURL（仅当前请求）
+- 生成后可复制到剪贴板或保存到任意位置
+
+### 脚本与断言
+
+- goja 运行 Postman 常用子集：`pm.test` / `pm.expect` / `pm.response` / `pm.environment.set`。
+- 前置脚本、后置脚本，支持断言结果、脚本日志与变量回写。
+- 集合 / 文件夹级脚本按「外层→内层→请求级」自动合并执行（后置反序）。
+- 右侧功能栏：代码片段（一键插入后置脚本）、请求概览、请求变量。
+
+### 调试与观测
+
+- 响应体（JSON 高亮、一键格式化）、响应头、测试结果、网络日志、**时间线**（DNS / TCP / TLS / 首包）。
+- 历史记录落盘（`history.json`）：筛选、重放、删除、清空、上限设置；成功 / 失败 / SSE / WS 全链路留痕。
+- 持久化 Cookie Jar（`cookies.json`）+ 可编辑 Cookie 管理器。
+- 底部控制台面板：直角浮层样式，可拖动上边缘调整高度，展示请求日志与脚本 `console` 输出。
+
+### 功能测试
+
+- 从集合或单个请求加载测试清单，勾选后顺序批量执行；同一轮请求共享 Cookie、Token 与脚本变量。
+- 执行历史树：根节点概览、迭代详情、请求详情（请求 / 响应 / 时间线 / 事件 / 测试结果）。
+- 概览表展示迭代、请求、方法、状态、耗时与结果；成功请求（含无断言）显示绿色对勾，失败显示红色叉号。
+- 支持停止执行、清空测试清单与结果，配置持久化到 `.easypostman/functional.json`。
+
+### 性能测试
+
+- 场景化压测：测试计划 → 用户组 → 请求副本；用户组独立配置并发 / 模式 / 时长 / 超时 / 请求间隔。
+- 按时间压测与按循环次数压测；支持固定并发 / 阶梯加压 / 爬坡 / 尖峰脉冲四种负载模式。
+- 请求副本支持启用 / 停用、重命名、定时器、断言脚本、从集合刷新；场景修改自动保存。
+- 运行中实时进度，按秒采样趋势图（QPS / 错误率 / P50·P95·P99 延迟 / CPU / 内存）。
+- 报告包含成功率、吞吐量、数据量、延迟分位、状态码分布、错误分布、断言通过率、按 API 汇总表与资源占用，可一键复制。
+
+### 工作区与 Git
+
+- 多工作区：本地工作区与 Git 远程工作区，`workspaces.json` 记录当前工作区与列表。
+- 工作区页右上角支持克隆远程工作区（GitHub / Gitee / 其它 Git 仓库）；本地工作区可关联远程仓库并推送。
+- Git 工作区标题栏提供提交 / 拉取 / 推送三个无边框图标按钮，网络操作异步执行不阻塞界面。
+- 同步范围：`collections.json`、`environments.json`；`.easypostman/` 下运行时数据写入 `.git/info/exclude`，只留在本机。
+- 克隆 / 关联 / 同步遇到冲突时显示 git 原始错误并提示本机解决；Windows 下隐藏 git 子进程控制台窗口。
+
+### 设置与自动更新
+
+- 设置弹窗：左侧分类导航 + 搜索，统一页头与分组卡片；包含通用设置、请求设置、快捷键、工作区、历史记录、版本信息。
+- 通用设置：明暗主题、界面字体、编辑器字体 / 字号与预览、导航文字、请求 / 响应排列、默认环境、控制台显示、启动恢复标签。
+- 请求设置：全局跟随重定向、TLS 校验、超时与代理；单个请求可继承或单独覆盖。
+- 快捷键：动作列表与键帽样式键位，支持录制修改、冲突检测与恢复默认。
+- 历史记录：条数上限与存储文件信息。
+- 自动更新：每次启动检查一次；发现新版本时底部状态栏显示下载图标与「新版本下载」入口，点击弹出确认框（版本、发布时间、更新说明、忽略 / 暂不更新 / 立即更新），下载期间实时显示进度，支持 ed25519 签名校验与就地安装。
+- 其他：系统托盘、自定义标题栏、可切换的明暗主题。
+
+### MCP 与命令行
+
+- **MCP stdio 服务**：把工作区暴露给 AI 客户端，支持 `list_requests` / `run_request` / `list_environments`；执行时自动应用完整变量作用域、集合继承与前后置脚本。
+- **命令行**：按工作区请求 ID 执行（`-run`）、直接发送 URL（`-send`）、以 MCP 服务运行（`-mcp`）。
 
 ## 快速开始
 
@@ -128,8 +177,7 @@ go run . -mcp
 
 ### 工作区
 
-工作区就是一个目录，`collections.json` 必需，其余可选。运行时文件收在 `.easypostman/` 子目录，
-工作区根保持与原版一致：
+工作区就是一个目录，`collections.json` 必需，其余可选。运行时文件收在 `.easypostman/` 子目录，工作区根保持与原版一致：
 
 ```
 my-workspace/
@@ -145,44 +193,28 @@ my-workspace/
     └── perf-plan.json        # 压测场景计划
 ```
 
-功能测试配置与性能测试计划分别保存在 `.easypostman/functional.json`、`.easypostman/perf-plan.json`。
-
 不带 `-workspace` 时启用多工作区模式，数据根目录为：
 
 - Windows：`%USERPROFILE%\EasyPostman`
 - macOS / Linux：`~/EasyPostman`
 - 可用环境变量 `EASYPOSTMAN_HOME` 覆盖数据根
 
-数据根下的 `workspaces.json` 保存工作区注册表与当前选择，工作区内容位于
-`workspaces/<id>/`；默认工作区为 `workspaces/default/`，其它工作区由界面创建或从 Git 克隆。
-首次启动会自动创建空的默认工作区。
+数据根下的 `workspaces.json` 保存工作区注册表与当前选择，工作区内容位于 `workspaces/<id>/`；默认工作区为 `workspaces/default/`，其它工作区由界面创建或从 Git 克隆。首次启动会自动创建默认工作区。
 
-旧版本留在 `%APPDATA%\EasyPostman\workspace` 或 `~/.easypostman/workspace` 的默认工作区，
-以及旧版留在工作区根目录的 history / cookies / globals，会在首次打开时自动迁移到新位置。
+旧版本留在 `%APPDATA%\EasyPostman\workspace` 或 `~/.easypostman/workspace` 的默认工作区，以及旧版留在工作区根目录的 history / cookies / globals，会在首次打开时自动迁移到新位置。
 
 也可以直接指向原版 EasyPostman 的工作区（字段一一对应）。集合 / 文件夹节点支持 `headers` 公共请求头、`variables` 集合变量与 `prescript` / `postscript`，子请求发送时自动继承。
 
-### Git 远程工作区
+### 本地 SSE / WebSocket 验证服务
 
-工作区页右上角的 Git 图标可以**克隆远程工作区**（GitHub / Gitee / 其它 Git 仓库）；本地工作区详情里可以**关联到 Git 远程仓库**并推送当前数据；Git 工作区详情里提供「立即同步」。
+仓库配套的 Gin 演示服务位于 `D:\workspace\dev\go\leo-go-parent\leo-027-gin-web`，提供：
 
-当前工作区是 Git 工作区时，标题栏工作区下拉左侧会出现三个无边框图标按钮：
+- `GET /sse/events?count=5&interval_ms=300`：推送 SSE `event: tick` 事件；`count=0` 持续推送
+- `POST /sse/events`：接收客户端消息并广播给所有 SSE 订阅连接（用于 SSE 交互输入验证）
+- `GET /ws/echo`：WebSocket 连接后推送 welcome 消息，之后原样回显消息
+- `/auth/*`、`/cookie/*` 等 HTTP 认证 / Cookie 示例接口
 
-- ✓ 提交本地改动
-- ↙ 拉取远程更新（`pull --rebase`）
-- ↗ 推送本地提交（`push`）
-
-「立即同步」、提交、拉取、推送都在后台线程执行，不会阻塞界面；Windows 下 git 子进程会隐藏控制台窗口。
-
-- 同步范围：`collections.json`、`environments.json`
-- `.easypostman/` 下的 Cookie、历史、设置、标签页等运行时数据会写入 `.git/info/exclude`，只保留在本机，不会上传
-- 同步会自动提交本机改动，再 `pull --rebase` 并 `push`；发生合并冲突时需要在本机 git 中解决后重试
-- 单独「提交」只写本地；单独拉取 / 推送要求工作树干净，本机有改动时请先提交。拉取 / 推送 / 同步成功后会把结果显示在工作区和状态栏
-- 拉取或同步遇到合并冲突时会显示 git 原始错误，并提示先在命令行 git 中解决冲突再继续
-- 同步期间继续编辑请求时，标签页草稿会在刷新前安全落盘并保留；如果同步期间修改了集合 / 环境结构，会保留当前内存内容、跳过自动刷新并提示
-- 安全提示：`collections.json` / `environments.json` 可能包含 `Authorization`、API Key、Token 等敏感信息，请确认远程仓库为私有或先脱敏
-- 新建仓库即使自带 README 也可以关联；如果远端分支已有 `collections.json`，应改用克隆，避免覆盖已有工作区
-- 私有仓库使用系统 git 的 HTTPS 凭据或 SSH Key；使用该功能需要本机已安装 `git`
+启动服务后，在 EasyPostman 中打开「go学习测试 → SSE 与 WebSocket 测试」集合下的 4 个请求即可直接验证。
 
 ## 交互速查
 
@@ -191,18 +223,20 @@ my-workspace/
 | 点集合名 | 选中该集合（右侧出现「＋ / 删除」快捷按钮） |
 | 点集合左侧三角 | 展开 / 收起 |
 | 右键集合 / 请求 | 新建请求、新建子集合、重命名、删除 |
-| 重命名 | 输入后**回车**或**点击别处**即提交，无确定/取消按钮 |
+| 重命名 | 输入后**回车**或**点击别处**即提交，无确定 / 取消按钮 |
 | 标签小圆点 | 该请求有未保存改动 |
 | 拖控制台上边缘 | 调整控制台高度（90~420） |
-| 悬停 `{{变量}}` | 显示环境变量取值，未定义会标注 |
-| 状态栏右侧 | 主题切换、设置、请求/响应布局切换、Cookie |
-| 设置 → 工作区 | 导入集合 / 环境 / 变量（可直接选文件）、导出集合 / 环境变量 / 全局变量 / cURL 到任意位置 |
+| 悬停 `{{变量}}` | 显示变量来源与取值，未定义会标注 |
+| 状态栏右侧 | 主题切换、设置、请求 / 响应布局切换、Cookie |
+| 设置 → 工作区 | 导入集合 / 环境 / 变量（可直接选文件）、导出集合 / 环境变量 / 全局变量 / cURL |
+| 状态栏「新版本下载」 | 发现新版本时出现，点击弹出更新确认框 |
 | 工作区列表右上角 Git 图标 | 克隆远程 Git 工作区（GitHub / Gitee / 其它仓库） |
 | 本地工作区详情 | 关联到 Git 远程仓库并推送 |
 | Git 工作区详情 | 立即同步（自动提交 → pull --rebase → push） |
 | Git 标题栏 ✓ / ↙ / ↗ | 提交本地改动 / 拉取远程更新 / 推送本地提交（异步） |
 | 功能测试页 | 加载集合 / 请求清单，勾选后顺序执行并查看执行历史与断言 |
 | 压测页 | 场景树配置用户组 / 请求副本，运行后查看趋势、报告与 API 结果表 |
+| SSE / WebSocket 连接期间 | 响应区输入消息后回车或点「发送消息」；点击顶部「取消」结束连接 |
 
 ## 与原版对比
 
@@ -224,7 +258,7 @@ internal/workspace      工作区读写（原子写盘）、集合级继承解�
 internal/workspaces     多工作区注册表、Git 远程工作区（克隆 / 关联 / 同步）
 internal/vars           {{name}} 变量替换 + 动态变量
 internal/globals        全局变量持久化
-internal/importer       EasyPostman / Postman / cURL / HAR 导入
+internal/importer       EasyPostman / Postman / cURL / HAR / 变量导入
 internal/exporter       Postman v2.1 / 原生格式 / cURL 导出
 internal/history        请求历史落盘
 internal/cookies        持久化 CookieJar
@@ -245,12 +279,15 @@ internal/view           MyGo 原生界面
   ├─ sidebar.go         集合树、请求标签栏、工作区
   ├─ request.go         请求区（地址栏、文档 / 参数 / 授权 / 请求头 / 请求体 / 脚本 / 设置）
   ├─ response.go        响应体 / 响应头 / 测试结果 / 网络日志 / 时间线
+  ├─ transport.go       HTTP / SSE / WebSocket 执行与取消收尾
+  ├─ stream_interactive.go SSE / WebSocket 交互输入栏
   ├─ urlfield.go        地址栏变量块与编辑态
   ├─ rightbar.go        右侧功能栏（代码片段 / 请求概览 / 请求变量）
   ├─ functional*.go     功能测试清单、执行、历史与结果页
   ├─ performance.go / perfdialogs.go 压测场景、趋势 / 报告与弹窗
   ├─ workspaces_page.go / workspace_git.go 工作区管理、Git 仓库弹窗与同步
   ├─ settings_ui.go / dialogs.go 设置弹框分页、Cookie / 导入导出弹窗
+  ├─ update.go          自动更新检查 / 状态栏入口 / 确认弹窗 / 安装
   ├─ shortcuts.go       快捷键与录制
   ├─ tabs_store.go      标签页恢复
   └─ widgets.go         通用控件（表格、编辑器、按钮、变量高亮）
@@ -266,11 +303,13 @@ go test ./...          # 全部包：界面几何断言（ui.Tester）、本地 
 
 界面测试用 MyGo 的 `ui.Tester` 在无窗口环境下渲染并断言：标签栏基线、控制台可拖拽、表格末列不被裁切、变量区间计算等。涉及像素级对齐的问题，用「窗口自截图 + 像素探针」核对，而不是靠肉眼。
 
-README 主截图由 `ui.Tester` 离线渲染，可以用下面的命令重新生成：
+README 中的界面截图由 `ui.Tester` 使用真实视图离线渲染，可以用下面的命令重新生成：
 
 ```bash
 EASYPOSTMAN_UPDATE_SCREENSHOT=1 go test ./internal/view -run TestGenerateReadmeScreenshot -count=1
 ```
+
+生成的截图位于 `docs/images/`：主界面、SSE / WebSocket 交互、环境变量与全局变量、变量导入 / 导出、自动更新确认、Git 工作区、功能测试、性能测试与设置。
 
 ### 发布
 
@@ -300,6 +339,7 @@ git push origin vX.Y.Z
 
 - 脚本不支持 `async/await`、ES Module、`require`、Chai 全量断言、`pm.sendRequest`；遇到会明确报错，不会静默忽略
 - WebSocket 握手暂不支持 Digest 认证（HTTP / SSE 已支持）
+- SSE 为服务端单向流，交互输入需要服务端额外提供接收 HTTP POST 的接口（演示服务已提供 `POST /sse/events`）
 - 压测仅本机执行，暂不支持远端从机编排
 - Git 工作区「克隆远程仓库」和「关联并推送」仍需等待 git 完成；立即同步、提交、拉取、推送已改为后台执行。合并冲突需在本机 git 中解决后重试
 - 未做 Mock Server

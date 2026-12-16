@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/httpx"
@@ -127,6 +128,21 @@ func TestGenerateReadmeScreenshot(t *testing.T) {
 	settingsApp.settingsOpen = true
 	settingsApp.settingsSection = "通用设置"
 	writeReadmeScreenshot(t, settingsApp, 1400, 900, "settings.png")
+
+	streamApp := buildReadmeStreamScreenshotApp(t)
+	writeReadmeScreenshot(t, streamApp, 1400, 900, "stream.png")
+
+	variablesApp := buildReadmeVariablesScreenshotApp(t)
+	writeReadmeScreenshot(t, variablesApp, 1400, 900, "variables.png")
+
+	exportApp := buildReadmeExportScreenshotApp(t)
+	writeReadmeScreenshot(t, exportApp, 1400, 900, "export.png")
+
+	importApp := buildReadmeImportScreenshotApp(t)
+	writeReadmeScreenshot(t, importApp, 1400, 900, "import.png")
+
+	updateApp := buildReadmeUpdateScreenshotApp(t)
+	writeReadmeScreenshot(t, updateApp, 1400, 900, "update.png")
 }
 
 func writeReadmeScreenshot(t *testing.T, app *App, width, height int, name string) {
@@ -176,6 +192,146 @@ func buildReadmeGitScreenshotApp(t *testing.T) *App {
 	app.wsGitMsg = "同步完成 · 分支 main"
 	app.wsGitErr = false
 	app.aboutMsg = "Git 同步完成"
+	return app
+}
+
+// buildReadmeStreamScreenshotApp 构造 WebSocket 交互会话截图：
+// 已连接、实时收发记录、输入框「待发送」状态与响应区交互栏。
+func buildReadmeStreamScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	app := buildReadmeScreenshotApp(t)
+	app.ws.Environments[0].Variables = append(app.ws.Environments[0].Variables,
+		model.KV{Enabled: true, Key: "wsUrl", Value: "ws://localhost:8080"})
+	req := &model.Request{
+		ID: "r-ws-demo", Name: "WebSocket 回声", Method: "GET", URL: "{{wsUrl}}/ws/echo",
+		Protocol: "WebSocket", BodyType: "raw", BodyLang: "JSON",
+		Body: "{\n  \"type\": \"message\",\n  \"text\": \"hello EasyPostman\"\n}",
+	}
+	group := &model.Node{
+		Type: "group", ID: "g-stream", Name: "实时协议",
+		Children: []*model.Node{{Type: "request", Data: req}},
+	}
+	app.ws.Collections[0].Children = append(app.ws.Collections[0].Children, group)
+	app.open["g-stream"] = true
+	app.selectedGroup = app.ws.Collections[0]
+	app.tabs = nil
+	app.active = 0
+	app.OpenRequest(req)
+	tab := app.Cur()
+	tab.Tab = 4
+	tab.Protocol = "WebSocket"
+	tab.BodyType = "raw"
+	tab.BodyLang = "JSON"
+	tab.Body = req.Body
+	tab.Sending = true
+	tab.wsConn = &httpx.WSConn{}
+	tab.streamInput = "再发送一条消息"
+	tab.streamInputMsg = ""
+	tab.RespTab = 0
+	tab.RespLang = "Text"
+	tab.Resp = &httpx.Result{
+		Status: 101,
+		Body: []byte(
+			"WebSocket 已连接\n" +
+				"→ {\"type\":\"message\",\"text\":\"hello EasyPostman\"}\n" +
+				"← {\"type\":\"welcome\",\"message\":\"WebSocket 已连接，发送任意文本会原样回显\"}\n" +
+				"← {\"type\":\"message\",\"text\":\"hello EasyPostman\"}\n"),
+		Duration: 184 * time.Millisecond,
+	}
+	tab.Log = []string{
+		"10:20:01 WebSocket 已连接",
+		"10:20:01 → {\"type\":\"message\",\"text\":\"hello EasyPostman\"}",
+		"10:20:01 ← {\"type\":\"welcome\",\"message\":\"WebSocket 已连接，发送任意文本会原样回显\"}",
+		"10:20:01 ← {\"type\":\"message\",\"text\":\"hello EasyPostman\"}",
+	}
+	app.consoleOpen = false
+	app.editorPct = 42
+	return app
+}
+
+// buildReadmeVariablesScreenshotApp 构造「环境变量 + 全局变量」页面截图。
+func buildReadmeVariablesScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	app := buildReadmeScreenshotApp(t)
+	app.ws.Environments = []model.Environment{
+		{ID: "e1", Name: "演示环境", Active: true, Variables: []model.KV{
+			{Enabled: true, Key: "baseUrl", Value: "https://api.example.com", Description: "接口地址"},
+			{Enabled: true, Key: "token", Value: "demo-token-8f3c2a", Description: "Bearer Token"},
+			{Enabled: true, Key: "region", Value: "cn-hangzhou", Description: "部署区域"},
+			{Enabled: true, Key: "timeout", Value: "30", Description: "超时秒数"},
+		}},
+		{ID: "e2", Name: "测试环境", Variables: []model.KV{
+			{Enabled: true, Key: "baseUrl", Value: "https://test-api.example.com"},
+			{Enabled: false, Key: "token", Value: "test-token"},
+		}},
+	}
+	app.gvars = []model.KV{
+		{Enabled: true, Key: "traceId", Value: "req-{{$timestamp}}", Description: "全局链路 ID"},
+		{Enabled: true, Key: "operator", Value: "ada", Description: "操作人"},
+		{Enabled: false, Key: "legacyFlag", Value: "off", Description: "已停用"},
+	}
+	app.refreshEnvNames()
+	app.envName = "演示环境"
+	app.envSel = 0
+	app.envSplit = 300
+	app.page = PageEnvironments
+	app.consoleOpen = false
+	return app
+}
+
+// buildReadmeExportScreenshotApp 构造变量导出弹窗截图（EasyPostman 原生全局变量）。
+func buildReadmeExportScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	app := buildReadmeScreenshotApp(t)
+	app.gvars = []model.KV{
+		{Enabled: true, Key: "globalToken", Value: "demo-global-token", Description: "全局令牌"},
+		{Enabled: true, Key: "traceId", Value: "req-{{$timestamp}}", Description: "全局链路 ID"},
+		{Enabled: false, Key: "legacyFlag", Value: "off", Description: "已停用"},
+	}
+	app.exportTarget = "全局变量"
+	app.exportFormat = "EasyPostman 原生"
+	app.openExportDialog()
+	return app
+}
+
+// buildReadmeImportScreenshotApp 构造变量导入弹窗截图（粘贴 Postman globals）。
+func buildReadmeImportScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	app := buildReadmeScreenshotApp(t)
+	app.importOpen = true
+	app.importText = `{
+  "id": "globals-demo",
+  "name": "Globals",
+  "values": [
+    {"key": "globalToken", "value": "demo-global-token", "enabled": true},
+    {"key": "traceId", "value": "req-{{$timestamp}}", "enabled": true}
+  ],
+  "_postman_variable_scope": "globals"
+}`
+	app.settingsOpen = false
+	return app
+}
+
+// buildReadmeUpdateScreenshotApp 构造自动检查到新版本后的确认更新弹窗截图。
+func buildReadmeUpdateScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	app := buildReadmeScreenshotApp(t)
+	app.availableUpdate = &mygo.Update{
+		Version: "1.7.0",
+		Date:    time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
+		Notes: "## 更新内容\n\n" +
+			"- SSE / WebSocket 交互输入与实时消息显示\n" +
+			"- 关闭标签自动取消运行中的请求\n" +
+			"- 变量导入 / 导出：环境变量与全局变量\n" +
+			"- 状态栏新版本下载入口与更新确认弹窗\n\n" +
+			"## 修复\n\n" +
+			"- 更新进度条尺寸约束\n" +
+			"- WebSocket 握手认证补齐",
+	}
+	app.updateInstalling = true
+	app.updateProgress = 0.42
+	app.updateConfirmOpen = true
+	app.consoleOpen = false
 	return app
 }
 
