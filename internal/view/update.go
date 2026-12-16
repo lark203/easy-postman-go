@@ -187,10 +187,10 @@ func (a *App) updateConfirmDialog(c *ui.Context) {
 									FontSize(11).TextColor(t.TextMuted)
 							}
 						})
-						// 固定宽高并禁止压缩：进度条不参与弹性布局的高度分配，
+						// 宽度占满弹窗内容区，固定高度并禁止压缩：进度条不参与弹性布局的高度分配，
 						// 更新说明很短/为空时也不会被拉伸成一大块。
 						ui.Progress(c, a.updateProgress).Label("更新进度条").
-							Width(360).Height(6).Shrink(0)
+							FillWidth().Height(6).Shrink(0)
 					}
 					if a.updateErr != "" {
 						ui.Text(c, "更新失败："+a.updateErr).FontSize(11).
@@ -245,7 +245,7 @@ func (a *App) updateSection(c *ui.Context) {
 				}
 			})
 			ui.Progress(c, a.updateProgress).Label("更新进度条").
-				Width(360).Height(6).Shrink(0)
+				FillWidth().Height(6).Shrink(0)
 		})
 	case a.updateChecking:
 		ui.Text(c, "正在检查更新…").FontSize(11).TextColor(t.TextMuted)
