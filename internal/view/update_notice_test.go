@@ -100,7 +100,7 @@ func TestUpdateNoticeShowsProgress(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到更新进度条, texts=%q", tt.Texts())
 	}
-	if short.W > 360.5 || short.H > 12 {
+	if short.W > 360.5 || short.H > 6.5 {
 		t.Errorf("进度条尺寸未被约束: %+v", short)
 	}
 	app.availableUpdate.Notes = strings.Repeat("很长的更新说明\n", 80)
