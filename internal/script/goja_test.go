@@ -60,6 +60,42 @@ func TestSyntaxErrorReported(t *testing.T) {
 	}
 }
 
+// pm.crypto 提供与请求 / 响应加解密配置一致的 AES 能力，供脚本处理变量或包装字段。
+func TestCryptoAPI(t *testing.T) {
+	ctx := vars(map[string]string{})
+	src := `
+var key = '0123456789abcdef';
+var iv = 'abcdef0123456789';
+var cbc = pm.crypto.aesCbcEncrypt('hello-cbc', key, iv, 'base64');
+pm.environment.set('cbcPlain', pm.crypto.aesCbcDecrypt(cbc, key, iv, 'base64'));
+var ecb = pm.crypto.aesEcbEncrypt('hello-ecb', key, 'base64');
+pm.environment.set('ecbPlain', pm.crypto.aesEcbDecrypt(ecb, key, 'base64'));
+var gcm = pm.crypto.aesGcmEncrypt('hello-gcm', key, '123456789012', 'hex');
+pm.environment.set('gcmPlain', pm.crypto.aesGcmDecrypt(gcm, key, '123456789012', 'hex'));
+var generic = pm.crypto.encrypt('hello-generic', key, iv, 'AES-CBC', 'Base64');
+pm.environment.set('genericPlain', pm.crypto.decrypt(generic, key, iv, 'AES-CBC', 'Base64'));
+`
+	if _, err := (Goja{}).Run(PhasePreRequest, src, ctx); err != nil {
+		t.Fatalf("pm.crypto 执行失败: %v", err)
+	}
+	for key, want := range map[string]string{
+		"cbcPlain": "hello-cbc", "ecbPlain": "hello-ecb",
+		"gcmPlain": "hello-gcm", "genericPlain": "hello-generic",
+	} {
+		if got := ctx.Vars[key]; got != want {
+			t.Errorf("%s = %q, 期望 %q", key, got, want)
+		}
+	}
+}
+
+func TestCryptoAPIReportsBadKey(t *testing.T) {
+	_, err := (Goja{}).Run(PhasePreRequest,
+		`pm.crypto.aesCbcEncrypt('x', 'short', 'abcdef0123456789', 'base64');`, vars(nil))
+	if err == nil || !strings.Contains(err.Error(), "AES") {
+		t.Fatalf("非法密钥应返回明确错误: %v", err)
+	}
+}
+
 func TestTimeoutInterrupts(t *testing.T) {
 	start := time.Now()
 	_, err := Goja{Timeout: 150 * time.Millisecond}.Run(PhaseTests, `while (true) {}`, vars(nil))

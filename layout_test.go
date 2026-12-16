@@ -441,7 +441,7 @@ func TestTabDirtyDotLifecycle(t *testing.T) {
 	// 圆点容器仍在（占位），但不应再画点：这里只断言状态已清除。
 }
 
-// 右侧功能栏：代码片段面板可展开并把片段插入后置脚本。
+// 右侧功能栏：代码片段面板可展开并按片段用途插入脚本。
 func TestRightRailSnippetInsert(t *testing.T) {
 	ws := tempWorkspace(t)
 	app := view.New(ws)
@@ -450,7 +450,7 @@ func TestRightRailSnippetInsert(t *testing.T) {
 	if err := tt.Click("代码片段"); err != nil {
 		t.Fatalf("点击代码片段失败: %v", err)
 	}
-	if !tt.HasText("点击插入到后置脚本") {
+	if !tt.HasText("点击插入到对应脚本（前置 / 后置）") {
 		t.Fatalf("片段面板未展开，texts=%q", tt.Texts())
 	}
 	if err := tt.Click("断言状态码 200"); err != nil {

@@ -94,10 +94,10 @@
 
 ### 脚本与断言
 
-- goja 运行 Postman 常用子集：`pm.test` / `pm.expect` / `pm.response` / `pm.environment.set`。
+- goja 运行 Postman 常用子集：`pm.test` / `pm.expect` / `pm.response` / `pm.environment.set` / `pm.crypto`（AES-CBC / AES-ECB / AES-GCM）。
 - 前置脚本、后置脚本，支持断言结果、脚本日志与变量回写。
 - 集合 / 文件夹级脚本按「外层→内层→请求级」自动合并执行（后置反序）。
-- 右侧功能栏：代码片段（一键插入后置脚本）、请求概览、请求变量。
+- 右侧功能栏：代码片段（断言 / 变量 / 加解密片段，按用途插入前置或后置脚本）、请求概览（含加解密配置）、请求变量。
 
 ### 调试与观测
 

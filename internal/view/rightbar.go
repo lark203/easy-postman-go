@@ -17,11 +17,18 @@ var codeSnippets = []struct {
 	Name string
 	Code string
 	Kind string
+	Pre  bool
 }{
-	{"断言状态码 200", "pm.test('status is 200', function () {\n    pm.response.to.have.status(200);\n});", "断言"},
-	{"断言响应包含文本", "pm.test('body contains', function () {\n    pm.expect(pm.response.text()).to.include('ok');\n});", "断言"},
-	{"断言 JSON 字段", "var body = pm.response.json();\npm.test('code is 0', function () {\n    pm.expect(body.code).to.eql(0);\n});", "断言"},
-	{"把响应字段写入变量", "pm.environment.set('token', pm.response.json().token);", "变量"},
+	{"断言状态码 200", "pm.test('status is 200', function () {\n    pm.response.to.have.status(200);\n});", "断言", false},
+	{"断言响应包含文本", "pm.test('body contains', function () {\n    pm.expect(pm.response.text()).to.include('ok');\n});", "断言", false},
+	{"断言 JSON 字段", "var body = pm.response.json();\npm.test('code is 0', function () {\n    pm.expect(body.code).to.eql(0);\n});", "断言", false},
+	{"把响应字段写入变量", "pm.environment.set('token', pm.response.json().token);", "变量", false},
+	{"AES-CBC 加密变量（前置）", "var plain = pm.environment.get('plainText');\nvar encrypted = pm.crypto.aesCbcEncrypt(plain, pm.environment.get('aesKey'), pm.environment.get('aesIv'), 'base64');\npm.environment.set('encryptedText', encrypted);", "加密", true},
+	{"AES-CBC 解密响应字段（后置）", "var body = pm.response.json();\nvar plain = pm.crypto.aesCbcDecrypt(body.data, pm.environment.get('aesKey'), pm.environment.get('aesIv'), 'base64');\npm.environment.set('decryptedData', plain);", "解密", false},
+	{"AES-ECB 加密变量（前置）", "var plain = pm.environment.get('plainText');\nvar encrypted = pm.crypto.aesEcbEncrypt(plain, pm.environment.get('aesKey'), 'base64');\npm.environment.set('encryptedText', encrypted);", "加密", true},
+	{"AES-ECB 解密响应字段（后置）", "var body = pm.response.json();\nvar plain = pm.crypto.aesEcbDecrypt(body.data, pm.environment.get('aesKey'), 'base64');\npm.environment.set('decryptedData', plain);", "解密", false},
+	{"AES-GCM 加密变量（前置）", "var plain = pm.environment.get('plainText');\nvar encrypted = pm.crypto.aesGcmEncrypt(plain, pm.environment.get('aesKey'), pm.environment.get('aesNonce'), 'base64');\npm.environment.set('encryptedText', encrypted);", "加密", true},
+	{"AES-GCM 解密响应字段（后置）", "var body = pm.response.json();\nvar plain = pm.crypto.aesGcmDecrypt(body.data, pm.environment.get('aesKey'), pm.environment.get('aesNonce'), 'base64');\npm.environment.set('decryptedData', plain);", "解密", false},
 }
 
 // rightRail 是最右侧的功能栏：代码片段、请求概览与请求变量。
@@ -105,12 +112,17 @@ func (a *App) snippetsPanel(c *ui.Context) {
 			ui.Text(c, "先打开一个请求").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		ui.Text(c, "点击插入到后置脚本").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, "点击插入到对应脚本（前置 / 后置）").FontSize(11).TextColor(t.TextMuted)
 		for _, sn := range codeSnippets {
 			sn := sn
 			accent := t.Success
-			if sn.Kind == "变量" {
+			switch sn.Kind {
+			case "变量":
 				accent = t.Accent
+			case "加密":
+				accent = t.Warning
+			case "解密":
+				accent = t.Success
 			}
 			row := ui.Row(c).FillWidth().Padding(8, 10).Radius(6).Background(t.Background).
 				BorderWidth(1).BorderColor(t.Border).Gap(8).AlignItems(ui.Center)
@@ -131,10 +143,16 @@ func (a *App) snippetsPanel(c *ui.Context) {
 			})
 			if row.Clicked() {
 				// 先把编辑器里的内容同步回字段，再追加片段，避免覆盖用户已写的脚本。
-				tab.Postscript = strings.TrimSpace(tab.postScriptText() + "\n" + sn.Code)
-				tab.PostState = nil
+				if sn.Pre {
+					tab.Prescript = strings.TrimSpace(tab.preScriptText() + "\n" + sn.Code)
+					tab.PreState = nil
+					tab.ScriptTab = 0
+				} else {
+					tab.Postscript = strings.TrimSpace(tab.postScriptText() + "\n" + sn.Code)
+					tab.PostState = nil
+					tab.ScriptTab = 1
+				}
 				tab.Tab = 5
-				tab.ScriptTab = 1
 				a.dirty = true
 			}
 		}
@@ -321,6 +339,8 @@ func (a *App) infoPanel(c *ui.Context) {
 				})
 			})
 
+			a.panelCryptoSection(c, req, resolve)
+
 			// 认证 / Token
 			panelSection(c, "认证 / Token", t.Warning, func() {
 				panelAuthInfo(c, req, resolve)
@@ -403,6 +423,35 @@ func requestBodyPreview(req *model.Request, resolve func(string) string) (title,
 		body := resolve(req.Body)
 		return "类型：" + req.BodyType, body
 	}
+}
+
+// panelCryptoSection 在请求概览里展示已保存的请求 / 响应加解密配置。
+func (a *App) panelCryptoSection(c *ui.Context, req *model.Request, resolve func(string) string) {
+	t := c.Theme()
+	panelSection(c, "请求 / 响应加解密", panelPurple(t), func() {
+		if req == nil || req.Crypto == nil {
+			panelMuted(c, "未启用")
+			return
+		}
+		cfg := req.Crypto.NormalizeCrypto()
+		panelField(c, "加密请求体", boolText(cfg.EncryptRequest), panelBoolColor(cfg.EncryptRequest, t))
+		panelField(c, "解密响应体", boolText(cfg.DecryptResponse), panelBoolColor(cfg.DecryptResponse, t))
+		panelField(c, "算法", cfg.Mode, t.Text)
+		panelField(c, "密文编码", cfg.Encoding, t.Text)
+
+		key := strings.TrimSpace(cfg.Key)
+		if key == "" {
+			panelField(c, "密钥", "未配置", t.TextMuted)
+		} else {
+			panelField(c, "密钥", resolve(key), t.Text)
+		}
+		iv := strings.TrimSpace(cfg.IV)
+		if iv == "" {
+			panelField(c, "IV / Nonce", "无", t.TextMuted)
+		} else {
+			panelField(c, "IV / Nonce", resolve(iv), t.Text)
+		}
+	})
 }
 
 // matchedRequestCookies 返回本次请求 URL 会由 Cookie Jar 自动携带的 Cookie（name=value）。

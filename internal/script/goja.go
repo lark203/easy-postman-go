@@ -2,6 +2,7 @@
 //
 // 支持：pm.environment / pm.variables / pm.globals 的 get / set / unset，
 // pm.response（code / status / text / json）与 pm.response.to.have.status，
+// pm.crypto（AES-CBC / AES-ECB / AES-GCM 加解密），
 // pm.test、pm.expect（equal / eql / above / below / include / true）、console.log。
 //
 // 不支持（明确报错或忽略）：async / await、ES Module、require、Chai 的全量断言链、
@@ -14,6 +15,9 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+
+	"easy-postman-go/internal/cryptox"
+	"easy-postman-go/internal/model"
 )
 
 // Goja 是纯 Go 的脚本引擎。
@@ -49,7 +53,38 @@ var pm = {
   variables: { get: function (k) { return __get(k); }, set: function (k, v) { __set(k, String(v)); } },
   globals:   { get: function (k) { return __get(k); }, set: function (k, v) { __set(k, String(v)); } },
   expect: function (v) { return __mk(v); },
-  test: function (name, fn) { __test(String(name), fn); }
+  test: function (name, fn) { __test(String(name), fn); },
+  crypto: {
+    encrypt: function (text, key, iv, mode, encoding) {
+      return __cryptoCall(true, mode || 'AES-CBC', text, key, iv, encoding);
+    },
+    decrypt: function (text, key, iv, mode, encoding) {
+      return __cryptoCall(false, mode || 'AES-CBC', text, key, iv, encoding);
+    },
+    aesCbcEncrypt: function (text, key, iv, encoding) {
+      return __cryptoCall(true, 'AES-CBC', text, key, iv, encoding);
+    },
+    aesCbcDecrypt: function (text, key, iv, encoding) {
+      return __cryptoCall(false, 'AES-CBC', text, key, iv, encoding);
+    },
+    aesEcbEncrypt: function (text, key, encoding) {
+      return __cryptoCall(true, 'AES-ECB', text, key, '', encoding);
+    },
+    aesEcbDecrypt: function (text, key, encoding) {
+      return __cryptoCall(false, 'AES-ECB', text, key, '', encoding);
+    },
+    aesGcmEncrypt: function (text, key, iv, encoding) {
+      return __cryptoCall(true, 'AES-GCM', text, key, iv, encoding);
+    },
+    aesGcmDecrypt: function (text, key, iv, encoding) {
+      return __cryptoCall(false, 'AES-GCM', text, key, iv, encoding);
+    }
+  }
+};
+
+var __cryptoCall = function (encrypt, mode, text, key, iv, encoding) {
+  var fn = encrypt ? __cryptoEncrypt : __cryptoDecrypt;
+  return fn(String(mode), String(encoding || 'Base64'), String(text), String(key || ''), String(iv || ''));
 };
 
 var console = {
@@ -99,6 +134,14 @@ func (g Goja) Run(phase Phase, source string, ctx *Context) ([]Assertion, error)
 			return
 		}
 		assertions = append(assertions, Assertion{Name: name, Passed: true})
+	})
+	_ = vm.Set("__cryptoEncrypt", func(mode, encoding, text, key, iv string) (string, error) {
+		out, err := cryptox.Encrypt([]byte(text), key, iv, model.CryptoConfig{Mode: mode, Encoding: encoding})
+		return string(out), err
+	})
+	_ = vm.Set("__cryptoDecrypt", func(mode, encoding, text, key, iv string) (string, error) {
+		out, err := cryptox.Decrypt([]byte(text), key, iv, model.CryptoConfig{Mode: mode, Encoding: encoding})
+		return string(out), err
 	})
 
 	status, statusText, body := 0, "", ""
