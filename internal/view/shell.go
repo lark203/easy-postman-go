@@ -74,41 +74,58 @@ func (a *App) rail(c *ui.Context) {
 	if !a.railLabels {
 		width, itemW, itemH, iconSize, gap, pad = 38, 30, 32, 18, 6, 6
 	}
+	avatarD := float32(36)
+	if !a.railLabels {
+		avatarD = 28
+	}
 
 	// 固定宽度、不参与压缩：窗口变窄时让中间内容区让空间，导航栏保持完整。
-	ui.Column(c).Width(width).FillHeight().Shrink(0).AlignItems(ui.Center).
-		Gap(gap).Padding(pad, 0).
+	ui.Column(c).Width(width).FillHeight().Shrink(0).
 		Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Children(func() {
-		for _, item := range pageNav {
-			item := item
-			active := a.page == item.Page
+		// 菜单区独立滚动；头像放在 Scroll 之外，菜单再多也固定在栏底。
+		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Scrollbars(false).Children(func() {
+			ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(gap).
+				Padding(pad, 0).Children(func() {
+				for _, item := range pageNav {
+					item := item
+					active := a.page == item.Page
 
-			b := ui.Button(c, "").Label(item.Label).Tooltip(item.Label).
-				Width(itemW).Height(itemH).Radius(10).Padding(0, 0)
-			if active {
-				b.Background(selectionTint(t))
-			}
-			b.Children(func() {
-				iconColor := t.TextMuted
-				if active {
-					iconColor = t.Accent
-				}
-				if !a.railLabels {
-					ui.Column(c).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, item.Icon).Size(iconSize, iconSize).TextColor(iconColor)
+					b := ui.Button(c, "").Label(item.Label).Tooltip(item.Label).
+						Width(itemW).Height(itemH).Radius(10).Padding(0, 0)
+					if active {
+						b.Background(selectionTint(t))
+					}
+					b.Children(func() {
+						iconColor := t.TextMuted
+						if active {
+							iconColor = t.Accent
+						}
+						if !a.railLabels {
+							ui.Column(c).AlignItems(ui.Center).Children(func() {
+								ui.Icon(c, item.Icon).Size(iconSize, iconSize).TextColor(iconColor)
+							})
+							return
+						}
+						ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
+							ui.Icon(c, item.Icon).Size(iconSize, iconSize).TextColor(iconColor)
+							ui.Text(c, item.Label).FontSize(10).TextColor(iconColor).
+								Width(52).TextAlign(ui.Center).SingleLine()
+						})
 					})
-					return
+					if b.Clicked() {
+						a.page = item.Page
+					}
 				}
-				ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Icon(c, item.Icon).Size(iconSize, iconSize).TextColor(iconColor)
-					ui.Text(c, item.Label).FontSize(10).TextColor(iconColor).
-						Width(52).TextAlign(ui.Center).SingleLine()
-				})
 			})
-			if b.Clicked() {
-				a.page = item.Page
-			}
-		}
+		})
+		ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(0, 0, pad, 0).Children(func() {
+			ui.Row(c).Width(avatarD).Height(avatarD).Radius(avatarD / 2).
+				AlignItems(ui.Center).Justify(ui.Center).
+				Background(selectionTint(t)).BorderWidth(1).BorderColor(t.Border).
+				Label("用户头像").Tooltip("用户头像").Children(func() {
+				ui.Icon(c, iconUser).Size(avatarD*0.55, avatarD*0.55).TextColor(t.Accent)
+			})
+		})
 	})
 }
 

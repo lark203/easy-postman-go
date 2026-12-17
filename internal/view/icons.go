@@ -13,6 +13,7 @@ var (
 	iconFlask  = svgIcon(`<path d="M9 3h6"/><path d="M10 3v5l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>`)
 	iconGauge  = svgIcon(`<path d="M3.5 12a8.5 8.5 0 1 1 17 0"/><path d="M12 12l4.2-3.6"/><path d="M4 16h2M18 16h2"/>`)
 	iconClock  = svgIcon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>`)
+	iconUser   = svgIcon(`<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>`)
 	iconFolder = svgIcon(`<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/>`)
 	// iconGit 是分支图：Git 远程工作区入口与列表标识。
 	iconGit    = svgIcon(`<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M6 11c0-2 2-4 4-4h6"/>`)
