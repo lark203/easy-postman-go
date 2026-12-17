@@ -184,6 +184,39 @@ go build -o easypostman .
 go tool mygo build
 ```
 
+### macOS 安装
+
+发布页提供通用二进制 `easypostman-<版本>.dmg`（同时支持 Apple Silicon 与 Intel）。当前构建使用 ad hoc 签名、未做 Apple 公证，直接从浏览器下载 dmg 首次打开会被 Gatekeeper 拦截（提示「无法验证开发者」或「已损坏」），任选下面一种方式安装即可。
+
+**方式 A：dmg 手动移除隔离属性**
+
+1. 打开 `easypostman-<版本>.dmg`，把 `EasyPostman.app` 拖进「应用程序」；
+2. 在终端执行：
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/EasyPostman.app
+   ```
+
+3. 正常打开。macOS 15 及以上右键「打开」已不可用，也可以到「系统设置 → 隐私与安全性 → 仍要打开」。
+
+应用内自动更新替换的新版本是程序自行下载的，不带隔离属性，无需重复这一步；只有重新下载 dmg 时才需要再做一次。
+
+**方式 B：`install.sh` 一行安装（推荐）**
+
+```bash
+curl -fsSL https://github.com/lark203/easy-postman-go/releases/latest/download/install.sh | sh
+```
+
+脚本会自动下载 `darwin-universal` 产物、校验更新清单的 Ed25519 签名、把 `EasyPostman.app` 安装到 `/Applications`（无写权限时为 `~/Applications`）并打开。由于 curl 下载不带隔离属性，不会触发 Gatekeeper 拦截。
+
+脚本校验签名需要 OpenSSL 3.0+（macOS 自带的是 LibreSSL），缺少时脚本会报错退出，先安装并加入 PATH 再执行：
+
+```bash
+brew install openssl@3
+export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+curl -fsSL https://github.com/lark203/easy-postman-go/releases/latest/download/install.sh | sh
+```
+
 ### 命令行模式
 
 ```bash
