@@ -117,6 +117,9 @@ func (a *App) settingsGeneralPage(c *ui.Context) {
 		})
 		ui.Checkbox(c, &a.consoleOpen, "启动后显示控制台")
 		ui.Checkbox(c, &a.draft.restoreTabs, "启动时恢复上次打开的标签")
+		settingsFieldRow(c, "关闭主窗口时", func() {
+			ui.Select(c.Key("set-close-behavior"), &a.draft.closeBehavior, closeBehaviorLabels).Width(240)
+		})
 	})
 	settingsHint(c, "外观 / 布局 / 请求设置等点击「应用」或「保存」后生效并写入 .easypostman/settings.json；拖拽布局、快捷键等会即时保存，重启后保留。")
 }

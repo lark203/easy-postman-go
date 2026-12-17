@@ -160,6 +160,10 @@ func main() {
 	}
 	view.SetAppIcon(appIconPNG)
 	app := view.New(ws)
+	// 区分用户关闭窗口与真正退出（托盘退出 / 系统关机 / 确认直接退出）：
+	// 退出流程会先触发 OnBeforeQuit，再关闭窗口。
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { app.MarkAppQuitting() })
+	mygo.App.OnQuitCanceled(func() { app.ClearAppQuitting() })
 	if wreg != nil {
 		app.SetWorkspaceRegistry(wreg)
 	}
@@ -184,8 +188,14 @@ func main() {
 			Content:       ui.View(app.View),
 		})
 		app.Attach(win)
-		win.OnClose(func(*mygo.CloseEvent) {
-			app.PersistRuntimeState()
+		win.OnClose(func(e *mygo.CloseEvent) {
+			switch app.HandleWindowClose() {
+			case view.CloseActionTray:
+				e.PreventDefault()
+				win.Hide()
+			case view.CloseActionAsk:
+				e.PreventDefault()
+			}
 		})
 		mainWin.Store(win)
 		app.SetDark(mygo.Theme.IsDark())
@@ -200,13 +210,19 @@ func main() {
 			Icon:    appIconPNG,
 			ToolTip: "EasyPostman",
 			Menu: mygo.NewMenu([]*mygo.MenuItem{
-				{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { win.Show() }},
+				{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { win.Restore(); win.Show() }},
 				{Label: "隐藏窗口", Click: func(*mygo.MenuItem, *mygo.Window) { win.Hide() }},
 				mygo.Separator(),
 				{Role: mygo.RoleQuit},
 			}),
 		}); err == nil {
-			_ = tray
+			// Windows 托盘左键回调（双击会触发两次）；单击/双击都恢复并显示主窗口。
+			// 菜单仍保留在右键弹出（macOS/Linux 由系统按各自托盘规范处理）。
+			tray.OnClick(func() {
+				win.Restore()
+				win.Show()
+			})
+			app.SetTrayAvailable(true)
 		}
 	})
 	if err := mygo.App.Run(); err != nil {

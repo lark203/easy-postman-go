@@ -46,6 +46,7 @@ func (a *App) View(c *ui.Context) {
 		a.settingsDialog(c)
 		a.cookiesDialog(c)
 		a.updateConfirmDialog(c)
+		a.closeConfirmDialog(c)
 		a.funcPickDialog(c)
 		a.perfPickDialog(c)
 		a.perfAssertDialog(c)

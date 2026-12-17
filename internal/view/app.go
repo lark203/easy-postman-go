@@ -275,6 +275,14 @@ type App struct {
 	tabsSavedJSON string
 	tabsCheckedAt time.Time
 
+	// closeBehavior 控制关闭主窗口的行为（ask / tray / quit）；默认每次询问。
+	closeBehavior    string
+	closeConfirmOpen bool
+	// appQuitting 由 main 的 OnBeforeQuit 标记，用来区分用户关闭窗口与真正退出应用。
+	appQuitting bool
+	// trayAvailable 表示系统托盘创建成功；托盘不可用时关闭窗口只能直接退出。
+	trayAvailable bool
+
 	// 多工作区（本地）：wsreg 由 main 注入；nil 表示单工作区模式（-workspace 启动 / 测试）。
 	wsreg        *workspaces.Registry
 	wsSel        string
@@ -395,6 +403,8 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.editorFont = ""
 	a.editorSize = 0
 	a.restoreTabs = true
+	a.closeBehavior = CloseBehaviorAsk
+	a.closeConfirmOpen = false
 	a.docPct = 50
 	a.docMode = 2
 	// 性能测试：停止上一个工作区的运行并回到默认值，随后尝试加载本工作区保存的计划。
@@ -806,6 +816,9 @@ func (a *App) applySettingsData(d settings.Data) {
 	if d.RestoreTabs != nil {
 		a.restoreTabs = *d.RestoreTabs
 	}
+	if d.CloseBehavior != nil {
+		a.closeBehavior = normalizeCloseBehavior(*d.CloseBehavior)
+	}
 	a.open = make(map[string]bool, len(d.OpenGroups))
 	for _, id := range d.OpenGroups {
 		if id != "" {
@@ -927,12 +940,14 @@ func (a *App) saveSettings() {
 	ch, es, sw, rp := a.consoleH, a.envSplit, a.sideW, a.reqPercent
 	uiFont, editorFont, editorSize := a.uiFont, a.editorFont, a.editorSize
 	restoreTabs := a.restoreTabs
+	closeBehavior := a.closeBehavior
 	rf, rv, rt, rproxy := a.reqFollowRedirects, a.reqVerifyTLS, a.reqTimeoutSec, a.reqProxy
 	d := settings.Data{
 		Dark: &dark, RailLabels: &rail, LayoutSide: &side, ConsoleOpen: &console,
 		ConsoleH: &ch, EnvSplit: &es, SideW: &sw, ReqPercent: &rp,
 		UIFont: &uiFont, EditorFont: &editorFont, EditorSize: &editorSize,
 		RestoreTabs:        &restoreTabs,
+		CloseBehavior:      &closeBehavior,
 		OpenGroups:         a.openGroupIDs(),
 		ReqFollowRedirects: &rf, ReqVerifyTLS: &rv, ReqTimeoutSec: &rt, ReqProxy: &rproxy,
 		Shortcuts: cloneStringMap(a.shortcutOverrides),

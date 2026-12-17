@@ -22,6 +22,8 @@ type settingsDraft struct {
 	editorSize string
 	// 启动时是否恢复上次打开的标签（默认开）。
 	restoreTabs bool
+	// 关闭主窗口时的行为（中文选项标签）。
+	closeBehavior string
 	// 全局请求设置草稿（标签未单独配置时使用）。
 	reqFollowRedirects bool
 	reqVerifyTLS       bool
@@ -60,6 +62,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 			dark: a.darkMode, railLabels: a.railLabels, layoutSide: a.layoutSide,
 			historyCap: capOpt, uiFont: uiFont, editorFont: editorFont,
 			editorSize: strconv.Itoa(int(editorSize)), restoreTabs: a.restoreTabs,
+			closeBehavior:      closeBehaviorLabel(a.closeBehavior),
 			reqFollowRedirects: a.reqFollowRedirects, reqVerifyTLS: a.reqVerifyTLS,
 			reqTimeoutSec: strconv.Itoa(reqTimeout), reqProxy: a.reqProxy,
 		}
@@ -289,6 +292,7 @@ func (a *App) applySettingsDraft() {
 	}
 	a.editorSize = parseEditorSize(a.draft.editorSize)
 	a.restoreTabs = a.draft.restoreTabs
+	a.closeBehavior = closeBehaviorFromLabel(a.draft.closeBehavior)
 	a.reqFollowRedirects = a.draft.reqFollowRedirects
 	a.reqVerifyTLS = a.draft.reqVerifyTLS
 	a.reqTimeoutSec = clampInt(parseTimeoutSec(a.draft.reqTimeoutSec, 30), 1, 600)
