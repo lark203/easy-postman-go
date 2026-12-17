@@ -358,6 +358,260 @@ def draw_spaced_text(
     base.paste(overlay, (0, 0), overlay)
 
 
+def smoothstep(edge0: float, edge1: float, x: float) -> float:
+    if edge1 == edge0:
+        return 1.0 if x >= edge1 else 0.0
+    t = np.clip((x - edge0) / (edge1 - edge0), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def warp_whale(sprite: Image.Image, phase: float, amp_px: float) -> Image.Image:
+    """让鲸鱼身体和尾鳍做行波式起伏，而不是把整张图片硬平移。"""
+    arr = np.asarray(sprite, dtype=np.float32) / 255.0
+    h, w = arr.shape[:2]
+    x = np.linspace(0.0, 1.0, w, dtype=np.float32)
+
+    # 头部基本不动，身体轻微起伏，尾部逐渐放大
+    body_w = smoothstep(0.12, 0.70, x) * 0.30
+    tail_w = smoothstep(0.52, 1.0, x) * 1.0
+    wave = np.sin(2 * np.pi * (x * 1.05 - phase))
+    # 尾鳍尖再叠加一层更快的轻摆
+    flick = smoothstep(0.78, 1.0, x) * 0.34 * np.sin(2 * np.pi * (x * 2.0 - phase * 1.7 + 0.25))
+    dy = amp_px * ((body_w + tail_w) * wave + flick)
+
+    pad = int(math.ceil(float(np.max(np.abs(dy))) + 4))
+    out_h = h + 2 * pad
+    ys = np.arange(out_h, dtype=np.float32)[:, None] - pad - dy[None, :]
+    y0 = np.floor(ys).astype(np.int32)
+    frac = ys - y0
+    valid = (y0 >= 0) & (y0 < h - 1)
+    y0c = np.clip(y0, 0, h - 2)
+    y1c = y0c + 1
+    xs = np.arange(w, dtype=np.int32)[None, :]
+    out = arr[y0c, xs] * (1 - frac[..., None]) + arr[y1c, xs] * frac[..., None]
+    out[~valid] = 0
+    return Image.fromarray(np.clip(out * 255, 0, 255).astype(np.uint8), "RGBA")
+
+
+def paste_whale(
+    base: Image.Image,
+    sprite: Image.Image,
+    center: tuple[float, float],
+    width: float,
+    phase: float,
+    rotation: float = 0.0,
+    opacity: float = 1.0,
+) -> None:
+    if opacity <= 0.001 or width <= 1:
+        return
+    ratio = sprite.height / sprite.width
+    target_h = max(2, int(round(width * ratio)))
+    im = sprite.resize((max(2, int(round(width))), target_h), Image.Resampling.LANCZOS)
+    # 尾鳍摆幅随鲸鱼尺寸缩放；不要大到让身体变形
+    im = warp_whale(im, phase, width * 0.038)
+    if abs(rotation) > 0.05:
+        im = im.rotate(rotation, resample=Image.Resampling.BICUBIC, expand=True)
+    if opacity < 0.999:
+        im.putalpha(im.getchannel("A").point(lambda v: int(v * opacity)))
+    x = int(round(center[0] - im.width / 2))
+    y = int(round(center[1] - im.height / 2))
+    base.paste(im, (x, y), im)
+
+
+def draw_wake(
+    base: Image.Image,
+    center: tuple[float, float],
+    width: float,
+    t: float,
+    color: tuple[int, int, int],
+    alpha: int,
+) -> None:
+    """在鲸鱼尾部画出随行波摆动的淡墨/反白水纹。"""
+    if alpha <= 0 or width <= 1:
+        return
+    cx, cy = center
+    tail_x = cx + width * 0.40
+    tail_y = cy + width * 0.05
+    overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    for k in range(3):
+        length = width * (0.34 + 0.08 * k)
+        pts = []
+        for i in range(36):
+            u = i / 35
+            px = tail_x + length * u * (0.72 + 0.28 * u)
+            py = (
+                tail_y
+                + width * 0.040 * (k - 1)
+                + math.sin(u * 2 * np.pi * 1.15 - t * 2.1 + k * 0.85) * width * 0.030 * u
+            )
+            pts.append((px, py))
+        d.line(
+            pts,
+            fill=(*color, max(0, int(alpha * (1 - 0.24 * k)))),
+            width=max(2, int(width * 0.012)),
+            joint="curve",
+        )
+    overlay = overlay.filter(ImageFilter.GaussianBlur(1.1))
+    base.paste(overlay, (0, 0), overlay)
+
+
+def extract_animal_silhouette(name: str) -> Image.Image:
+    """把 icon-animals-brush 的动物提取成透明墨色剪影。"""
+    path = ROOT / "resources" / "icon-animals-brush" / name
+    rgb = np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
+    lum = rgb.mean(axis=2)
+    alpha = np.clip((195 - lum) / 75, 0, 1)
+    h, w = lum.shape
+    keep = np.zeros_like(alpha)
+    keep[int(h * 0.08) : int(h * 0.92), int(w * 0.08) : int(w * 0.92)] = 1
+    alpha *= keep
+    alpha[alpha < 0.08] = 0
+    ys, xs = np.where(alpha > 0.15)
+    if len(xs) == 0:
+        return Image.new("RGBA", (1, 1), (*INK, 0))
+    margin = 16
+    x0, y0 = max(0, int(xs.min()) - margin), max(0, int(ys.min()) - margin)
+    x1, y1 = min(w, int(xs.max()) + margin), min(h, int(ys.max()) + margin)
+    rgba = np.zeros((y1 - y0, x1 - x0, 4), dtype=np.uint8)
+    rgba[..., 0], rgba[..., 1], rgba[..., 2] = INK
+    rgba[..., 3] = np.clip(alpha[y0:y1, x0:x1] * 255, 0, 255).astype(np.uint8)
+    return Image.fromarray(rgba, "RGBA")
+
+
+def draw_animals(
+    base: Image.Image,
+    t: float,
+    W: int,
+    H: int,
+    sprites: dict[str, Image.Image],
+    specs: list[tuple[str, float, float, float, float, float]],
+    alpha: float,
+) -> None:
+    """在留白深处放几头极淡的水墨小动物，随镜头缓慢漂浮。specs: (name, x, y, size, start, end)。"""
+    for i, (name, x, y, size, start, end) in enumerate(specs):
+        sprite = sprites.get(name)
+        if sprite is None or t <= start or t >= end:
+            continue
+        f = smoothstep(start, start + 1.1, t) * (1 - smoothstep(end - 0.9, end, t))
+        if f <= 0.001:
+            continue
+        width = size * W
+        ratio = sprite.height / sprite.width
+        im = sprite.resize((max(2, int(width)), max(2, int(width * ratio))), Image.Resampling.LANCZOS)
+        im.putalpha(im.getchannel("A").point(lambda v, f=f: int(v * f * alpha)))
+        px = x * W + math.sin(t * 0.32 + i * 1.3) * W * 0.010
+        py = y * H + math.cos(t * 0.27 + i * 0.9) * H * 0.010
+        base.paste(im, (int(px - im.width / 2), int(py - im.height / 2)), im)
+
+
+def extract_bright_overlay(
+    path: Path,
+    box: tuple[int, int, int, int],
+    target_size: tuple[int, int],
+    *,
+    lo: float = 70,
+    hi: float = 195,
+) -> Image.Image:
+    """从深色品牌图中提取反白字标，作为可叠加的透明层。"""
+    rgb = np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
+    lum = rgb.mean(axis=2)
+    x0, y0, x1, y1 = box
+    region = np.zeros_like(lum)
+    region[y0:y1, x0:x1] = 1
+    alpha = np.clip((lum - lo) / (hi - lo), 0, 1) * region
+    alpha[alpha < 0.05] = 0
+    rgba = np.dstack([rgb.astype(np.uint8), (alpha * 255).astype(np.uint8)])
+    full = Image.fromarray(rgba, "RGBA")
+    return ImageOps.fit(full, target_size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+
+
+def paste_overlay(base: Image.Image, overlay: Image.Image, opacity: float) -> None:
+    if opacity <= 0.001:
+        return
+    if opacity >= 0.999:
+        base.paste(overlay, (0, 0), overlay)
+        return
+    im = overlay.copy()
+    im.putalpha(overlay.getchannel("A").point(lambda v: int(v * opacity)))
+    base.paste(im, (0, 0), im)
+
+
+def wide_whale_pose(t: float):
+    """30 秒片鲸鱼姿态：位置、宽度、旋转、显隐和摆动相位都连续变化。"""
+    if t < 4.2:
+        return None
+    phase = t * 0.95
+    if t < 9.0:
+        u = (t - 4.2) / 4.8
+        cx = lerp(0.49, 0.53, ease_in_out(u))
+        cy = 0.52 + 0.010 * math.sin(t * 0.9)
+        width = 0.44 * lerp(0.80, 1.0, ease_out((t - 4.2) / 2.6))
+        rot = lerp(-8.0, 0.0, ease_out((t - 4.2) / 2.0)) + math.sin(t * 1.1) * 1.2
+        opacity = ease_in_out((t - 4.2) / 2.4)
+    elif t < 14.0:
+        u = (t - 9.0) / 5.0
+        cx = lerp(0.53, 0.67, ease_in_out(u))
+        cy = 0.52 + 0.018 * math.sin(t * 0.95)
+        width = 0.44
+        rot = math.sin(t * 1.05) * 2.0
+        opacity = 1.0
+    elif t < 19.0:
+        u = (t - 14.0) / 5.0
+        cx = lerp(0.65, 0.57, ease_in_out(u))
+        cy = 0.51 + 0.015 * math.sin(t * 0.95)
+        width = 0.44
+        rot = math.sin(t * 1.05) * 1.8
+        opacity = 1.0
+    else:
+        u = ease_in_out(min(1.0, (t - 19.0) / 1.2))
+        cx = lerp(0.58, 0.45, u)
+        cy = lerp(0.51, 0.40, u)
+        width = lerp(0.44, 0.50, u)
+        rot = lerp(0.0, -7.0, u) + math.sin(t * 1.2) * 1.5
+        if t > 20.2:
+            v = ease_in_out(min(1.0, (t - 20.2) / 3.2))
+            cx = lerp(0.45, 0.39, v) + 0.004 * math.sin((t - 20.2) * 0.45)
+            cy = lerp(0.40, 0.55, v) + 0.008 * math.sin((t - 20.2) * 0.8)
+            width = 0.50
+            rot = lerp(-7.0, 0.0, v) + math.sin(t * 0.9) * 1.6
+        opacity = 1.0
+    return cx, cy, width, rot, opacity, phase
+
+
+def tall_whale_pose(t: float):
+    if t < 1.85:
+        return None
+    phase = t * 0.95
+    if t < 5.0:
+        u = (t - 1.85) / 3.15
+        cx = lerp(0.48, 0.52, ease_in_out(u))
+        cy = 0.45 + 0.008 * math.sin(t * 0.9)
+        width = 0.76 * lerp(0.80, 1.0, ease_out((t - 1.85) / 2.4))
+        rot = lerp(-8.0, 0.0, ease_out((t - 1.85) / 1.8)) + math.sin(t * 1.1) * 1.2
+        opacity = ease_in_out((t - 1.9) / 2.1)
+    elif t < 8.3:
+        u = (t - 5.0) / 3.3
+        cx = lerp(0.50, 0.56, ease_in_out(u))
+        cy = 0.45 + 0.015 * math.sin(t * 0.95)
+        width = 0.76
+        rot = math.sin(t * 1.05) * 2.0
+        opacity = 1.0
+    else:
+        u = ease_in_out(min(1.0, (t - 8.3) / 1.6))
+        cx = lerp(0.56, 0.52, u)
+        cy = lerp(0.45, 0.355, u)
+        width = lerp(0.76, 0.69, u)
+        rot = lerp(0.0, -6.0, u) + math.sin(t * 1.2) * 1.5
+        if t > 9.9:
+            cx = 0.52 + 0.004 * math.sin((t - 9.9) * 0.6)
+            cy = 0.355 + 0.007 * math.sin((t - 9.9) * 0.85)
+            width = 0.69
+            rot = math.sin(t * 0.9) * 1.5
+        opacity = 1.0
+    return cx, cy, width, rot, opacity, phase
+
+
 class Assets:
     def __init__(self) -> None:
         self.whale_dark = extract_whale(True)
@@ -369,8 +623,27 @@ class Assets:
         # 16:9 纸面取景底图；9:16 额外一张
         self.paper_wide = make_paper(2300, 1290, False, 11)
         self.paper_tall = make_paper(1400, 2220, False, 12)
+        self.dark_paper_wide = make_paper(2200, 1240, True, 31)
+        self.dark_paper_tall = make_paper(1320, 2160, True, 32)
         self.noise_wide = make_ink_noise(1920 // 2, 1080 // 2, 21)
         self.noise_tall = make_ink_noise(1080 // 2, 1920 // 2, 22)
+        self.animals = {
+            "pangolin": extract_animal_silhouette("pangolin-brush.png"),
+            "seahorse": extract_animal_silhouette("seahorse-brush.png"),
+            "jellyfish": extract_animal_silhouette("jellyfish-brush.png"),
+            "sloth": extract_animal_silhouette("sloth-brush.png"),
+        }
+        # 深底反白字标（只取文字区域；鲸鱼由动画鲸鱼承担）
+        self.text_wide = extract_bright_overlay(
+            VIDEO_DIR / "promo-cover.png",
+            (1850, 0, 2688, 1536),
+            (1920, 1080),
+        )
+        self.text_tall = extract_bright_overlay(
+            BRAND_DIR / "03-dark" / "youjinglai-dark-vertical.png",
+            (0, 1200, 1728, 2368),
+            (1080, 1920),
+        )
 
         self.tagline_font_wide = ImageFont.truetype(str(FONT_SONGTI), 30)
         self.tagline_font_tall = ImageFont.truetype(str(FONT_SONGTI), 34)
@@ -384,74 +657,72 @@ class Assets:
 
 def render_wide(t: float, A: Assets) -> Image.Image:
     W, H = 1920, 1080
-    paper_shot_end = 21.4
     final_start = 21.4
     # 0-21.4：宣纸场景；19.6 后墨色扩散过渡到品牌定格
     if t < final_start:
-        base = paper_crop(A.paper_wide, (W, H), t, 21.4, zoom=1.0).convert("RGBA")
+        base = paper_crop(A.paper_wide, (W, H), t, 21.4, zoom=1.0 + 0.03 * ease_in_out(t / 21.4)).convert("RGBA")
         # 镜头一：墨滴落纸
         drop_start, impact = 0.55, 1.15
         if t > drop_start and t < impact:
             p = (t - drop_start) / (impact - drop_start)
             y = lerp(-120, H * 0.52, ease_in_out(p))
             paste_ink_drop(base, (W * 0.5, 0), y, size=lerp(34, 42, p))
-        # 墨晕：落纸后扩散；镜二开始时淡出
+        # 墨晕：落纸后扩散；镜二开始时向内收拢并淡出，鲸鱼从墨中成形
         if t > impact:
-            p = (t - impact) / (4.2 - impact)
-            radius = 12 + 500 * ease_out(min(1.0, p))
-            fade = 1.0
-            if t > 4.2:
-                fade = max(0.0, 1 - (t - 4.2) / 2.4)
+            if t <= 4.2:
+                p = (t - impact) / (4.2 - impact)
+                radius = 12 + 500 * ease_out(min(1.0, p))
+                fade = 1.0
+            else:
+                u = min(1.0, (t - 4.2) / 2.2)
+                radius = 512 - 360 * ease_out(u)
+                fade = max(0.0, 1.0 - u)
             paste_ink_bloom(base, (W * 0.5, H * 0.52), radius, A.noise_wide, alpha=fade)
         if impact < t < impact + 0.55:
             draw_drop_ripple(base, (W * 0.5, H * 0.52), (t - impact) / 0.55)
 
-        # 鲸鱼：4.2s 起从墨迹中成形，9-14 向右游，14-19 周围出现符号，19 后跃起
-        if 4.2 <= t <= 20.4:
-            if t < 9.0:
-                u = (t - 4.2) / 4.8
-                cx = lerp(W * 0.49, W * 0.53, ease_in_out(u))
-                cy = H * 0.52 + math.sin(t * 1.05) * H * 0.007
-                width = W * 0.44 * lerp(0.86, 1.0, ease_out((t - 4.2) / 2.3))
-                rot = math.sin(t * 0.85) * 1.2
-                opacity = ease_in_out((t - 4.25) / 2.0)
-            elif t < 14.0:
-                u = (t - 9.0) / 5.0
-                cx = lerp(W * 0.53, W * 0.66, ease_in_out(u))
-                cy = H * 0.52 + math.sin(t * 1.0) * H * 0.007
-                width = W * 0.44
-                rot = math.sin(t * 0.9) * 1.4
-                opacity = 1.0
-            elif t < 19.0:
-                u = (t - 14.0) / 5.0
-                cx = lerp(W * 0.64, W * 0.58, ease_in_out(u))
-                cy = H * 0.52 + math.sin(t * 1.0) * H * 0.007
-                width = W * 0.44
-                rot = math.sin(t * 0.9) * 1.1
-                opacity = 1.0
-            else:
-                u = (t - 19.0) / 1.4
-                cx = lerp(W * 0.58, W * 0.42, ease_in_out(u))
-                cy = lerp(H * 0.52, H * 0.38, ease_in_out(u))
-                width = W * lerp(0.44, 0.50, ease_in_out(u))
-                rot = -6 * ease_in_out(u) + math.sin(t * 1.1) * 2
-                opacity = 1.0
-            paste_sprite(base, A.whale_dark, (cx, cy), width, rotation=rot, opacity=opacity)
-
-        # 镜四符号
-        if 14.0 <= t <= 19.0:
-            draw_symbols(
+        # 留白深处隐约浮出的其他小动物，保持极淡、一闪而过
+        if 9.0 <= t <= 14.0:
+            draw_animals(
                 base,
                 t,
                 W,
                 H,
-                0.0,
+                A.animals,
                 [
-                    ("brace", 14.55, 16.25, 0.55, 0.42, 0.26),
-                    ("ripple", 15.45, 17.25, 0.26, 0.67, 0.24),
-                    ("pad", 16.45, 18.15, 0.75, 0.61, 0.24),
+                    ("pangolin", 0.17, 0.31, 0.15, 9.0, 13.6),
+                    ("seahorse", 0.84, 0.30, 0.075, 9.2, 13.9),
+                    ("jellyfish", 0.20, 0.72, 0.10, 9.5, 13.7),
+                    ("sloth", 0.85, 0.68, 0.11, 9.4, 14.0),
                 ],
+                0.14,
             )
+
+        # 鲸鱼：从墨迹中成形后持续游动，身体和尾鳍做行波起伏
+        pose = wide_whale_pose(t)
+        if pose and t <= 20.2:
+            cx, cy, width, rot, opacity, phase = pose
+            if t > 4.5:
+                draw_wake(base, (cx * W, cy * H), width * W, t, INK, 72)
+            paste_whale(base, A.whale_dark, (cx * W, cy * H), width * W, phase, rot, opacity)
+
+        # 镜四符号跟随鲸鱼当前位置，转场时不会脱离主体
+        if 14.0 <= t <= 19.0:
+            wp = wide_whale_pose(t)
+            if wp:
+                wx, wy = wp[0], wp[1]
+                draw_symbols(
+                    base,
+                    t,
+                    W,
+                    H,
+                    0.0,
+                    [
+                        ("brace", 14.55, 16.25, wx, wy - 0.17, 0.26),
+                        ("ripple", 15.45, 17.25, wx - 0.29, wy + 0.16, 0.24),
+                        ("pad", 16.45, 18.15, wx + 0.24, wy + 0.10, 0.24),
+                    ],
+                )
 
         # 镜五：墨色扩散，逐渐露出品牌定格
         if t > 19.55:
@@ -460,9 +731,6 @@ def render_wide(t: float, A: Assets) -> Image.Image:
             mask = ink_mask(W, H, (W * 0.48, H * 0.50), r, A.noise_wide, feather=70, peak=1.0)
             final_frame = render_final_wide(t, A)
             base = Image.composite(final_frame, base, mask)
-        if t > 20.3:
-            # 跃起残留的淡墨散点
-            pass
         return base.convert("RGB")
 
     return render_final_wide(t, A)
@@ -470,17 +738,22 @@ def render_wide(t: float, A: Assets) -> Image.Image:
 
 def render_final_wide(t: float, A: Assets) -> Image.Image:
     W, H = 1920, 1080
-    # 极缓推近 1.0 -> 1.035
-    zoom = 1.0 + 0.035 * ease_in_out((t - 21.4) / 8.6)
-    cw = int(A.cover_crop.width / zoom)
-    ch = int(A.cover_crop.height / zoom)
-    x0 = (A.cover_crop.width - cw) // 2
-    y0 = (A.cover_crop.height - ch) // 2
-    frame = A.cover_crop.crop((x0, y0, x0 + cw, y0 + ch)).resize(
-        (W, H), Image.Resampling.BICUBIC
+    frame = paper_crop(
+        A.dark_paper_wide, (W, H), t, 30.0, zoom=1.0 + 0.022 * ease_in_out((t - 20.2) / 9.8)
     ).convert("RGBA")
+
+    pose = wide_whale_pose(t)
+    if pose:
+        cx, cy, width, rot, opacity, phase = pose
+        draw_wake(frame, (cx * W, cy * H), width * W, t, PAPER_LIGHT, 76)
+        paste_whale(frame, A.whale_light, (cx * W, cy * H), width * W, phase, rot, opacity)
+
+    # 鲸鱼与品牌字标分开叠加：鲸鱼持续游动，字标在墨色沉降后浮现
+    text_op = ease_in_out((t - 21.15) / 1.2)
+    paste_overlay(frame, A.text_wide, text_op)
+
     # 有鲸来，有将来
-    tag_op = ease_in_out((t - 24.8) / 1.3) * (1 - ease_in_out((t - 28.4) / 0.8))
+    tag_op = ease_in_out((t - 24.8) / 1.2) * (1 - ease_in_out((t - 28.4) / 0.8))
     if tag_op > 0:
         draw_spaced_text(
             frame,
@@ -504,59 +777,63 @@ def render_tall(t: float, A: Assets) -> Image.Image:
     W, H = 1080, 1920
     final_start = 9.9
     if t < final_start:
-        base = paper_crop(A.paper_tall, (W, H), t, 9.9, zoom=1.0).convert("RGBA")
+        base = paper_crop(A.paper_tall, (W, H), t, 9.9, zoom=1.0 + 0.025 * ease_in_out(t / 9.9)).convert("RGBA")
         drop_start, impact = 0.18, 0.72
         if t > drop_start and t < impact:
             p = (t - drop_start) / (impact - drop_start)
             y = lerp(-130, H * 0.45, ease_in_out(p))
             paste_ink_drop(base, (W * 0.5, 0), y, size=lerp(36, 44, p))
         if t > impact:
-            p = (t - impact) / (2.5 - impact)
-            radius = 14 + 520 * ease_out(min(1.0, p))
-            fade = 1.0
-            if t > 2.5:
-                fade = max(0.0, 1 - (t - 2.5) / 2.1)
+            if t <= 2.5:
+                p = (t - impact) / (2.5 - impact)
+                radius = 14 + 520 * ease_out(min(1.0, p))
+                fade = 1.0
+            else:
+                u = min(1.0, (t - 2.5) / 2.0)
+                radius = 534 - 380 * ease_out(u)
+                fade = max(0.0, 1.0 - u)
             paste_ink_bloom(base, (W * 0.5, H * 0.45), radius, A.noise_tall, alpha=fade)
         if impact < t < impact + 0.5:
             draw_drop_ripple(base, (W * 0.5, H * 0.45), (t - impact) / 0.5)
 
-        if t >= 1.85:
-            if t < 5.0:
-                u = (t - 1.85) / 3.15
-                cx = lerp(W * 0.48, W * 0.52, ease_in_out(u))
-                cy = H * 0.45 + math.sin(t * 1.0) * H * 0.006
-                width = W * 0.76 * lerp(0.86, 1.0, ease_out((t - 1.85) / 2.0))
-                rot = math.sin(t * 0.9) * 1.2
-                opacity = ease_in_out((t - 1.9) / 1.8)
-            elif t < 8.3:
-                u = (t - 5.0) / 3.3
-                cx = lerp(W * 0.50, W * 0.56, ease_in_out(u))
-                cy = H * 0.45 + math.sin(t * 1.0) * H * 0.006
-                width = W * 0.76
-                rot = math.sin(t * 0.95) * 1.3
-                opacity = 1.0
-            else:
-                u = (t - 8.3) / 1.4
-                cx = lerp(W * 0.56, W * 0.40, ease_in_out(u))
-                cy = lerp(H * 0.45, H * 0.33, ease_in_out(u))
-                width = W * lerp(0.76, 0.84, ease_in_out(u))
-                rot = -6 * ease_in_out(u) + math.sin(t * 1.1) * 2
-                opacity = 1.0
-            paste_sprite(base, A.whale_dark, (cx, cy), width, rotation=rot, opacity=opacity)
-
         if 5.0 <= t <= 8.8:
-            draw_symbols(
+            draw_animals(
                 base,
                 t,
                 W,
                 H,
-                0.0,
+                A.animals,
                 [
-                    ("brace", 5.25, 7.0, 0.5, 0.34, 0.24),
-                    ("ripple", 5.9, 7.7, 0.24, 0.61, 0.25),
-                    ("pad", 6.6, 8.3, 0.77, 0.58, 0.25),
+                    ("pangolin", 0.18, 0.69, 0.17, 5.0, 8.5),
+                    ("jellyfish", 0.84, 0.29, 0.10, 5.2, 8.7),
+                    ("seahorse", 0.14, 0.31, 0.08, 5.3, 8.6),
                 ],
+                0.11,
             )
+
+        pose = tall_whale_pose(t)
+        if pose and t <= 9.9:
+            cx, cy, width, rot, opacity, phase = pose
+            if t > 2.4:
+                draw_wake(base, (cx * W, cy * H), width * W, t, INK, 72)
+            paste_whale(base, A.whale_dark, (cx * W, cy * H), width * W, phase, rot, opacity)
+
+        if 5.0 <= t <= 8.8:
+            wp = tall_whale_pose(t)
+            if wp:
+                wx, wy = wp[0], wp[1]
+                draw_symbols(
+                    base,
+                    t,
+                    W,
+                    H,
+                    0.0,
+                    [
+                        ("brace", 5.25, 7.0, wx, wy - 0.15, 0.24),
+                        ("ripple", 5.9, 7.7, wx - 0.28, wy + 0.18, 0.25),
+                        ("pad", 6.6, 8.3, wx + 0.25, wy + 0.13, 0.25),
+                    ],
+                )
 
         if t > 8.25:
             p = (t - 8.25) / (final_start - 8.25)
@@ -571,14 +848,19 @@ def render_tall(t: float, A: Assets) -> Image.Image:
 
 def render_final_tall(t: float, A: Assets) -> Image.Image:
     W, H = 1080, 1920
-    zoom = 1.0 + 0.03 * ease_in_out((t - 9.9) / 5.1)
-    cw = int(A.vertical_fit.width / zoom)
-    ch = int(A.vertical_fit.height / zoom)
-    x0 = (A.vertical_fit.width - cw) // 8
-    y0 = (A.vertical_fit.height - ch) // 8
-    frame = A.vertical_fit.crop((x0, y0, x0 + cw, y0 + ch)).resize(
-        (W, H), Image.Resampling.BICUBIC
+    frame = paper_crop(
+        A.dark_paper_tall, (W, H), t, 15.0, zoom=1.0 + 0.02 * ease_in_out((t - 9.9) / 5.1)
     ).convert("RGBA")
+
+    pose = tall_whale_pose(t)
+    if pose:
+        cx, cy, width, rot, opacity, phase = pose
+        draw_wake(frame, (cx * W, cy * H), width * W, t, PAPER_LIGHT, 76)
+        paste_whale(frame, A.whale_light, (cx * W, cy * H), width * W, phase, rot, opacity)
+
+    text_op = ease_in_out((t - 9.95) / 1.1)
+    paste_overlay(frame, A.text_tall, text_op)
+
     tag_op = ease_in_out((t - 11.2) / 1.1) * (1 - ease_in_out((t - 13.7) / 0.6))
     if tag_op > 0:
         draw_spaced_text(
