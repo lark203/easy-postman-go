@@ -283,6 +283,14 @@ type App struct {
 	// trayAvailable 表示系统托盘创建成功；托盘不可用时关闭窗口只能直接退出。
 	trayAvailable bool
 
+	// 头像 / 背景图（文件保存在工作区 .easypostman/ 下，已压缩）。
+	avatarImage       *ui.Bitmap
+	backgroundImage   *ui.Bitmap
+	backgroundOpacity float32
+	avatarDialogOpen  bool
+	appearanceMsg     string
+	appearanceErr     bool
+
 	// 多工作区（本地）：wsreg 由 main 注入；nil 表示单工作区模式（-workspace 启动 / 测试）。
 	wsreg        *workspaces.Registry
 	wsSel        string
@@ -405,6 +413,12 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.restoreTabs = true
 	a.closeBehavior = CloseBehaviorAsk
 	a.closeConfirmOpen = false
+	a.avatarImage = nil
+	a.backgroundImage = nil
+	a.backgroundOpacity = defaultBackgroundOpacity
+	a.avatarDialogOpen = false
+	a.appearanceMsg = ""
+	a.appearanceErr = false
 	a.docPct = 50
 	a.docMode = 2
 	// 性能测试：停止上一个工作区的运行并回到默认值，随后尝试加载本工作区保存的计划。
@@ -520,6 +534,7 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	} else {
 		a.settingsStore = nil
 	}
+	a.loadAppearanceImages()
 
 	// 恢复上次打开的标签（默认开，含未保存草稿）；无快照或关闭选项时打开第一个请求。
 	a.tabsPath = tabsPathFor(ws)
@@ -819,6 +834,9 @@ func (a *App) applySettingsData(d settings.Data) {
 	if d.CloseBehavior != nil {
 		a.closeBehavior = normalizeCloseBehavior(*d.CloseBehavior)
 	}
+	if d.BackgroundOpacity != nil {
+		a.backgroundOpacity = clampF(*d.BackgroundOpacity, 0, 1)
+	}
 	a.open = make(map[string]bool, len(d.OpenGroups))
 	for _, id := range d.OpenGroups {
 		if id != "" {
@@ -941,6 +959,7 @@ func (a *App) saveSettings() {
 	uiFont, editorFont, editorSize := a.uiFont, a.editorFont, a.editorSize
 	restoreTabs := a.restoreTabs
 	closeBehavior := a.closeBehavior
+	backgroundOpacity := a.backgroundOpacity
 	rf, rv, rt, rproxy := a.reqFollowRedirects, a.reqVerifyTLS, a.reqTimeoutSec, a.reqProxy
 	d := settings.Data{
 		Dark: &dark, RailLabels: &rail, LayoutSide: &side, ConsoleOpen: &console,
@@ -948,6 +967,7 @@ func (a *App) saveSettings() {
 		UIFont: &uiFont, EditorFont: &editorFont, EditorSize: &editorSize,
 		RestoreTabs:        &restoreTabs,
 		CloseBehavior:      &closeBehavior,
+		BackgroundOpacity:  &backgroundOpacity,
 		OpenGroups:         a.openGroupIDs(),
 		ReqFollowRedirects: &rf, ReqVerifyTLS: &rv, ReqTimeoutSec: &rt, ReqProxy: &rproxy,
 		Shortcuts: cloneStringMap(a.shortcutOverrides),

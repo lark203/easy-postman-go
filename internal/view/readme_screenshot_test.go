@@ -1,7 +1,10 @@
 package view
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/color"
 	"image/png"
 	"net/http"
 	"os"
@@ -14,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"easy-postman-go/internal/httpx"
+	"easy-postman-go/internal/imageutil"
 	"easy-postman-go/internal/model"
 	"easy-postman-go/internal/perf"
 )
@@ -143,6 +147,13 @@ func TestGenerateReadmeScreenshot(t *testing.T) {
 
 	updateApp := buildReadmeUpdateScreenshotApp(t)
 	writeReadmeScreenshot(t, updateApp, 1400, 900, "update.png")
+
+	bgApp := buildReadmeBackgroundScreenshotApp(t)
+	writeReadmeScreenshot(t, bgApp, 1400, 900, "background.png")
+
+	appearanceApp := buildReadmeBackgroundScreenshotApp(t)
+	appearanceApp.avatarDialogOpen = true
+	writeReadmeScreenshot(t, appearanceApp, 1400, 900, "appearance.png")
 }
 
 func writeReadmeScreenshot(t *testing.T, app *App, width, height int, name string) {
@@ -161,6 +172,41 @@ func writeReadmeScreenshot(t *testing.T, app *App, width, height int, name strin
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// buildReadmeBackgroundScreenshotApp 构造带自定义头像 / 背景图的演示界面。
+func buildReadmeBackgroundScreenshotApp(t *testing.T) *App {
+	t.Helper()
+	app := buildReadmeScreenshotApp(t)
+
+	src := image.NewNRGBA(image.Rect(0, 0, 1600, 1000))
+	for y := 0; y < 1000; y++ {
+		for x := 0; x < 1600; x++ {
+			r := uint8(36 + 140*x/1600)
+			g := uint8(52 + 140*y/1000)
+			b := uint8(92 + 130*(x+y)/(1600+1000))
+			src.SetNRGBA(x, y, color.NRGBA{R: r, G: g, B: b, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatal(err)
+	}
+	res, err := imageutil.CompressBackground(buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.writeAppearanceFile(backgroundFileName, res.Data); err != nil {
+		t.Fatal(err)
+	}
+	if icon, err := os.ReadFile(filepath.Join("..", "..", "resources", "icon.png")); err == nil {
+		if avatar, err := imageutil.CompressAvatar(icon); err == nil {
+			_ = app.writeAppearanceFile(avatarFileName, avatar.Data)
+		}
+	}
+	app.loadAppearanceImages()
+	app.backgroundOpacity = 0.5
+	return app
 }
 
 func buildReadmeGitScreenshotApp(t *testing.T) *App {

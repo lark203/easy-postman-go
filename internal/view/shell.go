@@ -17,8 +17,15 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.handleShortcuts(c)
 	a.applyUIFont(c)
-	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
+	baseBG := c.Theme().Background
+	a.applyBackgroundTheme(c)
+	root := ui.Column(c).Fill().Background(baseBG)
+	root.Children(func() {
+		if a.backgroundImage != nil {
+			ui.Image(c, a.backgroundImage).Absolute().Fill().Fit(ui.Cover).
+				Opacity(a.backgroundOpacity).ZIndex(-1).Label("背景图片").
+				HitTest(func(float32, float32, ui.Rect) bool { return false })
+		}
 		a.titleBar(c)
 		ui.Row(c).Grow(1).Children(func() {
 			a.rail(c)
@@ -47,6 +54,7 @@ func (a *App) View(c *ui.Context) {
 		a.cookiesDialog(c)
 		a.updateConfirmDialog(c)
 		a.closeConfirmDialog(c)
+		a.avatarDialog(c)
 		a.funcPickDialog(c)
 		a.perfPickDialog(c)
 		a.perfAssertDialog(c)
@@ -119,12 +127,23 @@ func (a *App) rail(c *ui.Context) {
 			})
 		})
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(0, 0, pad, 0).Children(func() {
-			ui.Row(c).Width(avatarD).Height(avatarD).Radius(avatarD / 2).
-				AlignItems(ui.Center).Justify(ui.Center).
+			avatar := ui.Button(c, "").Label("用户头像").Tooltip("头像与背景").
+				Width(avatarD).Height(avatarD).Radius(avatarD/2).Padding(0, 0).
+				Center().
 				Background(selectionTint(t)).BorderWidth(1).BorderColor(t.Border).
-				Label("用户头像").Tooltip("用户头像").Children(func() {
-				ui.Icon(c, iconUser).Size(avatarD*0.55, avatarD*0.55).TextColor(t.Accent)
-			})
+				Children(func() {
+					if a.avatarImage != nil {
+						ui.Image(c, a.avatarImage).Size(avatarD, avatarD).
+							Radius(avatarD / 2).Fit(ui.Cover)
+					} else {
+						ui.Icon(c, iconUser).Size(avatarD*0.55, avatarD*0.55).TextColor(t.Accent)
+					}
+				})
+			if avatar.Clicked() {
+				a.avatarDialogOpen = true
+				a.appearanceMsg = ""
+				a.appearanceErr = false
+			}
 		})
 	})
 }

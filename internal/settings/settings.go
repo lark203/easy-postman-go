@@ -35,6 +35,8 @@ type Data struct {
 	RestoreTabs *bool `json:"restoreTabs,omitempty"`
 	// CloseBehavior 控制关闭主窗口时的行为：ask（每次询问）/ tray（最小化到托盘）/ quit（直接关闭）。
 	CloseBehavior *string `json:"closeBehavior,omitempty"`
+	// BackgroundOpacity 是背景图透明度（0..1）；nil 使用默认值。
+	BackgroundOpacity *float32 `json:"backgroundOpacity,omitempty"`
 	// OpenGroups 记录左侧集合树中展开的分组 ID；未列出的分组视为收起。
 	OpenGroups []string `json:"openGroups,omitempty"`
 
