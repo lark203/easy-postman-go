@@ -35,7 +35,7 @@ func (a *App) cookieManagerDialog(c *ui.Context) {
 
 	ui.DialogBase(c, &a.cookiesOpen, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(760).Height(520).Background(t.Surface).Radius(10).
+		panel.Width(760).Height(520).Background(dialogSurface(t)).Radius(10).
 			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
 			Children(func() {
 				// 标题栏

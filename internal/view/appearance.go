@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -21,8 +24,9 @@ const (
 	maxAppearanceFileBytes = 24 << 20
 )
 
-// applyBackgroundTheme 让内容区底色半透明，背景图才能透出来；
-// 侧栏、标题栏、列表和弹窗仍使用不透明的 Surface，文字与列表不会被背景干扰。
+// applyBackgroundTheme 让内容区、侧栏和菜单页的底色半透明，背景图才能透出来。
+// 文字和控件本身不参与透明度，始终绘制在背景之上；Surface 保持较高不透明度，
+// 避免列表、输入框和弹窗因背景图片而难以辨认。
 func (a *App) applyBackgroundTheme(c *ui.Context) {
 	if a.backgroundImage == nil {
 		return
@@ -30,12 +34,18 @@ func (a *App) applyBackgroundTheme(c *ui.Context) {
 	t := c.Theme()
 	tt := *t
 	tt.Background = withAlpha(t.Background, 0.55)
+	tt.Surface = withAlpha(t.Surface, 0.72)
+	tt.SurfaceHover = withAlpha(t.SurfaceHover, 0.80)
+	tt.SurfacePressed = withAlpha(t.SurfacePressed, 0.88)
 	c.SetTheme(&tt)
 }
 
 func withAlpha(c ui.Color, alpha float32) ui.Color {
 	return ui.RGBA(c.R, c.G, c.B, alpha)
 }
+
+// dialogSurface 让弹窗面板保持不透明，避免背景图片透进弹窗影响文字阅读。
+func dialogSurface(t *ui.Theme) ui.Color { return withAlpha(t.Surface, 1) }
 
 // 文件选择器写成变量，测试里替换成固定路径，不弹真实系统对话框。
 var openImageFile = func(title string) (string, error) {
@@ -63,6 +73,7 @@ func (a *App) appearancePath(name string) string {
 
 // loadAppearanceImages 从当前工作区加载头像与背景图；文件不存在或损坏时回退默认样式。
 func (a *App) loadAppearanceImages() {
+	hadImages := a.avatarImage != nil || a.backgroundImage != nil
 	a.avatarImage = nil
 	a.backgroundImage = nil
 	if path := a.appearancePath(avatarFileName); path != "" {
@@ -79,6 +90,18 @@ func (a *App) loadAppearanceImages() {
 			}
 		}
 	}
+	if hadImages {
+		scheduleAppearanceMemoryRelease()
+	}
+}
+
+// scheduleAppearanceMemoryRelease 在视图重建后的下一小段时间触发一次 GC，
+// 把被替换 / 移除 / 切换工作区的旧 bitmap 及时还给系统。
+func scheduleAppearanceMemoryRelease() {
+	time.AfterFunc(300*time.Millisecond, func() {
+		runtime.GC()
+		debug.FreeOSMemory()
+	})
 }
 
 func readImageInput(path string) ([]byte, error) {
@@ -168,6 +191,9 @@ func (a *App) chooseAvatar() {
 		a.setAppearanceMessage("头像处理失败："+err.Error(), true)
 		return
 	}
+	// 原图解码后的像素只用于压缩；这里先回收，再加载压缩后的小图。
+	data = nil
+	runtime.GC()
 	if err := a.writeAppearanceFile(avatarFileName, res.Data); err != nil {
 		a.setAppearanceMessage("保存头像失败："+err.Error(), true)
 		return
@@ -175,6 +201,7 @@ func (a *App) chooseAvatar() {
 	if bmp, err := ui.DecodeBitmapScaled(res.Data, imageutil.AvatarSize); err == nil {
 		a.avatarImage = bmp
 	}
+	scheduleAppearanceMemoryRelease()
 	a.setAppearanceMessage(fmt.Sprintf("头像已压缩为 %d×%d %s（%s）并保存",
 		res.Width, res.Height, formatLabel(res.Format), humanBytes(len(res.Data))), false)
 }
@@ -185,6 +212,7 @@ func (a *App) removeAvatar() {
 		return
 	}
 	a.avatarImage = nil
+	scheduleAppearanceMemoryRelease()
 	a.setAppearanceMessage("已恢复默认头像", false)
 }
 
@@ -208,6 +236,9 @@ func (a *App) chooseBackground() {
 		a.setAppearanceMessage("背景图片处理失败："+err.Error(), true)
 		return
 	}
+	// 大图解码后立即回收，避免原图像素与压缩结果同时驻留。
+	data = nil
+	runtime.GC()
 	if err := a.writeAppearanceFile(backgroundFileName, res.Data); err != nil {
 		a.setAppearanceMessage("保存背景图片失败："+err.Error(), true)
 		return
@@ -215,6 +246,7 @@ func (a *App) chooseBackground() {
 	if bmp, err := ui.DecodeBitmapScaled(res.Data, imageutil.BackgroundMaxWidth); err == nil {
 		a.backgroundImage = bmp
 	}
+	scheduleAppearanceMemoryRelease()
 	a.setAppearanceMessage(fmt.Sprintf("背景已压缩为 %d×%d %s（%s）并保存",
 		res.Width, res.Height, formatLabel(res.Format), humanBytes(len(res.Data))), false)
 }
@@ -225,6 +257,7 @@ func (a *App) removeBackground() {
 		return
 	}
 	a.backgroundImage = nil
+	scheduleAppearanceMemoryRelease()
 	a.setAppearanceMessage("已移除背景图片", false)
 }
 
@@ -240,7 +273,7 @@ func (a *App) avatarDialog(c *ui.Context) {
 	}
 	ui.DialogBase(c, &a.avatarDialogOpen, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(580).Height(panelH).Background(t.Surface).Radius(10).
+		panel.Width(580).Height(panelH).Background(dialogSurface(t)).Radius(10).
 			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
 			Children(func() {
 				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).

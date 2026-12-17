@@ -413,8 +413,6 @@ func (a *App) loadWorkspace(ws *workspace.Workspace) {
 	a.restoreTabs = true
 	a.closeBehavior = CloseBehaviorAsk
 	a.closeConfirmOpen = false
-	a.avatarImage = nil
-	a.backgroundImage = nil
 	a.backgroundOpacity = defaultBackgroundOpacity
 	a.avatarDialogOpen = false
 	a.appearanceMsg = ""

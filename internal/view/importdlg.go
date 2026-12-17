@@ -21,7 +21,7 @@ func (a *App) importDialog(c *ui.Context) {
 
 	ui.DialogBase(c, &a.importOpen, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(640).Height(520).Background(t.Surface).Radius(10).
+		panel.Width(640).Height(520).Background(dialogSurface(t)).Radius(10).
 			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
 			Children(func() {
 				ui.Row(c).Height(40).Padding(0, 14).AlignItems(ui.Center).Gap(8).

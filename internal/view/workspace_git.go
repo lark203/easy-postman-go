@@ -66,7 +66,7 @@ func (a *App) gitWorkspaceDialog(c *ui.Context) {
 	}
 	ui.DialogBase(c, &a.gitDialogOpen, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(600).Height(460).Background(t.Surface).Radius(10).
+		panel.Width(600).Height(460).Background(dialogSurface(t)).Radius(10).
 			BorderWidth(1).BorderColor(t.Border).Shadow(0, 14, 36, 0, ui.RGBA(0, 0, 0, 0.45)).
 			Children(func() {
 				ui.Row(c).Height(42).Padding(0, 14).Gap(8).AlignItems(ui.Center).
