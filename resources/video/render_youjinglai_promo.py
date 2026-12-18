@@ -1285,6 +1285,7 @@ def encode_video(
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--tall-only", action="store_true", help="只生成 15 秒竖版，不改动 30 秒成片")
     args = ap.parse_args()
     A = Assets()
     if args.preview:
@@ -1295,22 +1296,23 @@ def main() -> None:
         work = Path(td)
         narration = synthesize_narration(work)
 
-        wide_audio = work / "wide.wav"
-        mix_audio(
-            30.0,
-            "wide",
-            narration,
-            [
-                ("line1", 0.45),
-                ("line2", 4.65),
-                ("line3", 9.25),
-                ("line4", 14.15),
-                ("line5", 21.15),
-                ("line6", 25.05),
-            ],
-            bgm_seed=101,
-            out_path=wide_audio,
-        )
+        if not args.tall_only:
+            wide_audio = work / "wide.wav"
+            mix_audio(
+                30.0,
+                "wide",
+                narration,
+                [
+                    ("line1", 0.45),
+                    ("line2", 4.65),
+                    ("line3", 9.25),
+                    ("line4", 14.15),
+                    ("line5", 21.15),
+                    ("line6", 25.05),
+                ],
+                bgm_seed=101,
+                out_path=wide_audio,
+            )
         tall_audio = work / "tall.wav"
         mix_audio(
             15.0,
@@ -1327,17 +1329,18 @@ def main() -> None:
 
         wide_mp4 = OUT_DIR / "youjinglai-30s-main-16x9-1080p.mp4"
         tall_mp4 = OUT_DIR / "youjinglai-15s-social-9x16-1080p.mp4"
-        print("渲染 30 秒横版...")
-        encode_video(
-            lambda t: render_wide(t, A),
-            1920,
-            1080,
-            FPS,
-            30.0,
-            wide_audio,
-            wide_mp4,
-            "30s-main",
-        )
+        if not args.tall_only:
+            print("渲染 30 秒横版...")
+            encode_video(
+                lambda t: render_wide(t, A),
+                1920,
+                1080,
+                FPS,
+                30.0,
+                wide_audio,
+                wide_mp4,
+                "30s-main",
+            )
         print("渲染 15 秒竖版...")
         encode_video(
             lambda t: render_tall(t, A),
@@ -1350,11 +1353,12 @@ def main() -> None:
             "15s-social",
         )
 
-        # 封面仍
-        render_wide(26.0, A).save(OUT_DIR / "youjinglai-30s-poster.jpg", quality=92)
+        # 封面
+        if not args.tall_only:
+            render_wide(26.0, A).save(OUT_DIR / "youjinglai-30s-poster.jpg", quality=92)
         render_tall(12.0, A).save(OUT_DIR / "youjinglai-15s-poster.jpg", quality=92)
         print("完成：")
-        for p in (wide_mp4, tall_mp4):
+        for p in ([tall_mp4] if args.tall_only else [wide_mp4, tall_mp4]):
             print(f"  {p}  ({p.stat().st_size / 1024 / 1024:.1f} MB)")
 
 
