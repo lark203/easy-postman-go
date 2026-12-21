@@ -93,6 +93,7 @@ func TestRightPanelAlwaysFitsWindow(t *testing.T) {
 		{"环境", PageEnvironments},
 		{"功能测试", PageFunctional},
 		{"历史", PageHistory},
+		{"工具集", PageToolkit},
 	}
 	for _, width := range []int{984, 1000} {
 		for _, page := range pages {

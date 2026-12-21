@@ -353,6 +353,8 @@ func (a *App) content(c *ui.Context) {
 		a.performancePage(c)
 	case PageHistory:
 		a.historyPage(c)
+	case PageToolkit:
+		a.toolkitPage(c)
 	case PageWorkspaces:
 		a.workspacesPage(c)
 	default:

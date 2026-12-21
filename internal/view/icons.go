@@ -53,4 +53,6 @@ var (
 	iconDownload = svgIcon(`<path d="M12 3v12"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 20h16"/>`)
 	// iconEdit 是铅笔：Cookie 管理器里「编辑」用。
 	iconEdit = svgIcon(`<path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>`)
+	// iconToolbox 是工具集入口：带提手和横向分隔的工具箱。
+	iconToolbox = svgIcon(`<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/><path d="M10 13v2h4v-2"/>`)
 )

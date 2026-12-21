@@ -3,6 +3,7 @@
 ## 未发布
 
 - README 新增「macOS 安装」小节：说明无 Apple 开发者账号时如何安装 dmg（移除 `com.apple.quarantine` 隔离属性）或使用发布页 `install.sh` 一行安装（校验 Ed25519 签名 + 无隔离属性自动安装并打开，需 OpenSSL 3.0+）。
+- 左侧导航新增「工具集」：JSON 格式化 / 校验、Base64 / URL / HTML 实体 / Unicode 转义、哈希与 HMAC、AES 加解密、JWT 解析、时间戳转换、随机密码、UUID v4、正则匹配 / 替换；输入、密钥和结果仅保存在当前进程内存中，不写入工作区、历史或日志。
 
 ## 1.9.0
 

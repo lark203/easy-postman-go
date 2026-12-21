@@ -23,6 +23,7 @@ const (
 	PagePerformance
 	PageHistory
 	PageWorkspaces
+	PageToolkit
 )
 
 // pageNav 是导航栏的顺序与文案，和原版一致。
@@ -37,6 +38,7 @@ var pageNav = []struct {
 	{PageFunctional, "功能测试", iconFlask},
 	{PagePerformance, "性能测试", iconGauge},
 	{PageHistory, "历史", iconClock},
+	{PageToolkit, "工具集", iconToolbox},
 }
 
 // TestResult 是一条断言结果。

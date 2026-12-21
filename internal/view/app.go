@@ -312,6 +312,9 @@ type App struct {
 	wsGitID       string
 	wsGitMsg      string
 	wsGitErr      bool
+
+	// 工具集：仅保存在当前进程内存中的输入、结果与选项，不写工作区 / 设置 / 历史。
+	tools toolkitState
 }
 
 // New 创建工作区对应的界面状态。
@@ -348,6 +351,7 @@ func New(ws *workspace.Workspace) *App {
 		historyMethod:    "全部方法",
 		historyStatus:    "全部状态",
 		restoreTabs:      true,
+		tools:            newToolkitState(),
 	}
 	a.loadWorkspace(ws)
 	return a

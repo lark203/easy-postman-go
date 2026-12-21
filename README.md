@@ -104,6 +104,19 @@
 - 集合 / 文件夹级脚本按「外层→内层→请求级」自动合并执行（后置反序）。
 - 右侧功能栏：代码片段（断言 / 变量 / 加解密片段，按「前置脚本 / 后置脚本」分组）、请求概览（含加解密配置与脚本信息）、请求变量。
 
+### 工具集
+
+左侧导航「工具集」内置本地开发常用工具。全部计算在本机完成，输入、密钥和结果只保存在当前进程内存中，不写入工作区、历史或日志：
+
+- JSON 格式化 / 压缩 / 校验，保留原始数字精度与键顺序。
+- Base64（标准 / URL-safe）、URL、HTML 实体、Unicode 转义。
+- 哈希（MD5 / SHA-1 / SHA-256 / SHA-512，支持文本与流式文件）和 HMAC（MD5 / SHA-1 / SHA-256 / SHA-384 / SHA-512）。
+- AES-CBC / ECB / GCM 加解密：支持 Base64 / Hex 密文编码，密钥与 IV 支持 `base64:` / `hex:` 原始字节前缀。
+- JWT 解析：展示 Header / Payload 与 `exp` 有效期，不校验签名。
+- 时间戳与日期时间互转：支持秒 / 毫秒自动识别、本地时区 / UTC、ISO 8601。
+- 随机密码（密码学安全随机数、字符集与易混淆字符选项）和 UUID v4。
+- 正则匹配 / 替换：支持环视、反向引用与命名捕获组；单次匹配带超时保护。
+
 ### 调试与观测
 
 - 响应体（JSON 高亮、一键格式化）、响应头、测试结果、网络日志、**时间线**（DNS / TCP / TLS / 首包）。
@@ -297,6 +310,7 @@ my-workspace/
 | 功能测试页 | 加载集合 / 请求清单，勾选后顺序执行并查看执行历史与断言 |
 | 压测页 | 场景树配置用户组 / 请求副本，运行后查看趋势、报告与 API 结果表 |
 | SSE / WebSocket 连接期间 | 响应区输入消息后回车或点「发送消息」；点击顶部「取消」结束连接 |
+| 工具集页 | 左侧搜索工具，输入后点击操作按钮；「清空」只清当前工具，不落盘 |
 
 ## 内存与渲染
 
@@ -332,6 +346,7 @@ internal/cookies        持久化 CookieJar
 internal/runner         CLI / MCP 共用的执行准备层（变量作用域 + 继承 + 脚本）
 internal/httpx          HTTP / SSE / WebSocket 执行器 + 时间线 + Digest
 internal/cryptox        AES 请求 / 响应加解密（AES-CBC / AES-ECB / AES-GCM）
+internal/toolkit        工具集的纯计算逻辑（JSON / 编码 / 哈希 / 时间 / 密码 / 正则 / JWT / AES）
 internal/script         goja 脚本运行时（Postman 常用子集）
 internal/perf           压测引擎
 internal/perfplan       压测场景（用户组 / 请求副本）持久化
