@@ -15,11 +15,11 @@ func (a *App) toolkitHashView(c *ui.Context) {
 	s := &a.tools.Hash
 	prevMode := s.Mode
 	toolkitToolbar(c, func() {
-		tabStrip(c, &s.Mode, "文本", "文件")
-		if ui.PrimaryButton(c, "计算哈希").FontSize(11).Label("计算哈希").Clicked() {
+		toolkitTabStrip(c, &s.Mode, "文本", "文件")
+		if ui.PrimaryButton(c, "计算哈希").FontSize(11).Label("计算哈希").Shrink(0).Clicked() {
 			a.runToolkitHash()
 		}
-		if iconButton(c, iconTrash, "清空哈希").Clicked() {
+		if iconButton(c, iconTrash, "清空哈希").Shrink(0).Clicked() {
 			s.clear()
 			s.FilePath = ""
 		}
@@ -70,17 +70,18 @@ func (a *App) runToolkitHash() {
 func (a *App) toolkitHMACView(c *ui.Context) {
 	s := &a.tools.HMAC
 	toolkitToolbar(c, func() {
-		ui.Text(c, "算法").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Select(c, &s.Algorithm, []string{"MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512"}).
-			Width(104).Label("HMAC 算法")
-		ui.Text(c, "输出").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Select(c, &s.Encoding, []string{"Hex", "Base64"}).Width(88).Label("HMAC 输出编码")
-	})
-	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "计算 HMAC").FontSize(11).Label("计算 HMAC").Clicked() {
+		toolkitLabeled(c, "算法", func() {
+			ui.Select(c, &s.Algorithm, []string{"MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512"}).
+				Width(104).Shrink(0).Label("HMAC 算法")
+		})
+		toolkitLabeled(c, "输出", func() {
+			ui.Select(c, &s.Encoding, []string{"Hex", "Base64"}).
+				Width(88).Shrink(0).Label("HMAC 输出编码")
+		})
+		if ui.PrimaryButton(c, "计算 HMAC").FontSize(11).Label("计算 HMAC").Shrink(0).Clicked() {
 			a.runToolkitHMAC()
 		}
-		if iconButton(c, iconTrash, "清空 HMAC").Clicked() {
+		if iconButton(c, iconTrash, "清空 HMAC").Shrink(0).Clicked() {
 			s.clear()
 			s.Key = ""
 		}
@@ -120,19 +121,21 @@ func (a *App) runToolkitHMAC() {
 func (a *App) toolkitAESView(c *ui.Context) {
 	s := &a.tools.AES
 	toolkitToolbar(c, func() {
-		ui.Text(c, "模式").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Select(c, &s.Mode, []string{"AES-CBC", "AES-ECB", "AES-GCM"}).Width(104).Label("AES 模式")
-		ui.Text(c, "编码").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Select(c, &s.Encoding, []string{"Base64", "Hex"}).Width(88).Label("AES 密文编码")
-	})
-	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "加密").FontSize(11).Label("AES 加密").Clicked() {
+		toolkitLabeled(c, "模式", func() {
+			ui.Select(c, &s.Mode, []string{"AES-CBC", "AES-ECB", "AES-GCM"}).
+				Width(104).Shrink(0).Label("AES 模式")
+		})
+		toolkitLabeled(c, "编码", func() {
+			ui.Select(c, &s.Encoding, []string{"Base64", "Hex"}).
+				Width(88).Shrink(0).Label("AES 密文编码")
+		})
+		if ui.PrimaryButton(c, "加密").FontSize(11).Label("AES 加密").Shrink(0).Clicked() {
 			a.runToolkitAES(false)
 		}
-		if ui.Button(c, "解密").FontSize(11).Label("AES 解密").Clicked() {
+		if ui.Button(c, "解密").FontSize(11).Label("AES 解密").Shrink(0).Clicked() {
 			a.runToolkitAES(true)
 		}
-		if iconButton(c, iconTrash, "清空 AES").Clicked() {
+		if iconButton(c, iconTrash, "清空 AES").Shrink(0).Clicked() {
 			s.clear()
 			s.Key, s.IV = "", ""
 		}
@@ -197,10 +200,10 @@ func (a *App) runToolkitAES(decrypt bool) {
 func (a *App) toolkitJWTView(c *ui.Context) {
 	s := &a.tools.JWT
 	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "解析 JWT").FontSize(11).Label("解析 JWT").Clicked() {
+		if ui.PrimaryButton(c, "解析 JWT").FontSize(11).Label("解析 JWT").Shrink(0).Clicked() {
 			a.runToolkitJWT()
 		}
-		if iconButton(c, iconTrash, "清空 JWT").Clicked() {
+		if iconButton(c, iconTrash, "清空 JWT").Shrink(0).Clicked() {
 			s.clear()
 		}
 	})

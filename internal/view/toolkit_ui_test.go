@@ -399,3 +399,103 @@ func TestToolkitKeepsRightPanelWithEveryTool(t *testing.T) {
 		})
 	}
 }
+
+// 宽屏时，选项和主要操作按钮应尽量合并到同一行，而不是固定各占一行。
+func TestToolkitWideToolbarMergesActions(t *testing.T) {
+	cases := []struct {
+		tool   string
+		option string
+		action string
+	}{
+		{"json", "JSON 缩进", "格式化 JSON"},
+		{"base64", "Base64 变体", "Base64 编码"},
+		{"url", "URL 编码规则", "URL 编码"},
+		{"hmac", "HMAC 输出编码", "计算 HMAC"},
+		{"aes", "AES 密文编码", "AES 加密"},
+		{"hash", "文本", "计算哈希"},
+		{"password", "密码长度", "生成随机密码"},
+		{"timestamp", "时间戳单位", "转换时间"},
+		{"regex", "忽略大小写", "执行正则匹配"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.tool, func(t *testing.T) {
+			app := New(tempWS(t))
+			app.page = PageToolkit
+			app.tools.Sel = tc.tool
+			tt := ui.NewTester(app.View, 1400, 900)
+			opt, okOpt := tt.Find(tc.option)
+			act, okAct := tt.Find(tc.action)
+			if !okOpt || !okAct {
+				t.Fatalf("缺少控件：选项=%v 操作=%v", okOpt, okAct)
+			}
+			optMid := opt.Y + opt.H/2
+			actMid := act.Y + act.H/2
+			if diff := optMid - actMid; diff > 2 || diff < -2 {
+				t.Errorf("选项和操作按钮未在同一行：选项中线=%.1f 按钮中线=%.1f", optMid, actMid)
+			}
+		})
+	}
+}
+
+// 密码长度由 NumberInput 的输入框和 −/+ 两个按钮组成，必须给足宽度。
+func TestToolkitPasswordLengthInputWidth(t *testing.T) {
+	app := New(tempWS(t))
+	app.page = PageToolkit
+	app.tools.Sel = "password"
+	app.consoleOpen = true
+	app.consoleH = 170
+	app.rightPanel = 1
+	tt := ui.NewTester(app.View, 1000, 640)
+	r, ok := tt.Find("密码长度")
+	if !ok {
+		t.Fatal("找不到密码长度输入框")
+	}
+	if r.W < 140 {
+		t.Errorf("密码长度输入框过窄：W=%.1f，期望至少 140", r.W)
+	}
+}
+
+// 最小窗体且控制台、右侧面板都打开时，每个工具的主要操作和清空按钮都必须可点击。
+func TestToolkitActionsAtMinimumWindow(t *testing.T) {
+	cases := []struct {
+		tool   string
+		action string
+		clear  string
+	}{
+		{"json", "格式化 JSON", "清空 JSON"},
+		{"base64", "Base64 编码", "清空 Base64"},
+		{"url", "URL 编码", "清空 URL"},
+		{"html", "HTML 编码", "清空 HTML"},
+		{"unicode", "Unicode 转义", "清空 Unicode"},
+		{"hash", "计算哈希", "清空哈希"},
+		{"hmac", "计算 HMAC", "清空 HMAC"},
+		{"aes", "AES 加密", "清空 AES"},
+		{"jwt", "解析 JWT", "清空 JWT"},
+		{"timestamp", "转换时间", "清空时间转换"},
+		{"password", "生成随机密码", "清空随机密码"},
+		{"uuid", "生成 UUID", "清空 UUID"},
+		{"regex", "执行正则匹配", "清空正则"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.tool, func(t *testing.T) {
+			app := New(tempWS(t))
+			app.page = PageToolkit
+			app.tools.Sel = tc.tool
+			app.consoleOpen = true
+			app.consoleH = 170
+			app.rightPanel = 1
+			tt := ui.NewTester(app.View, 1000, 640)
+			rightPanelBounds(t, tt, 1000)
+			if h, ok := consoleHeight(tt); !ok || h < 150 {
+				t.Fatalf("控制台高度异常：ok=%v h=%.1f", ok, h)
+			}
+			if err := tt.Click(tc.action); err != nil {
+				t.Fatalf("最小窗体下操作按钮不可点击: %v", err)
+			}
+			tt = ui.NewTester(app.View, 1000, 640)
+			if err := tt.Click(tc.clear); err != nil {
+				t.Fatalf("最小窗体下清空按钮不可点击: %v", err)
+			}
+		})
+	}
+}

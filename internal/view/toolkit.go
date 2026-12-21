@@ -234,7 +234,7 @@ type toolkitState struct {
 func newToolkitState() toolkitState {
 	return toolkitState{
 		Sel:      "json",
-		ListW:    190,
+		ListW:    200,
 		SplitPct: 45,
 		JSON:     toolJSONState{Indent: "2 个空格"},
 		Base64:   toolBase64State{Variant: "标准 Base64"},
@@ -255,7 +255,7 @@ func (a *App) ensureToolkitDefaults() {
 		a.tools.Sel = "json"
 	}
 	if a.tools.ListW == 0 {
-		a.tools.ListW = 190
+		a.tools.ListW = 200
 	}
 	if a.tools.SplitPct == 0 {
 		a.tools.SplitPct = 45
@@ -317,7 +317,7 @@ func (a *App) toolkitPage(c *ui.Context) {
 			a.toolkitSidebar(c)
 		}, func() {
 			a.toolkitWorkspace(c)
-		}).SplitLimits(ui.SplitLimits{FirstMin: 150, FirstMax: 260}).
+		}).SplitLimits(ui.SplitLimits{FirstMin: 160, FirstMax: 280}).
 			Fill().MinHeight(0).Label("工具集分栏")
 	})
 }
@@ -326,13 +326,13 @@ func (a *App) toolkitSidebar(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).FillHeight().MinHeight(0).Background(t.Surface).
 		BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
-		ui.Column(c).Padding(10, 10, 6, 10).Gap(8).Children(func() {
-			ui.Text(c, "工具集").FontSize(13).Bold()
+		ui.Column(c).Padding(14, 12, 10, 12).Gap(10).Children(func() {
+			ui.Text(c, "工具集").FontSize(14).Bold()
 			ui.SearchField(c, &a.tools.Query).Label("工具搜索").
 				Placeholder("搜索工具…").FillWidth()
 		})
 		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(6, 8).Gap(2).Children(func() {
+			ui.Column(c).FillWidth().Padding(6, 10).Gap(2).Children(func() {
 				visible := 0
 				for _, group := range toolkitGroups {
 					groupCount := 0
@@ -346,14 +346,14 @@ func (a *App) toolkitSidebar(c *ui.Context) {
 					}
 					visible += groupCount
 					ui.Text(c, group).FontSize(10).Bold().TextColor(t.TextMuted).
-						Padding(8, 4, 2, 4).Label("工具分组:" + group)
+						Padding(10, 4, 3, 4).Label("工具分组:" + group)
 					for _, tool := range toolkitTools {
 						if tool.Group != group || !toolkitMatches(tool, a.tools.Query) {
 							continue
 						}
 						tool := tool
 						active := a.tools.Sel == tool.ID
-						row := ui.Row(c).Height(29).Padding(0, 8).Radius(6).Gap(6).
+						row := ui.Row(c).Height(31).Padding(0, 10).Radius(7).Gap(8).
 							AlignItems(ui.Center).Label("工具项:" + tool.Name)
 						if active {
 							row.Background(selectionTint(t))
@@ -370,12 +370,12 @@ func (a *App) toolkitSidebar(c *ui.Context) {
 					}
 				}
 				if visible == 0 {
-					ui.Text(c, "没有匹配的工具").FontSize(11).TextColor(t.TextMuted).Padding(8)
+					ui.Text(c, "没有匹配的工具").FontSize(11).TextColor(t.TextMuted).Padding(10)
 				}
 			})
 		})
 		ui.Divider(c)
-		ui.Column(c).Padding(8, 10).Gap(2).Children(func() {
+		ui.Column(c).Padding(10, 12).Gap(3).Children(func() {
 			ui.Text(c, "仅在本机处理").FontSize(10).TextColor(t.TextMuted)
 			ui.Text(c, "输入与结果不保存、不上传").FontSize(10).TextColor(t.TextMuted).SingleLine()
 		})
@@ -386,12 +386,12 @@ func (a *App) toolkitWorkspace(c *ui.Context) {
 	t := c.Theme()
 	tool := toolkitToolByID(a.tools.Sel)
 	ui.Column(c).Grow(1).FillHeight().MinHeight(0).MinWidth(0).Children(func() {
-		ui.Column(c).FillWidth().Padding(12, 16, 8, 16).Gap(2).Children(func() {
+		ui.Column(c).FillWidth().Padding(14, 18, 10, 18).Gap(3).Children(func() {
 			ui.Text(c, tool.Name).FontSize(16).Bold().Label("工具标题")
 			ui.Text(c, tool.Description).FontSize(11).TextColor(t.TextMuted)
 		})
 		ui.Divider(c)
-		ui.Column(c).Grow(1).MinHeight(0).MinWidth(0).Padding(10, 16).Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).MinWidth(0).Padding(14, 18).Gap(12).Children(func() {
 			a.toolkitToolView(c, tool.ID)
 		})
 	})
@@ -429,8 +429,43 @@ func (a *App) toolkitToolView(c *ui.Context, id string) {
 }
 
 func toolkitToolbar(c *ui.Context, body func()) {
-	ui.ScrollHorizontal(c).Height(34).FillWidth().Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(body)
+	ui.Row(c).FillWidth().Wrap().GapX(12).GapY(10).
+		AlignItems(ui.Center).AlignContent(ui.Start).Children(body)
+}
+
+// toolkitLabeled 把「标签 + 控件」绑成一个整体，换行时不会把标签和控件拆开。
+func toolkitLabeled(c *ui.Context, label string, control func()) {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
+		control()
+	})
+}
+
+// toolkitTabStrip 是工具集专用的页签条：比通用页签更高、更疏朗。
+func toolkitTabStrip(c *ui.Context, selected *int, labels ...string) {
+	t := c.Theme()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+		for i, label := range labels {
+			i, label := i, label
+			active := *selected == i
+			item := ui.Row(c).Height(36).Padding(0, 14).AlignItems(ui.Center)
+			if active {
+				item.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+			}
+			item.Children(func() {
+				color := t.TextMuted
+				if active {
+					color = t.Accent
+				}
+				text := ui.Text(c, label).FontSize(12).TextColor(color).SingleLine()
+				if active {
+					text.Bold()
+				}
+			})
+			if item.Clicked() {
+				*selected = i
+			}
+		}
 	})
 }
 
@@ -455,9 +490,9 @@ func toolkitHint(c *ui.Context, text string) {
 func (a *App) toolkitTextPanel(c *ui.Context, label, title, placeholder string, value *string,
 	readOnly bool, copyLabel string, onCopy func()) ui.Element {
 	t := c.Theme()
-	panel := ui.Column(c).FillWidth().Grow(1).MinHeight(0).MinWidth(0).Gap(6).Label("工具面板:" + label)
+	panel := ui.Column(c).FillWidth().Grow(1).MinHeight(0).MinWidth(0).Gap(8).Label("工具面板:" + label)
 	panel.Children(func() {
-		ui.Row(c).Height(24).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Row(c).Height(26).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Text(c, title).FontSize(11).Bold().TextColor(t.TextMuted).SingleLine()
 			ui.Spacer(c)
 			if onCopy != nil {
@@ -467,7 +502,7 @@ func (a *App) toolkitTextPanel(c *ui.Context, label, title, placeholder string, 
 			}
 		})
 		ui.Row(c).Grow(1).FillWidth().MinHeight(0).Background(t.Background).
-			BorderWidth(1).BorderColor(t.Border).Radius(6).Padding(4, 6).Children(func() {
+			BorderWidth(1).BorderColor(t.Border).Radius(6).Padding(6, 8).Children(func() {
 			area := ui.TextAreaBase(c, value).Label(label).Font("monospace").FontSize(12).
 				Fill().ReadOnly(readOnly)
 			if placeholder != "" && !readOnly {

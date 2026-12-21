@@ -19,7 +19,7 @@ var toolNow = time.Now
 func (a *App) toolkitTimeView(c *ui.Context) {
 	s := &a.tools.Time
 	prevMode := s.Mode
-	tabStrip(c, &s.Mode, "时间戳 → 时间", "时间 → 时间戳")
+	toolkitTabStrip(c, &s.Mode, "时间戳 → 时间", "时间 → 时间戳")
 	if s.Mode != prevMode {
 		s.Output, s.Err, s.Note = "", "", ""
 	}
@@ -38,19 +38,23 @@ func (a *App) toolkitTimeView(c *ui.Context) {
 	}
 	toolkitToolbar(c, func() {
 		if s.Mode == 0 {
-			ui.Text(c, "单位").FontSize(11).TextColor(c.Theme().TextMuted)
-			ui.Select(c, &s.Unit, []string{"自动识别", "秒", "毫秒"}).Width(104).Label("时间戳单位")
+			toolkitLabeled(c, "单位", func() {
+				ui.Select(c, &s.Unit, []string{"自动识别", "秒", "毫秒"}).
+					Width(104).Shrink(0).Label("时间戳单位")
+			})
 		} else {
-			ui.Text(c, "时区").FontSize(11).TextColor(c.Theme().TextMuted)
-			ui.Select(c, &s.Zone, []string{"本地时区", "UTC"}).Width(104).Label("时间输入时区")
+			toolkitLabeled(c, "时区", func() {
+				ui.Select(c, &s.Zone, []string{"本地时区", "UTC"}).
+					Width(104).Shrink(0).Label("时间输入时区")
+			})
 		}
-		if ui.PrimaryButton(c, "转换").FontSize(11).Label("转换时间").Clicked() {
+		if ui.PrimaryButton(c, "转换").FontSize(11).Label("转换时间").Shrink(0).Clicked() {
 			a.runToolkitTime()
 		}
-		if ui.Button(c, "现在").FontSize(11).Label("填入当前时间").Clicked() {
+		if ui.Button(c, "现在").FontSize(11).Label("填入当前时间").Shrink(0).Clicked() {
 			a.toolkitTimeNow()
 		}
-		if iconButton(c, iconTrash, "清空时间转换").Clicked() {
+		if iconButton(c, iconTrash, "清空时间转换").Shrink(0).Clicked() {
 			s.clear()
 		}
 	})
@@ -113,24 +117,23 @@ func (a *App) toolkitTimeNow() {
 func (a *App) toolkitPasswordView(c *ui.Context) {
 	s := &a.tools.Password
 	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "生成密码").FontSize(11).Label("生成随机密码").Clicked() {
+		toolkitLabeled(c, "长度", func() {
+			ui.NumberInput(c, &s.Length, toolkit.MinPasswordLength, toolkit.MaxPasswordLength, 1).
+				Width(150).Shrink(0).Label("密码长度")
+		})
+		if ui.PrimaryButton(c, "生成密码").FontSize(11).Label("生成随机密码").Shrink(0).Clicked() {
 			a.runToolkitPassword()
 		}
-		if iconButton(c, iconTrash, "清空随机密码").Clicked() {
+		if iconButton(c, iconTrash, "清空随机密码").Shrink(0).Clicked() {
 			s.Output, s.Err, s.Note = "", "", ""
 		}
 	})
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "长度").FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
-		ui.NumberInput(c, &s.Length, toolkit.MinPasswordLength, toolkit.MaxPasswordLength, 1).
-			Width(86).Label("密码长度")
-		ui.Checkbox(c, &s.Upper, "大写")
-		ui.Checkbox(c, &s.Lower, "小写")
-	})
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Checkbox(c, &s.Digits, "数字")
-		ui.Checkbox(c, &s.Symbols, "符号")
-		ui.Checkbox(c, &s.ExcludeAmbiguous, "排除易混淆字符")
+	toolkitToolbar(c, func() {
+		ui.Checkbox(c, &s.Upper, "大写").Shrink(0)
+		ui.Checkbox(c, &s.Lower, "小写").Shrink(0)
+		ui.Checkbox(c, &s.Digits, "数字").Shrink(0)
+		ui.Checkbox(c, &s.Symbols, "符号").Shrink(0)
+		ui.Checkbox(c, &s.ExcludeAmbiguous, "排除易混淆字符").Shrink(0)
 	})
 	toolkitHint(c, "排除易混淆字符会去掉 0 O 1 l I；密码只保留在内存中。")
 	toolkitStatus(c, s.Err, s.Note)
@@ -174,10 +177,10 @@ func (a *App) toolkitUUIDView(c *ui.Context) {
 		a.generateToolkitUUID()
 	}
 	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "生成 UUID").FontSize(11).Label("生成 UUID").Clicked() {
+		if ui.PrimaryButton(c, "生成 UUID").FontSize(11).Label("生成 UUID").Shrink(0).Clicked() {
 			a.generateToolkitUUID()
 		}
-		if iconButton(c, iconTrash, "清空 UUID").Clicked() {
+		if iconButton(c, iconTrash, "清空 UUID").Shrink(0).Clicked() {
 			s.Output, s.Err, s.Note = "", "", ""
 		}
 	})
@@ -214,18 +217,12 @@ func (a *App) copyToolUUID(c *ui.Context) {
 func (a *App) toolkitRegexView(c *ui.Context) {
 	s := &a.tools.Regex
 	prevMode := s.Mode
-	tabStrip(c, &s.Mode, "匹配", "替换")
+	toolkitTabStrip(c, &s.Mode, "匹配", "替换")
 	if s.Mode != prevMode {
 		s.Output, s.Err, s.Note, s.Summary = "", "", "", ""
 	}
 	ui.TextInput(c, &s.Pattern).Label("正则表达式").Font("monospace").FontSize(12).
 		FillWidth().Placeholder(`输入正则表达式，例如 (\w+)@(\w+)\.com`)
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Checkbox(c, &s.IgnoreCase, "忽略大小写").Tooltip("i")
-		ui.Checkbox(c, &s.Multiline, "多行").Tooltip("m：^ / $ 匹配每行")
-		ui.Checkbox(c, &s.Singleline, "点匹配换行").Tooltip("s：. 匹配换行")
-		ui.Checkbox(c, &s.All, "全部匹配")
-	})
 	if s.Mode == 1 {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, "替换为").FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
@@ -234,14 +231,18 @@ func (a *App) toolkitRegexView(c *ui.Context) {
 		})
 	}
 	toolkitToolbar(c, func() {
+		ui.Checkbox(c, &s.IgnoreCase, "忽略大小写").Shrink(0).Tooltip("i")
+		ui.Checkbox(c, &s.Multiline, "多行").Shrink(0).Tooltip("m：^ / $ 匹配每行")
+		ui.Checkbox(c, &s.Singleline, "点匹配换行").Shrink(0).Tooltip("s：. 匹配换行")
+		ui.Checkbox(c, &s.All, "全部匹配").Shrink(0)
 		action, label := "匹配", "执行正则匹配"
 		if s.Mode == 1 {
 			action, label = "替换", "执行正则替换"
 		}
-		if ui.PrimaryButton(c, action).FontSize(11).Label(label).Clicked() {
+		if ui.PrimaryButton(c, action).FontSize(11).Label(label).Shrink(0).Clicked() {
 			a.runToolkitRegex()
 		}
-		if iconButton(c, iconTrash, "清空正则").Clicked() {
+		if iconButton(c, iconTrash, "清空正则").Shrink(0).Clicked() {
 			s.Pattern, s.Replacement, s.Summary = "", "", ""
 			s.clear()
 		}

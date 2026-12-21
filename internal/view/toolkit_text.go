@@ -11,20 +11,20 @@ import (
 func (a *App) toolkitJSONView(c *ui.Context) {
 	s := &a.tools.JSON
 	toolkitToolbar(c, func() {
-		ui.Text(c, "缩进").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Select(c, &s.Indent, []string{"2 个空格", "4 个空格"}).Width(104).Label("JSON 缩进")
-	})
-	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "格式化").FontSize(11).Label("格式化 JSON").Clicked() {
+		toolkitLabeled(c, "缩进", func() {
+			ui.Select(c, &s.Indent, []string{"2 个空格", "4 个空格"}).
+				Width(104).Shrink(0).Label("JSON 缩进")
+		})
+		if ui.PrimaryButton(c, "格式化").FontSize(11).Label("格式化 JSON").Shrink(0).Clicked() {
 			a.runToolkitJSON("format")
 		}
-		if ui.Button(c, "压缩").FontSize(11).Label("压缩 JSON").Clicked() {
+		if ui.Button(c, "压缩").FontSize(11).Label("压缩 JSON").Shrink(0).Clicked() {
 			a.runToolkitJSON("minify")
 		}
-		if ui.Button(c, "校验").FontSize(11).Label("校验 JSON").Clicked() {
+		if ui.Button(c, "校验").FontSize(11).Label("校验 JSON").Shrink(0).Clicked() {
 			a.runToolkitJSON("validate")
 		}
-		if iconButton(c, iconTrash, "清空 JSON").Clicked() {
+		if iconButton(c, iconTrash, "清空 JSON").Shrink(0).Clicked() {
 			s.clear()
 		}
 	})
@@ -70,17 +70,17 @@ func (a *App) runToolkitJSON(action string) {
 func (a *App) toolkitBase64View(c *ui.Context) {
 	s := &a.tools.Base64
 	toolkitToolbar(c, func() {
-		ui.Text(c, "变体").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Select(c, &s.Variant, []string{"标准 Base64", "URL-safe Base64"}).Width(150).Label("Base64 变体")
-	})
-	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "编码").FontSize(11).Label("Base64 编码").Clicked() {
+		toolkitLabeled(c, "变体", func() {
+			ui.Select(c, &s.Variant, []string{"标准 Base64", "URL-safe Base64"}).
+				Width(150).Shrink(0).Label("Base64 变体")
+		})
+		if ui.PrimaryButton(c, "编码").FontSize(11).Label("Base64 编码").Shrink(0).Clicked() {
 			a.runToolkitBase64(false)
 		}
-		if ui.Button(c, "解码").FontSize(11).Label("Base64 解码").Clicked() {
+		if ui.Button(c, "解码").FontSize(11).Label("Base64 解码").Shrink(0).Clicked() {
 			a.runToolkitBase64(true)
 		}
-		if iconButton(c, iconTrash, "清空 Base64").Clicked() {
+		if iconButton(c, iconTrash, "清空 Base64").Shrink(0).Clicked() {
 			s.clear()
 		}
 	})
@@ -126,18 +126,17 @@ func (a *App) runToolkitBase64(decode bool) {
 func (a *App) toolkitURLView(c *ui.Context) {
 	s := &a.tools.URL
 	toolkitToolbar(c, func() {
-		ui.Text(c, "规则").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Select(c, &s.Rule, []string{"组件（空格 → %20）", "表单 / 查询（空格 → +）"}).
-			Width(190).Label("URL 编码规则")
-	})
-	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "编码").FontSize(11).Label("URL 编码").Clicked() {
+		toolkitLabeled(c, "规则", func() {
+			ui.Select(c, &s.Rule, []string{"组件（空格 → %20）", "表单 / 查询（空格 → +）"}).
+				Width(190).Shrink(0).Label("URL 编码规则")
+		})
+		if ui.PrimaryButton(c, "编码").FontSize(11).Label("URL 编码").Shrink(0).Clicked() {
 			a.runToolkitURL(false)
 		}
-		if ui.Button(c, "解码").FontSize(11).Label("URL 解码").Clicked() {
+		if ui.Button(c, "解码").FontSize(11).Label("URL 解码").Shrink(0).Clicked() {
 			a.runToolkitURL(true)
 		}
-		if iconButton(c, iconTrash, "清空 URL").Clicked() {
+		if iconButton(c, iconTrash, "清空 URL").Shrink(0).Clicked() {
 			s.clear()
 		}
 	})
@@ -175,13 +174,13 @@ func (a *App) runToolkitURL(decode bool) {
 func (a *App) toolkitHTMLView(c *ui.Context) {
 	s := &a.tools.HTML
 	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "转义").FontSize(11).Label("HTML 编码").Clicked() {
+		if ui.PrimaryButton(c, "转义").FontSize(11).Label("HTML 编码").Shrink(0).Clicked() {
 			a.runToolkitHTML(false)
 		}
-		if ui.Button(c, "还原").FontSize(11).Label("HTML 解码").Clicked() {
+		if ui.Button(c, "还原").FontSize(11).Label("HTML 解码").Shrink(0).Clicked() {
 			a.runToolkitHTML(true)
 		}
-		if iconButton(c, iconTrash, "清空 HTML").Clicked() {
+		if iconButton(c, iconTrash, "清空 HTML").Shrink(0).Clicked() {
 			s.clear()
 		}
 	})
@@ -213,13 +212,13 @@ func (a *App) runToolkitHTML(decode bool) {
 func (a *App) toolkitUnicodeView(c *ui.Context) {
 	s := &a.tools.Unicode
 	toolkitToolbar(c, func() {
-		if ui.PrimaryButton(c, "转义").FontSize(11).Label("Unicode 转义").Clicked() {
+		if ui.PrimaryButton(c, "转义").FontSize(11).Label("Unicode 转义").Shrink(0).Clicked() {
 			a.runToolkitUnicode(false)
 		}
-		if ui.Button(c, "还原").FontSize(11).Label("Unicode 还原").Clicked() {
+		if ui.Button(c, "还原").FontSize(11).Label("Unicode 还原").Shrink(0).Clicked() {
 			a.runToolkitUnicode(true)
 		}
-		if iconButton(c, iconTrash, "清空 Unicode").Clicked() {
+		if iconButton(c, iconTrash, "清空 Unicode").Shrink(0).Clicked() {
 			s.clear()
 		}
 	})
